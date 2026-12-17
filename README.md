@@ -18,8 +18,8 @@ För att sätta upp Supabase och Vercel, följ [docs/kom-igang.md](docs/kom-igan
 1. Klickbar skiss utan databas. Klar.
 2. Datastruktur. Klar.
 3. Konton på GitHub, Supabase och Vercel. Klar.
-4. Koppla ihop: QR, lag, rundor och svar som överlever att en telefon somnar. Pågår: bit 1 (skapa lag och gå med via QR) och bit 2 (värdvy, rundor, delat svarsfält, godkänn, veto och flervalsröster) är klara.
-5. Rättning och ställning.
+4. Koppla ihop: QR, lag, rundor och svar som överlever att en telefon somnar. Klar: bit 1 (skapa lag och gå med via QR) och bit 2 (värdvy, rundor, delat svarsfält, godkänn, veto och flervalsröster).
+5. Rättning och ställning. Klar: appen föreslår poäng med stavfelstolerans, värden sätter 0–½–1, avslöjar fråga för fråga och visar ställningen på storbilden (`?storbild`).
 6. Testkväll hemma med vänner.
 7. Skuggkörning parallellt med papper.
 

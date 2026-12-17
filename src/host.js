@@ -2,6 +2,7 @@
 import QRCode from 'qrcode'
 import { sb } from './supabase.js'
 import { esc, nice, toast, call } from './ui.js'
+import { suggest, fx, show } from './grade.js'
 
 export async function hostApp(app, quizCode) {
   const { data: { session } } = await sb.auth.getSession()
@@ -43,14 +44,16 @@ function loginView(app) {
 
 // ---------- Värdvyn ----------
 async function hostView(app, quizCode, user) {
-  const S = { quiz: null, rounds: [], teams: [], members: [], questions: [], answers: [], votes: [], grades: [] }
+  const S = { quiz: null, rounds: [], teams: [], members: [], questions: [], answers: [], votes: [], grades: [], facit: {} }
   const armed = {}   // "Säker?"-läge på stäng-knappen
 
-  const { data: quiz } = await sb.from('quizzes').select('id, title, join_code').eq('join_code', quizCode).maybeSingle()
+  const { data: quiz } = await sb.from('quizzes').select('id, title, join_code, display').eq('join_code', quizCode).maybeSingle()
   if (!quiz) { app.innerHTML = `<h1>Hittar inget quiz med koden ${esc(quizCode)}</h1>`; return }
   S.quiz = quiz
 
   async function load() {
+    const { data: z } = await sb.from('quizzes').select('display').eq('id', quiz.id).single()
+    quiz.display = z?.display || { mode: 'lobby' }
     const [r, t] = await Promise.all([
       sb.from('rounds').select('id, position, title, status').eq('quiz_id', quiz.id).order('position'),
       sb.from('teams').select('id, name, created_at').eq('quiz_id', quiz.id).order('created_at')
@@ -64,9 +67,42 @@ async function hostView(app, quizCode, user) {
       tids.length ? sb.from('members').select('id, team_id, name').in('team_id', tids) : { data: [] },
       qids.length ? sb.from('answers').select('team_id, question_id, vals, locked_at').in('question_id', qids) : { data: [] },
       qids.length ? sb.from('votes').select('team_id, question_id, member_id').in('question_id', qids) : { data: [] },
-      qids.length ? sb.from('grades').select('team_id, question_id, final').in('question_id', qids) : { data: [] }
+      qids.length ? sb.from('grades').select('team_id, question_id, final, points, graded').in('question_id', qids) : { data: [] }
     ])
     S.members = m.data || []; S.answers = a.data || []; S.votes = v.data || []; S.grades = g.data || []
+    // Facit hämtas bara för stängda rundor
+    for (const r of S.rounds.filter(r => r.status === 'closed' && !S.facit[r.id])) {
+      const f = await call('host_facit', { p_round: r.id })
+      S.facit[r.id] = Object.fromEntries((f || []).map(x => [x.question_id, x.facit]))
+    }
+  }
+
+  const grade = (t, q) => S.grades.find(x => x.team_id === t.id && x.question_id === q.id)
+  const total = t => S.grades.filter(g => g.team_id === t.id && g.graded).reduce((s, g) => s + Number(g.points), 0)
+
+  // Rättningen av en stängd runda
+  function grading(r, qs) {
+    const disp = quiz.display || {}
+    const open = qs.map((q, i) => {
+      const facit = S.facit[r.id]?.[q.id]
+      const mx = q.kind === 'text' ? q.fields.length : 1, steps = []
+      for (let x = 0; x <= mx; x += 0.5) steps.push(x)
+      const shown = disp.mode === 'reveal' && disp.question === q.id
+      return `<div class="gq">
+        <div class="rhead"><h3>F${i + 1}. ${esc(q.label.replace(/^Fråga \d+ · /, ''))}</h3>
+          <button class="${shown ? 'veto' : 'sec'} small" data-act="reveal" data-q="${q.id}">${shown ? 'Visas på storbilden' : 'Avslöja på storbilden'}</button></div>
+        <p>Facit: <b>${esc(facit == null ? '?' : q.kind === 'mc' ? facit : facit.join(' · '))}</b></p>
+        ${S.teams.map(t => {
+          const g = grade(t, q), s = suggest(q, g?.final ?? null, facit)
+          const cur = g?.graded ? Number(g.points) : null
+          return `<div class="gr"><div><b>${esc(t.name)}</b><div>${esc(show(q, g?.final ?? null))}</div>
+              <small>${g?.graded ? 'Rättat' : `Förslag: ${fx(s.points)} p`}${s.note && s.note !== 'Blankt' ? ' · ' + esc(s.note) : ''}</small></div>
+            <div class="pts">${steps.map(x => `<button class="${x === cur ? 'on' : ''}${!g?.graded && x === s.points ? ' sug' : ''}" data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${x}" aria-label="${fx(x)} poäng">${fx(x)}</button>`).join('')}</div></div>`
+        }).join('')}</div>`
+    }).join('')
+    const left = S.teams.length * qs.length - S.grades.filter(g => g.graded && qs.some(q => q.id === g.question_id)).length
+    return `${open}
+      <div class="row gfoot">${left ? `<button class="pri" data-act="accept" data-r="${r.id}">Godkänn appens förslag för ${left} ${left === 1 ? 'svar' : 'svar'} som inte är rättade</button>` : '<p class="ok">Alla svar i rundan är rättade.</p>'}</div>`
   }
 
   function cell(r, q, t) {
@@ -96,6 +132,13 @@ async function hostView(app, quizCode, user) {
         <details class="qrd"><summary>Visa QR-kod för att gå med i quizet</summary>
           <div class="qr"><img id="qq" alt="QR-kod till quizet"><p>${esc(location.origin)}/?quiz=${esc(quiz.join_code)}</p></div></details>
       </section>
+      <section class="box">
+        <div class="rhead"><h2>Storbilden</h2><a class="link" href="/?storbild${quizCode !== 'test' ? '&quiz=' + esc(quizCode) : ''}" target="_blank" rel="noopener">Öppna storbilden i ett nytt fönster</a></div>
+        <div class="row">${[['lobby', 'QR och lag'], ['status', 'Rundstatus'], ['scores', 'Ställning']].map(([m, l]) =>
+          `<button class="${quiz.display?.mode === m ? 'veto' : 'sec'}" data-act="display" data-m="${m}">${l}</button>`).join('')}</div>
+        <p class="mut">Visar nu: ${esc({ lobby: 'QR och lag', status: 'rundstatus', grading: 'Värdarna rättar', reveal: 'avslöjande av en fråga', scores: 'ställningen' }[quiz.display?.mode] || '')}</p>
+        ${S.grades.some(g => g.graded) ? `<table><thead><tr><th>Lag</th><th>Poäng</th></tr></thead><tbody>${[...S.teams].sort((a, b) => total(b) - total(a)).map(t => `<tr><td>${esc(t.name)}</td><td>${fx(total(t))}</td></tr>`).join('')}</tbody></table>` : ''}
+      </section>
       ${S.rounds.map(r => {
         const qs = S.questions.filter(q => q.round_id === r.id)
         const btn = r.status === 'draft' ? `<button class="pri small" data-act="open" data-r="${r.id}">Öppna rundan</button>`
@@ -104,10 +147,10 @@ async function hostView(app, quizCode, user) {
         return `<section class="box">
           <div class="rhead"><h2>${esc(r.title)} <span class="badge b-${r.status}">${status[r.status]}</span></h2>${btn}</div>
           <p class="mut">${qs.map((q, i) => `F${i + 1}: ${esc(q.label.replace(/^Fråga \d+ · /, ''))}`).join(' · ')}</p>
-          ${r.status === 'draft' ? '' : `
+          ${r.status === 'closed' ? grading(r, qs) : r.status === 'draft' ? '' : `
           <div class="scroll"><table><thead><tr><th>Lag</th>${qs.map((q, i) => `<th>F${i + 1}</th>`).join('')}</tr></thead>
           <tbody>${S.teams.map(t => `<tr><td>${esc(t.name)}</td>${qs.map(q => cell(r, q, t)).join('')}</tr>`).join('')}</tbody></table></div>
-          <p class="mut">${r.status === 'open' ? 'Svaren är dolda tills rundan stängs.' : 'Slutliga svar enligt reglerna. Rättningen kommer i nästa steg.'}</p>`}
+          <p class="mut">Svaren är dolda tills rundan stängs.</p>`}
         </section>`
       }).join('')}`
     document.getElementById('out').onclick = logout
@@ -116,8 +159,30 @@ async function hostView(app, quizCode, user) {
 
   app.addEventListener('click', async e => {
     const b = e.target.closest('[data-act]'); if (!b) return
-    const id = b.dataset.r
-    if (b.dataset.act === 'close' && !armed[id]) {
+    const id = b.dataset.r, act = b.dataset.act
+    if (['pt', 'accept', 'reveal', 'display'].includes(act)) {
+      b.disabled = true
+      try {
+        if (act === 'pt') await call('set_points', { p_team: b.dataset.t, p_question: b.dataset.q, p_points: Number(b.dataset.v) })
+        if (act === 'reveal') await call('set_display', { p_quiz: quiz.id, p_display: { mode: 'reveal', question: b.dataset.q } })
+        if (act === 'display') {
+          const open = S.rounds.find(r => r.status === 'open') || [...S.rounds].reverse().find(r => r.status !== 'draft')
+          await call('set_display', { p_quiz: quiz.id, p_display: { mode: b.dataset.m, round: open?.id } })
+        }
+        if (act === 'accept') {
+          const qs = S.questions.filter(q => q.round_id === id), items = []
+          for (const q of qs) for (const t of S.teams) {
+            const g = grade(t, q)
+            if (g && !g.graded) items.push({ team_id: t.id, question_id: q.id, points: suggest(q, g.final, S.facit[id]?.[q.id]).points })
+          }
+          const n = await call('apply_suggestions', { p_round: id, p_items: items })
+          toast(`${n} svar rättade`)
+        }
+      } catch {}
+      await load(); render()
+      return
+    }
+    if (act === 'close' && !armed[id]) {
       armed[id] = true; render()
       setTimeout(() => { armed[id] = false; render() }, 4000)
       return
@@ -140,6 +205,7 @@ async function hostView(app, quizCode, user) {
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rounds', filter: `quiz_id=eq.${quiz.id}` }, soon)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'answers' }, soon)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'votes' }, soon)
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'quizzes', filter: `id=eq.${quiz.id}` }, soon)
     .subscribe()
 
   await load(); render()

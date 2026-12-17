@@ -2,6 +2,7 @@
 import QRCode from 'qrcode'
 import { sb, ensurePlayer } from './supabase.js'
 import { esc, nice, toast, call } from './ui.js'
+import { fx } from './grade.js'
 
 export async function teamApp(app, quizCode, teamCode) {
   await ensurePlayer()
@@ -65,7 +66,7 @@ function form(app, send) {
 
 // ---------- Lagets vy ----------
 function teamView(app, me) {
-  const S = { team: null, members: [], online: new Set(), synced: false, rounds: [], questions: [], answers: {}, votes: [], built: null }
+  const S = { team: null, members: [], online: new Set(), synced: false, rounds: [], questions: [], answers: {}, votes: [], built: null, code: null, display: null }
   const pending = {}   // fält som jag håller på att skriva i och som inte sparats än
   const timers = {}
 
@@ -83,6 +84,13 @@ function teamView(app, me) {
   async function loadTeam() {
     const { data } = await sb.from('teams').select('id, name, join_code, quiz_id').eq('id', me.team_id).single()
     S.team = data
+    const { data: z } = await sb.from('quizzes').select('join_code').eq('id', data.quiz_id).single()
+    S.code = z?.join_code
+  }
+  // Vad storbilden visar just nu (används för att visa ställningen i mobilen)
+  async function loadDisplay() {
+    const { data } = await sb.rpc('public_display', { p_quiz_code: S.code })
+    S.display = data
   }
   async function loadMembers() {
     const { data } = await sb.from('members').select('id, name, joined_at').eq('team_id', me.team_id).order('joined_at')
@@ -183,7 +191,13 @@ function teamView(app, me) {
     if (r.status === 'open') S.questions.forEach(updateCard)
     else {
       const el = $('summary'); if (!el) return
-      el.innerHTML = S.questions.map(q => {
+      let top = ''
+      if (S.display?.mode === 'scores') {
+        const rows = S.display.rows || [], i = rows.findIndex(r => r.team_id === me.team_id)
+        top = `<div class="card"><div class="ql">${i >= 0 ? `Ni ligger ${i + 1}:${i < 2 ? 'a' : 'e'} med ${fx(Number(rows[i].points))} poäng` : 'Ställning'}</div>
+          ${rows.map((r, k) => `<div class="${r.team_id === me.team_id ? 'ok' : ''}">${k + 1}. ${esc(r.team)} · ${fx(Number(r.points))} p</div>`).join('')}</div>`
+      }
+      el.innerHTML = top + S.questions.map(q => {
         let txt = 'Blankt'
         if (q.kind === 'text') { const v = S.answers[q.id]?.vals || []; if (v.some(x => x.trim())) txt = q.fields.map((f, k) => `${f}: ${v[k] || '–'}`).join(' · ') }
         else { const res = mcResult(q); if (res.ans) txt = res.ans }
@@ -272,7 +286,7 @@ function teamView(app, me) {
 
   // --- Live-uppdateringar ---
   async function refreshAll() {
-    await Promise.all([loadMembers(), loadRounds()])
+    await Promise.all([loadMembers(), loadRounds(), loadDisplay()])
     await loadPlay()
     drawHeader(); drawPlay()
   }
@@ -297,6 +311,7 @@ function teamView(app, me) {
         if (p.eventType !== 'DELETE') S.votes.push(p.new)
         updateAll()
       })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'quizzes', filter: `id=eq.${S.team.quiz_id}` }, async () => { await loadDisplay(); updateAll() })
       .subscribe(status => { if (status === 'SUBSCRIBED') { ch.track({ at: Date.now() }); refreshAll() } })
 
     // "Jag är här" till databasen var 15:e sekund, och direkt när telefonen vaknar

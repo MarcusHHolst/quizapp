@@ -44,3 +44,9 @@ Ta **aldrig** nyckeln som heter *secret* eller *service_role*. Den ger full till
 ## Värdvyn
 
 Öppna appens adress med `?vard` på slutet, till exempel `https://quizapp-rust-eight.vercel.app/?vard`. Skriv din e-post, så får du en inloggningslänk.
+
+## Rättning och storbild (bit 3)
+
+`supabase/migrations/003_rattning.sql` är körd. När en runda stängs hamnar den i rättningsläge i värdvyn. Appen föreslår poäng (stavfel tillåtna), och du kan godkänna alla förslag med en knapp eller klicka 0, ½, 1 per svar. Knappen "Avslöja på storbilden" visar facit och lagens svar för en fråga, och "Ställning" visar topplistan.
+
+Storbilden öppnas på `https://quizapp-rust-eight.vercel.app/?storbild` i ett eget fönster på datorn som är kopplad till projektorn. Den följer vad värden väljer automatiskt.

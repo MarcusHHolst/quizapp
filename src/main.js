@@ -3,6 +3,7 @@
 //   /?quiz=KOD        -> skapa ett lag i quizet med den koden
 //   /?lag=KOD         -> gå med i ett lag (dit lagets QR-kod pekar)
 //   /?vard            -> värdvyn för Marcus och Simon
+//   /?storbild        -> storbilden som publiken ser
 import { configured } from './supabase.js'
 import { esc, nice } from './ui.js'
 import './style.css'
@@ -17,7 +18,10 @@ async function start() {
     return
   }
   try {
-    if (params.has('vard')) {
+    if (params.has('storbild')) {
+      const { bigScreen } = await import('./storbild.js')
+      await bigScreen(app, quizCode)
+    } else if (params.has('vard')) {
       document.body.classList.add('wide')
       const { hostApp } = await import('./host.js')
       await hostApp(app, quizCode)

@@ -64,3 +64,33 @@ th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);font-size
 #toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,40px);opacity:0;background:#1a0d10;color:#fff;padding:12px 18px;border-radius:12px;max-width:90vw;transition:.2s;pointer-events:none}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
+h3{font-size:18px;margin:0}
+.gq{background:var(--card);border-radius:12px;padding:14px;margin:12px 0}
+.gr{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+.gr small{display:block;color:var(--mut);font-size:13px}
+.pts{display:flex;gap:4px;flex-wrap:wrap}
+.pts button{background:var(--soft);color:var(--ink);min-width:48px;padding:6px 10px;border:2px solid var(--line)}
+.pts button.on{background:var(--red);color:#fff;border-color:var(--red)}
+.pts button.sug:not(.on){border-color:var(--red)}
+.gfoot{margin-top:8px}
+a.link{color:var(--mut)}
+/* Storbilden */
+body.big{background:#6e0a1d;color:#fff;height:100vh;overflow:hidden}
+body.big header{display:none}
+body.big main{max-width:none;height:100%;padding:4vw 5vw;font-size:2.6vw}
+body.big h1{font-size:6vw;color:#fff}
+body.big .sub{font-size:2.4vw;color:#ffd7de;margin:0 0 2vw}
+body.big .bl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4vw;align-items:center;height:100%}
+body.big .bqr{width:28vw;height:28vw;border-radius:1vw;background:#fff}
+body.big .tchips span{background:var(--yel);color:#1a0d10;border:0;font-size:2.2vw;padding:.6vw 1.6vw}
+body.big .brow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2vw;align-items:center;padding:1vw 0;border-bottom:.2vw solid #ffffff30}
+body.big .dots{display:flex;gap:1.2vw}
+body.big .dots i{width:2.6vw;height:2.6vw;border-radius:50%;border:.35vw solid var(--yel)}
+body.big .dots i.L{background:var(--yel)}
+body.big .dots i.U{background:#ffcf3366}
+body.big .facit{font-size:5vw;font-weight:800;color:var(--yel);margin-bottom:2vw}
+body.big .ra{display:grid;grid-template-columns:minmax(0,18vw) minmax(0,1fr) auto;gap:2vw;padding:1vw 0;border-bottom:.2vw solid #ffffff30}
+body.big .ra b:last-child{color:var(--yel)}
+body.big .bar{display:grid;grid-template-columns:minmax(0,22vw) minmax(0,1fr) 8vw;gap:2vw;align-items:center;margin:1.2vw 0;font-size:3vw}
+body.big .bar div{height:5vw;background:var(--yel);border-radius:.8vw}
+body.big .bar.first div{background:#fff}
