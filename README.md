@@ -8,14 +8,17 @@ En lagbaserad quizapp för vår månatliga musik- och popkulturquiz. Lagen går 
 |---|---|
 | `prototyp/` | Den klickbara skissen (steg 1). Öppna `index.html` i en webbläsare. Ingen databas, allt är på låtsas. |
 | `docs/` | `datastruktur.md`, ritningen för hur quiz, rundor, frågor, lag och svar hänger ihop. |
-| `supabase/` | `schema.sql`, databasen i SQL-form. Ett utkast som körs först i steg 4. |
+| `src/` | Själva appen. |
+| `supabase/` | `schema.sql` är hela ritningen. `migrations/` är det som körs i Supabase, en fil per bit. |
+
+För att sätta upp Supabase och Vercel, följ [docs/kom-igang.md](docs/kom-igang.md).
 
 ## Planen
 
 1. Klickbar skiss utan databas. Klar.
 2. Datastruktur. Klar.
 3. Konton på GitHub, Supabase och Vercel. Klar.
-4. Koppla ihop: QR, lag, rundor och svar som överlever att en telefon somnar.
+4. Koppla ihop: QR, lag, rundor och svar som överlever att en telefon somnar. Pågår: bit 1 (skapa lag och gå med via QR) är klar.
 5. Rättning och ställning.
 6. Testkväll hemma med vänner.
 7. Skuggkörning parallellt med papper.

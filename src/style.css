@@ -1,0 +1,28 @@
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120a0c);--ink:light-dark(#1a0d10,#f6ecee);--card:light-dark(#fff,#1d1115);--soft:light-dark(#fbeef0,#2a1419);--line:light-dark(#ecd3d8,#43262d);--mut:light-dark(#6b5458,#bba5a9);--red:#b0122e;--deep:#6e0a1d;--yel:#ffcf33;--grn:light-dark(#11734a,#5fd39b)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.5 Rubik,system-ui,sans-serif}
+header{background:var(--red);color:#fff;padding:14px 16px}
+.brand{font-weight:800;font-size:20px}
+main{max-width:480px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:30px;line-height:1.1;margin:0 0 8px}
+.kick{font-size:14px;font-weight:700;color:var(--red);margin:0 0 6px}
+label{display:block;font-size:14px;color:var(--mut);margin:12px 0 4px}
+input{font:inherit;font-size:16px;width:100%;min-height:48px;padding:10px 12px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;min-height:48px;padding:10px 18px;font-weight:700}
+button:focus-visible,input:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+button:disabled{opacity:.6;cursor:default}
+.pri{background:var(--red);color:#fff;width:100%;margin-top:16px}
+.link{background:none;color:var(--mut);text-decoration:underline;font-weight:400;padding:8px 0}
+.err{background:var(--soft);border-left:4px solid var(--red);padding:10px 12px;border-radius:8px;margin-top:12px}
+.mut{color:var(--mut);font-size:15px}
+.qr{display:flex;gap:14px;align-items:center;background:var(--soft);border-radius:16px;padding:14px;margin:16px 0}
+.qr img{width:140px;height:140px;border-radius:8px;flex:none;background:#fff}
+.qr p{margin:0;font-size:15px}
+ul.members{list-style:none;padding:0;margin:8px 0}
+ul.members li{display:flex;align-items:center;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--grn);flex:none}
+li.off .dot{background:var(--line)}
+li.off{color:var(--mut)}
+.role{font-size:13px;background:var(--yel);color:#1a0d10;border-radius:6px;padding:1px 8px;font-weight:700}
+.me{font-size:13px;color:var(--mut)}
