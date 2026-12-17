@@ -6,3 +6,13 @@ const key = import.meta.env.VITE_SUPABASE_KEY
 
 export const configured = Boolean(url && key)
 export const sb = configured ? createClient(url, key) : null
+
+// Varje telefon får ett anonymt konto första gången. Det sparas i webbläsaren,
+// så samma telefon känns igen om sidan laddas om eller skärmen låses.
+export async function ensurePlayer() {
+  const { data: { session } } = await sb.auth.getSession()
+  if (session) return session.user
+  const { data, error } = await sb.auth.signInAnonymously()
+  if (error) throw error
+  return data.user
+}

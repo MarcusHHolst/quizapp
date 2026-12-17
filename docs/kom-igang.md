@@ -33,3 +33,14 @@ Ta **aldrig** nyckeln som heter *secret* eller *service_role*. Den ger full till
 ## 4. Testa
 
 Öppna adressen på din telefon, skapa ett lag och scanna lagets QR-kod med en annan telefon. Den nya personen ska dyka upp direkt på första telefonen. Stäng appen på en telefon, så ska personen bli grå och "borta" efter en liten stund, och styrman tar över om det var kaptenen.
+
+## 5. Inställningar för bit 2 (redan gjorda)
+
+- **Authentication → Sign In / Providers**: *Allow anonymous sign-ins* är påslaget. Varje telefon får då ett eget anonymt konto, så databasen vet vem som skriver vad.
+- **Authentication → URL Configuration**: Site URL och Redirect URL pekar på appens adress på Vercel, så att inloggningslänken för värdar hamnar rätt.
+- `supabase/migrations/002_runda.sql` är körd.
+- Värdar läggs in i tabellen `hosts` med sin e-post (SQL Editor: `insert into hosts (email) values ('namn@exempel.se');`).
+
+## Värdvyn
+
+Öppna appens adress med `?vard` på slutet, till exempel `https://quizapp-rust-eight.vercel.app/?vard`. Skriv din e-post, så får du en inloggningslänk.
