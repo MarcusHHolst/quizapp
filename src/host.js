@@ -144,19 +144,19 @@ async function hostView(app, quizCode, user) {
         <button class="link" data-act="newquiz">Nytt quiz</button>
       </div>
       <div id="nqbox"></div>
+      <div class="stickybar">
+        <div class="sbtop"><span><b>Storbilden</b> <span class="mut">visar nu ${esc({ lobby: 'QR och lag', status: 'rundstatus', grading: 'att värdarna rättar', reveal: 'ett avslöjande', scores: 'ställningen' }[quiz.display?.mode] || '')}</span></span>
+          <a class="link" href="/?storbild${quizCode !== 'test' ? '&quiz=' + esc(quizCode) : ''}" target="_blank" rel="noopener">Öppna storbilden i nytt fönster</a></div>
+        <div class="row">${[['lobby', 'QR och lag'], ['status', 'Rundstatus'], ['scores', 'Ställning']].map(([m, l]) =>
+          `<button class="${quiz.display?.mode === m ? 'veto' : 'sec'}" data-act="display" data-m="${m}">${l}</button>`).join('')}</div>
+      </div>
       <section class="box">
         <h2>Lag (${S.teams.length})</h2>
         <div class="tchips">${S.teams.map(t => `<span>${esc(t.name)} <small>${S.members.filter(m => m.team_id === t.id).length} pers</small></span>`).join('') || '<span class="mut">Inga lag än</span>'}</div>
         <details class="qrd" id="d-qr"><summary>Visa QR-kod för att gå med i quizet</summary>
           <div class="qr"><img id="qq" alt="QR-kod till quizet"><p>${esc(location.origin)}/?quiz=${esc(quiz.join_code)}</p></div></details>
       </section>
-      <section class="box">
-        <div class="rhead"><h2>Storbilden</h2><a class="link" href="/?storbild${quizCode !== 'test' ? '&quiz=' + esc(quizCode) : ''}" target="_blank" rel="noopener">Öppna storbilden i ett nytt fönster</a></div>
-        <div class="row">${[['lobby', 'QR och lag'], ['status', 'Rundstatus'], ['scores', 'Ställning']].map(([m, l]) =>
-          `<button class="${quiz.display?.mode === m ? 'veto' : 'sec'}" data-act="display" data-m="${m}">${l}</button>`).join('')}</div>
-        <p class="mut">Visar nu: ${esc({ lobby: 'QR och lag', status: 'rundstatus', grading: 'Värdarna rättar', reveal: 'avslöjande av en fråga', scores: 'ställningen' }[quiz.display?.mode] || '')}</p>
-        ${S.grades.some(g => g.graded) ? `<table><thead><tr><th>Lag</th><th>Poäng</th></tr></thead><tbody>${[...S.teams].sort((a, b) => total(b) - total(a)).map(t => `<tr><td>${esc(t.name)}</td><td>${fx(total(t))}</td></tr>`).join('')}</tbody></table>` : ''}
-      </section>
+      ${S.grades.some(g => g.graded) ? `<section class="box"><h2>Ställning just nu</h2><table><thead><tr><th>Lag</th><th>Poäng</th></tr></thead><tbody>${[...S.teams].sort((a, b) => total(b) - total(a)).map(t => `<tr><td>${esc(t.name)}</td><td>${fx(total(t))}</td></tr>`).join('')}</tbody></table></section>` : ''}
       ${S.rounds.map(r => {
         const qs = S.questions.filter(q => q.round_id === r.id)
         const btn = r.status === 'draft' ? `<button class="pri small" data-act="open" data-r="${r.id}">Öppna rundan</button>`

@@ -53,13 +53,6 @@ Storbilden öppnas på `https://quizapp-rust-eight.vercel.app/?storbild` i ett e
 
 ## Lägga in ett eget quiz (bit 4)
 
-`supabase/migrations/004_quizredigering.sql` är körd. I värdvyn finns nu en rad högst upp där du väljer quiz, skapar ett nytt eller redigerar frågorna. Frågorna skrivs som vanlig text, en fråga per rad:
+`supabase/migrations/004_quizredigering.sql` är körd. I värdvyn finns en rad högst upp där du väljer quiz, skapar ett nytt eller redigerar frågorna. Frågorna fylls i rutor: runda, fråga, fritext eller flerval, och rätt svar. Har du många frågor i ett textdokument går de också att klistra in på en gång (en fråga per rad, `Fråga = svar`, flerval `2010 / *2012 / 2014`).
 
-```
-# Runda 1: Musikintro
-Låt och artist? = [Låt] Dancing Queen | [Artist] ABBA
-Vem sjöng Euphoria? = Loreen
-Vilket år vann Loreen? = 2010 / *2012 / 2014 / 2023
-```
-
-Förhandsvisningen bredvid visar direkt hur det blir och pekar ut rader som inte går att förstå. Frågorna går att ändra tills första rundan öppnas. Efter en testkörning kan du nollställa quizet längst ner i värdvyn.
+Frågorna går att ändra tills första rundan öppnas. Efter en testkörning kan du nollställa quizet längst ner i värdvyn. Knapparna för storbilden sitter fast högst upp när du skrollar.

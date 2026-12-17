@@ -95,7 +95,7 @@ body.big .bar{display:grid;grid-template-columns:minmax(0,22vw) minmax(0,1fr) 8v
 body.big .bar div{height:5vw;background:var(--yel);border-radius:.8vw}
 body.big .bar.first div{background:#fff}
 /* Redigeraren */
-body.wide.edit main{max-width:1400px}
+body.wide.edit main{max-width:820px}
 .row2{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
 .row2>div{flex:1 1 200px}
 .ed{display:grid;grid-template-columns:1fr 1fr;gap:16px}
@@ -113,3 +113,31 @@ select{font:inherit;font-size:16px;min-height:40px;padding:6px 10px;border:2px s
 .quizbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .btnlink{display:inline-block;text-decoration:none;padding:12px 18px;border-radius:12px;font-weight:700;width:auto}
 .quizbar label,.filebtn{margin:0;display:inline}
+/* Redigerare med rutor */
+.eround .rhead{gap:8px}
+.rtitle{font-size:20px;font-weight:700;flex:1}
+.tools{display:flex;gap:4px}
+.ico{min-height:40px;min-width:40px;padding:6px 10px;background:var(--card);color:var(--ink);border:2px solid var(--line)}
+.ico.armed,.armed{background:var(--red);color:#fff}
+.eq{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:12px;margin-top:12px}
+.eqhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.eqhead .tools{margin-left:auto}
+.seg{display:flex;border:2px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{min-height:34px;padding:4px 12px;border-radius:0;background:transparent;color:var(--mut);font-weight:600}
+.seg button.on{background:var(--red);color:#fff}
+.qtext{font-weight:600}
+.flist{margin-top:8px}
+.frow{display:flex;gap:8px;align-items:center;margin-top:6px}
+.frow input[type=radio]{width:24px;min-height:24px;height:24px;flex:none;accent-color:var(--grn)}
+.frow input:checked+input{border-color:var(--grn)}
+.facit{border-color:light-dark(#b9dcc9,#2f5a45)}
+.hint{font-size:14px;margin:6px 0 0}
+.addrow{margin-top:12px}
+.addround{width:100%;margin-bottom:16px}
+#paste textarea{font:15px/1.6 ui-monospace,Menlo,monospace;width:100%;min-height:160px;padding:12px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);margin:8px 0}
+.savebar{position:sticky;bottom:0;background:var(--bg);border-top:2px solid var(--line);padding:12px 0;z-index:5}
+.savebar .pri{margin-top:8px}
+/* Storbildsknappar fasta högst upp i värdvyn */
+.stickybar{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0;border-bottom:2px solid var(--line);margin:0 0 8px}
+.stickybar .row button{min-height:44px}
+.stickybar .sbtop{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
