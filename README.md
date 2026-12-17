@@ -1,2 +1,25 @@
-# quizapp
-Quizapp
+# Quizappen
+
+En lagbaserad quizapp för vår månatliga musik- och popkulturquiz. Lagen går med via QR-kod i mobilens webbläsare och svarar tillsammans: ett delat svarsfält, alla godkänner, kaptenen kan lägga veto och styrman tar över om kaptenen försvinner. Appen körs bredvid Keynote och ersätter pappret, inte presentationen.
+
+## Vad som finns här
+
+| Mapp | Innehåll |
+|---|---|
+| `prototyp/` | Den klickbara skissen (steg 1). Öppna `index.html` i en webbläsare. Ingen databas, allt är på låtsas. |
+| `docs/` | `datastruktur.md`, ritningen för hur quiz, rundor, frågor, lag och svar hänger ihop. |
+| `supabase/` | `schema.sql`, databasen i SQL-form. Ett utkast som körs först i steg 4. |
+
+## Planen
+
+1. Klickbar skiss utan databas. Klar.
+2. Datastruktur. Klar.
+3. Konton på GitHub, Supabase och Vercel. Klar.
+4. Koppla ihop: QR, lag, rundor och svar som överlever att en telefon somnar.
+5. Rättning och ställning.
+6. Testkväll hemma med vänner.
+7. Skuggkörning parallellt med papper.
+
+## Teknik
+
+GitHub för koden, Supabase för realtid och sparade svar, Vercel för att publicera sidan. Allt är gratis i vår skala.

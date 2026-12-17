@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quizappen skiss</title>
+<meta name="claude:search" content="En klickbar skiss av en lagbaserad quizapp för pubquiz. Man kan spela som olika lagmedlemmar i en mobilvy med delat svarsfält, godkännanden, kaptensveto och majoritetsröstning, styra rundan i en värdvy med rättning som tål stavfel, och se storbildsläget med svar och ställning. Påminner om Kahoot fast för lag, i rött och gult.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120a0c);--ink:light-dark(#1a0d10,#f6ecee);--card:light-dark(#fff,#1d1115);--soft:light-dark(#fbeef0,#2a1419);--line:light-dark(#ecd3d8,#43262d);--mut:light-dark(#6b5458,#bba5a9);--red:#b0122e;--deep:#6e0a1d;--yel:#ffcf33;--grn:light-dark(#11734a,#5fd39b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.08;margin:0 0 .4em}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:8px 16px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+input{font:inherit;font-size:16px;width:100%;min-height:44px;padding:8px 12px;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);margin-bottom:8px}
+input:disabled{background:var(--soft);color:var(--ink)}
+label{display:block;font-size:14px;color:var(--mut);margin:6px 0 2px}
+header{background:var(--red);color:#fff;padding:22px max(4vw,16px) 0}
+header h1{font-weight:800;font-size:clamp(30px,4.5vw,48px)}
+header p{max-width:70ch;margin:0 0 14px;color:#ffe3e8}
+.tabs{display:none;gap:6px;flex-wrap:wrap;padding-bottom:12px}
+.tabs button{background:var(--deep);color:#fff}
+.tabs button.on{background:var(--yel);color:#1a0d10}
+main{padding:24px max(4vw,16px) 40px;max-width:1400px;margin:0 auto}
+.top{display:grid;grid-template-columns:minmax(0,390px) minmax(0,1fr);gap:28px;align-items:start}
+.lab{font-size:14px;font-weight:700;color:var(--red);margin:0 0 8px}
+:root[data-theme=dark] .lab{color:var(--yel)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .lab{color:var(--yel)}}
+.frame{border:10px solid #1a0d10;border-radius:38px;background:var(--bg);min-height:660px;overflow:hidden}
+.ph-top{background:var(--red);color:#fff;padding:16px 14px 10px}
+.tn{font-weight:800;font-size:22px;margin-bottom:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:var(--deep);color:#fff;min-height:40px;padding:6px 12px;font-size:15px}
+.chip b{font-weight:500;font-size:13px;background:var(--yel);color:#1a0d10;border-radius:6px;padding:1px 6px;margin-left:4px}
+.chip i{font-style:normal;font-size:13px;opacity:.8}
+.chip.me{background:#fff;color:var(--red);font-weight:700}
+.chip.off{opacity:.55}
+.hint{font-size:13px;margin:8px 0 0;color:#ffd7de}
+.scr{padding:16px 14px 20px}
+.kick{font-size:14px;font-weight:700;color:var(--red);margin:0 0 8px}
+.card{border:2px solid var(--line);border-radius:16px;padding:12px;margin-bottom:12px;background:var(--card)}
+.ql{font-weight:700;margin-bottom:6px}
+.st{font-size:14px;color:var(--mut);margin:4px 0 8px}
+.ok{color:var(--grn);font-weight:700;margin:4px 0}
+.msg{font-size:14px;background:var(--soft);border-radius:8px;padding:6px 10px;margin:4px 0 8px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.pri{background:var(--red);color:#fff;font-weight:700}
+.sec{background:var(--soft);color:var(--ink);font-weight:500;border:2px solid var(--line)}
+.veto{background:var(--yel);color:#1a0d10;font-weight:700}
+.link{background:none;color:var(--mut);text-decoration:underline;padding:8px 0}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:6px}
+.opt{background:var(--soft);color:var(--ink);border:2px solid var(--line);text-align:left;display:flex;flex-direction:column;align-items:flex-start}
+.opt.sel{border-color:var(--red);background:var(--card);font-weight:700}
+.opt span{font-size:13px;font-weight:400;color:var(--mut)}
+.qrw{display:flex;gap:12px;align-items:center;margin:12px 0}
+.qrw p{font-size:14px;margin:0}
+.qr{flex:none;border-radius:8px}
+.mut{color:var(--mut);font-size:14px}
+.fa{font-size:15px}
+.host{background:var(--soft);border-radius:24px;padding:20px}
+.box{background:var(--card);border-radius:16px;padding:16px;margin-bottom:14px}
+.box h3{font-size:19px}
+table{border-collapse:collapse;width:100%;margin:8px 0 12px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);font-size:15px}
+.s-L{color:var(--grn);font-weight:700}
+.gr{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.gr small{display:block;color:var(--mut);font-size:13px}
+.pts{display:flex;gap:4px;flex-wrap:wrap}
+.pts button{background:var(--soft);color:var(--ink);min-width:44px;padding:6px 10px;border:2px solid var(--line)}
+.pts button.on{background:var(--red);color:#fff;border-color:var(--red)}
+.pts button.sug:not(.on){border-color:var(--red)}
+.bigw{margin-top:32px}
+.big{container-type:inline-size;aspect-ratio:16/9;background:var(--deep);color:#fff;border-radius:18px;overflow:hidden;padding:4cqw 5cqw;display:flex;flex-direction:column}
+.big h2{font-size:6cqw;font-weight:800}
+.big p{font-size:2.4cqw;margin:0 0 1.5cqw;color:#ffd7de}
+.bl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4cqw;align-items:center;flex:1}
+.bl .qr{width:24cqw;height:24cqw}
+.tchips{display:flex;flex-wrap:wrap;gap:1.2cqw}
+.tchips span{background:var(--yel);color:#1a0d10;border-radius:1cqw;padding:.6cqw 1.6cqw;font-size:2.4cqw;font-weight:700}
+.brow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2cqw;align-items:center;font-size:2.6cqw;padding:1cqw 0;border-bottom:.2cqw solid #ffffff30}
+.dots{display:flex;gap:1.2cqw}
+.dots i{width:2.6cqw;height:2.6cqw;border-radius:50%;border:.35cqw solid var(--yel)}
+.dots i.L{background:var(--yel)}
+.dots i.U{background:#ffcf3366}
+.facit{font-size:4cqw;color:var(--yel);font-weight:800;margin-bottom:1.5cqw}
+.ra{display:grid;grid-template-columns:minmax(0,14cqw) minmax(0,1fr) auto;gap:2cqw;font-size:2.4cqw;padding:.9cqw 0;border-bottom:.2cqw solid #ffffff30}
+.ra b:last-child{color:var(--yel)}
+.bar{display:grid;grid-template-columns:minmax(0,18cqw) minmax(0,1fr) 6cqw;gap:2cqw;align-items:center;font-size:2.8cqw;margin:1cqw 0}
+.bar div{height:4.4cqw;background:var(--yel);border-radius:.8cqw}
+.bar.first div{background:#fff}
+.note{font-size:13px;color:var(--mut);margin-top:10px}
+@media(max-width:999px){
+ .tabs{display:flex}
+ .top{display:block}
+ .pane{display:none}
+ body[data-tab=phone] #pPhone,body[data-tab=host] #pHost,body[data-tab=big] #pBig{display:block}
+ .bigw{margin-top:0}
+ .frame{max-width:420px;margin:0 auto}
+}
+@media(max-width:480px){.frame{border:0;border-radius:0;min-height:0}.host{padding:12px}}
+</style>
+</head>
+<body data-tab="phone">
+<header>
+<h1>Quizappen, första skissen</h1>
+<p>Klicka runt fritt. Spela som olika personer i laget, styr rundan som värd och se vad storbilden visar. Inget sparas på riktigt, allt är på låtsas, och frågorna är bara exempel.</p>
+<nav class="tabs" aria-label="Vyer">
+<button data-act="tab" data-v="phone" id="t-phone">Lagets mobil</button>
+<button data-act="tab" data-v="host" id="t-host">Värdvy</button>
+<button data-act="tab" data-v="big" id="t-big">Storbild</button>
+</nav>
+</header>
+<main>
+<div class="top">
+<section class="pane" id="pPhone"><p class="lab">Lagets mobil</p><div class="frame" id="phone"></div></section>
+<section class="pane" id="pHost"><p class="lab">Värdvy på Macen</p><div class="host" id="host"></div></section>
+</div>
+<section class="pane bigw" id="pBig"><p class="lab">Storbild, det publiken ser</p><div class="big" id="big"></div>
+<p class="note">Storbilden visas när ni växlar bort från Keynote, till exempel inför avslöjanden och ställning.</p></section>
+</main>
+<script>
+{
+const P=['Bo','Cia','Dani','Eli','Fia','Gus'];
+const Q=[
+ {id:'q1',type:'text',label:'Fråga 1 · Låt och artist',fields:['Låt','Artist'],facit:['Dancing Queen','ABBA']},
+ {id:'q2',type:'text',label:'Fråga 2 · Showtime: vilken serie kommer ljudet från?',fields:['Serie'],facit:['Twin Peaks']},
+ {id:'q3',type:'mc',label:'Fråga 3 · Vilket år vann Loreen Eurovision med Euphoria?',opts:['2010','2012','2014','2023'],facit:'2012'}
+];
+const OT=[
+ {name:'Kakafonikerna',a:{q1:['Dancing quen','Abba'],q2:['Twin peaks'],q3:'2012'},st:['L','L','L']},
+ {name:'Glada laxen',a:{q1:['Waterloo','ABBA'],q2:['Twin Picks'],q3:'2023'},st:['U','L','L']},
+ {name:'Bordet vid scenen',a:{q1:['Dancing Queen',''],q2:[''],q3:'2014'},st:['','U','L']}
+];
+const fresh=()=>({tab:'phone',joined:true,team:'Karaokekungarna',members:[{n:'Anna',on:true},{n:'Bo',on:true},{n:'Cia',on:true}],me:0,phase:'lobby',A:{q1:{v:['',''],ok:[],lock:null,msg:''},q2:{v:[''],ok:[],lock:null,msg:''},q3:{votes:{},t:{},cap:null}},fin:null,sug:null,pts:null,reveal:null,clock:0,j:{t:'',n:''}});
+let S;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const act=()=>S.members.filter(m=>m.on);
+const capI=()=>S.members.findIndex(m=>m.on);
+const styI=()=>{const c=capI();return S.members.findIndex((m,i)=>i>c&&m.on)};
+const meN=()=>S.members[S.me]?.n;
+const isCap=()=>S.me===capI();
+const has=v=>v.some(x=>x.trim());
+const teams=()=>[S.team,...OT.map(o=>o.name)];
+const fx=x=>x%1?(Math.floor(x)||'')+'½':String(x);
+const maxP=q=>q.type==='text'?q.fields.length:1;
+const ord=n=>n+(n<3?':a':':e');
+
+function qr(s,px){let h=7;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;const r=()=>(h=(h*1103515245+12345)>>>0)/4294967296;const n=25;let d='';
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){let on;const f=(x<7&&y<7)||(x>n-8&&y<7)||(x<7&&y>n-8);
+  if(f){const a=x<7?x:x-(n-7),b=y<7?y:y-(n-7);on=a===0||a===6||b===0||b===6||(a>1&&a<5&&b>1&&b<5)}else on=r()<.45;
+  if(on)d+=`M${x} ${y}h1v1h-1z`}
+ return `<svg class="qr" viewBox="-2 -2 ${n+4} ${n+4}" width="${px}" height="${px}" role="img" aria-label="Exempel på QR-kod"><rect x="-2" y="-2" width="${n+4}" height="${n+4}" fill="#fff"/><path d="${d}" fill="#1a0d10"/></svg>`}
+
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,' ').trim();
+function lev(a,b){const m=a.length,n=b.length;let p=Array.from({length:n+1},(_,i)=>i);for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
+function suggest(q,v){
+ if(q.type==='mc')return{p:v===q.facit?1:0,note:''};
+ let p=0;const ty=[];
+ q.fields.forEach((f,k)=>{const a=norm(v[k]),b=norm(q.facit[k]);if(!a)return;const d=lev(a,b);if(d<=Math.max(1,Math.floor(b.length/5))){p++;if(d)ty.push(v[k])}});
+ return{p,note:ty.length?'Stavfel godkänt: '+ty.map(esc).join(', '):''};
+}
+
+function mcState(q){
+ const a=S.A[q.id],c={};
+ act().forEach(m=>{const o=a.votes[m.n];if(o)c[o]=(c[o]||0)+1});
+ const mx=Math.max(0,...Object.values(c));
+ const tied=q.opts.filter(o=>c[o]===mx&&mx>0);
+ if(!tied.length)return{ans:null,c};
+ if(tied.length===1)return{ans:tied[0],how:'majoritet',c};
+ if(a.cap&&tied.includes(a.cap))return{ans:a.cap,how:'kaptenens val',tie:tied,c};
+ let best=null,bt=1e9;act().forEach(m=>{const o=a.votes[m.n];if(tied.includes(o)&&a.t[m.n]<bt){bt=a.t[m.n];best=o}});
+ return{ans:best,how:'valdes först, kaptenen har inte valt',tie:tied,c,pend:true};
+}
+function checkLocks(){Q.forEach(q=>{if(q.type!=='text')return;const a=S.A[q.id];if(!a.lock&&has(a.v)&&act().length&&act().every(m=>a.ok.includes(m.n))){a.lock='alla i laget godkände';a.msg=''}})}
+
+function closeRound(){
+ const ours={};Q.forEach(q=>{const a=S.A[q.id];ours[q.id]=q.type==='text'?a.v.map(x=>x.trim()):(mcState(q).ans||'')});
+ S.fin=[ours,...OT.map(o=>o.a)];
+ S.sug=S.fin.map(f=>{const r={};Q.forEach(q=>r[q.id]=suggest(q,f[q.id]));return r});
+ S.pts=S.sug.map(s=>{const r={};Q.forEach(q=>r[q.id]=s[q.id].p);return r});
+ S.phase='grading';S.reveal=null;
+}
+const total=ti=>Q.reduce((s,q)=>s+S.pts[ti][q.id],0);
+function fmt(q,v){if(q.type==='mc')return v?esc(v):'Blankt';return has(v)?q.fields.map((f,k)=>`${f}: ${esc(v[k]||'–')}`).join(' · '):'Blankt'}
+function rank(){return teams().map((t,i)=>({t,i,p:total(i)})).sort((a,b)=>b.p-a.p)}
+
+function qCard(q){
+ const a=S.A[q.id];let h=`<div class="card"><div class="ql">${esc(q.label)}</div>`;
+ if(q.type==='text'){
+  const L=!!a.lock;
+  h+=q.fields.map((f,k)=>`<label for="f-${q.id}-${k}">${f}</label><input id="f-${q.id}-${k}" value="${esc(a.v[k])}" autocomplete="off" ${L?'disabled':''}>`).join('');
+  if(L)return h+`<p class="ok">Svaret är låst: ${esc(a.lock)}.</p></div>`;
+  const okN=act().filter(m=>a.ok.includes(m.n));
+  if(a.msg)h+=`<p class="msg">${esc(a.msg)}</p>`;
+  h+=`<p class="st">Godkänt av ${okN.length} av ${act().length} vid bordet${okN.length?': '+okN.map(m=>esc(m.n)).join(', '):''}</p><div class="row">`;
+  if(has(a.v)){
+   h+=a.ok.includes(meN())?`<button class="sec" disabled>Du har godkänt</button>`:`<button class="pri" data-act="ok" data-q="${q.id}">Godkänn</button>`;
+   if(isCap())h+=`<button class="veto" data-act="veto" data-q="${q.id}">Veto: lås som det står</button>`;
+  }else h+=`<p class="st">Skriv något i fältet, alla i laget ser det direkt.</p>`;
+  return h+`</div></div>`;
+ }
+ const s=mcState(q),mine=a.votes[meN()];
+ h+=`<div class="opts">${q.opts.map(o=>{const v=act().filter(m=>a.votes[m.n]===o).map(m=>esc(m.n));return `<button class="opt${mine===o?' sel':''}" data-act="vote" data-q="${q.id}" data-o="${o}">${o}<span>${v.length?v.join(', '):'&nbsp;'}</span></button>`}).join('')}</div>`;
+ if(!s.ans)h+=`<p class="st">Alla markerar det de tror på. Majoriteten vinner.</p>`;
+ else if(!s.tie)h+=`<p class="ok">Lagets svar just nu: ${s.ans} (majoritet)</p>`;
+ else{
+  const cn=esc(S.members[capI()].n);
+  if(s.pend)h+=`<p class="msg">Ni står lika mellan ${s.tie.join(' och ')}. ${isCap()?'Du är kapten och måste avgöra:':`Kaptenen ${cn} avgör.`}</p>`;
+  else h+=`<p class="ok">Lagets svar: ${s.ans} (lika röster, kaptenen ${cn} valde)</p>`;
+  if(isCap())h+=`<div class="row">${s.tie.map(o=>`<button class="${a.cap===o?'veto':'sec'}" data-act="cap" data-q="${q.id}" data-o="${o}">Välj ${o}</button>`).join('')}</div>`;
+ }
+ return h+`</div>`;
+}
+
+function phone(){
+ if(!S.joined)return `<div class="ph-top"><div class="tn">Kvällens quiz</div></div><div class="scr"><p class="kick">Du har scannat quizets QR-kod</p><h3>Skapa ert lag</h3><label for="jTeam">Lagnamn</label><input id="jTeam" value="${esc(S.j.t)}" placeholder="Till exempel Karaokekungarna"><label for="jName">Ditt namn</label><input id="jName" value="${esc(S.j.n)}" placeholder="Till exempel Anna"><button class="pri" data-act="create">Skapa lag</button><p class="mut">Den som skapar laget blir kapten. Lagkamraterna scannar sedan lagets egen QR-kod vid bordet.</p></div>`;
+ const c=capI(),st=styI(),me=S.members[S.me];
+ let h=`<div class="ph-top"><div class="tn">${esc(S.team)}</div><div class="chips">${S.members.map((m,i)=>`<button class="chip${i===S.me?' me':''}${m.on?'':' off'}" data-act="me" data-i="${i}">${esc(m.n)}${i===c?' <b>Kapten</b>':i===st?' <b>Styrman</b>':''}${m.on?'':' <i>borta</i>'}</button>`).join('')}</div><p class="hint">Tryck på ett namn för att se appen som den personen.</p></div><div class="scr">`;
+ if(!me.on)return h+`<h3>${esc(me.n)} är borta från bordet</h3><p>Telefonen har somnat eller ${esc(me.n)} står i baren. Laget spelar vidare utan att vänta.${S.me===0?' Eftersom kaptenen är borta har styrman tagit över.':''}</p><button class="pri" data-act="away">Tillbaka till bordet</button></div>`;
+ if(S.phase==='lobby')h+=`<h3>Ni är med!</h3><p>Väntar på att värdarna öppnar första rundan.</p><div class="qrw">${qr(S.team,130)}<p>Lagets egen QR-kod. Lagkamrater scannar den här vid bordet. ${S.members.length} av 5 i laget.</p></div>${S.members.length<5?`<button class="sec" data-act="add">Låtsas att en kompis scannar</button>`:`<p class="mut">Laget är fullt.</p>`}`;
+ else if(S.phase==='open')h+=`<p class="kick">Runda 1 är öppen</p>`+Q.map(qCard).join('');
+ else{const f=S.fin[0];let top='Värdarna rättar just nu';if(S.phase==='scores'){const r=rank().findIndex(x=>x.i===0)+1;top=`Ni kom ${ord(r)} med ${fx(total(0))} poäng`}
+  h+=`<p class="kick">Runda 1 är stängd</p><h3>${top}</h3><p class="mut">Det här blev lagets svar:</p>`+Q.map(q=>`<div class="card"><div class="ql">${esc(q.label)}</div><div class="fa">${fmt(q,f[q.id])}</div></div>`).join('')}
+ return h+`<button class="link" data-act="away">Låtsas att ${esc(me.n)} går till baren</button></div>`;
+}
+
+function host(){
+ const T=teams();let h=`<h2>Värdvy</h2><p class="mut">Körs i en webbläsare på Macen bredvid Keynote.</p>`;
+ if(S.phase==='lobby'){
+  const jt=S.joined?T:T.slice(1);
+  h+=`<div class="box"><h3>Runda 1 · ${Q.length} frågor</h3><p>${jt.length} lag har gått med: ${jt.map(esc).join(', ')}.</p><button class="pri" data-act="open">Öppna runda 1</button></div>`;
+ }else if(S.phase==='open'){
+  const ours=Q.map(q=>{const a=S.A[q.id];if(q.type==='text')return a.lock?'L':has(a.v)?'U':'';return mcState(q).ans?'U':''});
+  const lab={L:'Låst',U:'Utkast','':'–'};
+  h+=`<div class="box"><h3>Runda 1 pågår</h3><div style="overflow-x:auto"><table><thead><tr><th>Lag</th>${Q.map((q,i)=>`<th>F${i+1}</th>`).join('')}</tr></thead><tbody>${T.map((t,ti)=>{const st=ti?OT[ti-1].st:ours;return `<tr><td>${esc(t)}</td>${st.map(x=>`<td class="s-${x}">${lab[x]}</td>`).join('')}</tr>`}).join('')}</tbody></table></div><p class="mut">Svaren är dolda tills ni rättar. När ni stänger gäller låsta svar, annars senaste utkastet, och på flerval majoriteten eller kaptenens val.</p><button class="pri" data-act="close">Stäng runda 1</button></div>`;
+ }else{
+  h+=Q.map((q,qi)=>{const mx=maxP(q),steps=[];for(let x=0;x<=mx;x+=.5)steps.push(x);
+   return `<div class="box"><h3>${esc(q.label)}</h3><p>Facit: <b>${esc(q.type==='mc'?q.facit:q.facit.join(' · '))}</b></p>${T.map((t,ti)=>{const v=S.fin[ti][q.id],s=S.sug[ti][q.id],p=S.pts[ti][q.id];
+    return `<div class="gr"><div><b>${esc(t)}</b><div>${fmt(q,v)}</div><small>Appen föreslår ${fx(s.p)} p${s.note?'. '+s.note:''}</small></div><div class="pts">${steps.map(x=>`<button class="${x===p?'on':''}${x===s.p?' sug':''}" data-act="pt" data-t="${ti}" data-q="${q.id}" data-v="${x}" aria-label="${fx(x)} poäng">${fx(x)}</button>`).join('')}</div></div>`}).join('')}
+    <div class="row" style="margin-top:10px"><button class="sec" data-act="rev" data-q="${qi}">${S.reveal===qi?'Visas på storbilden nu':'Visa svaren på storbild'}</button></div></div>`}).join('');
+  h+=`<div class="box"><h3>Ställning</h3><p class="mut">Ni har sista ordet. Ändra poängen ovan och tryck sedan här.</p><button class="pri" data-act="scores">Visa ställningen på storbild</button></div>`;
+ }
+ return h+`<div class="row"><button class="link" data-act="reset">Börja om skissen</button><button class="link" data-act="rejoin">Prova att skapa ett lag från början</button></div>`;
+}
+
+function big(){
+ const T=teams();
+ if(S.phase==='lobby'){const jt=S.joined?T:T.slice(1);return `<div class="bl"><div><h2>Kvällens quiz</h2><p>Skanna koden med mobilkameran och skapa ert lag</p><div class="tchips">${jt.map(t=>`<span>${esc(t)}</span>`).join('')}</div></div>${qr('kvallens-quiz',200)}</div>`}
+ if(S.phase==='open'){const ours=Q.map(q=>{const a=S.A[q.id];if(q.type==='text')return a.lock?'L':has(a.v)?'U':'';return mcState(q).ans?'U':''});
+  return `<h2>Runda 1 pågår</h2><p>Fylld prick betyder låst svar</p>${T.map((t,ti)=>`<div class="brow"><span>${esc(t)}</span><span class="dots">${(ti?OT[ti-1].st:ours).map(x=>`<i class="${x}"></i>`).join('')}</span></div>`).join('')}`}
+ if(S.phase==='grading'){
+  if(S.reveal==null)return `<div class="bl"><div><h2>Värdarna rättar</h2><p>Snart avslöjas svaren</p></div></div>`;
+  const q=Q[S.reveal];
+  return `<p>${esc(q.label)}</p><div class="facit">${esc(q.type==='mc'?q.facit:q.facit.join(' · '))}</div>${T.map((t,ti)=>`<div class="ra"><b>${esc(t)}</b><span>${fmt(q,S.fin[ti][q.id])}</span><b>${fx(S.pts[ti][q.id])} p</b></div>`).join('')}`;
+ }
+ const r=rank(),mx=Math.max(1,r[0].p);
+ return `<h2>Ställning efter runda 1</h2>${r.map((x,k)=>`<div class="bar${k===0?' first':''}"><span>${esc(x.t)}</span><div style="width:${Math.max(2,x.p/mx*100)}%"></div><b>${fx(x.p)}</b></div>`).join('')}`;
+}
+
+function render(){
+ const ae=document.activeElement,id=ae&&ae.id,ss=ae&&ae.selectionStart;
+ document.body.dataset.tab=S.tab;
+ ['phone','host','big'].forEach(t=>$('t-'+t).classList.toggle('on',S.tab===t));
+ $('phone').innerHTML=phone();$('host').innerHTML=host();$('big').innerHTML=big();
+ if(id&&$(id)&&!$(id).disabled){const el=$(id);el.focus();try{if(ss!=null)el.setSelectionRange(ss,ss)}catch(e){}}
+ window.claude?.hot?.snapshot?.(()=>S);
+}
+
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-act]');if(!b)return;
+ const d=b.dataset,a=d.q?S.A[d.q]:null;
+ switch(d.act){
+  case 'tab':S.tab=d.v;break;
+  case 'me':S.me=+d.i;break;
+  case 'away':{const m=S.members[S.me];m.on=!m.on;checkLocks();break}
+  case 'add':{const n=P.find(x=>!S.members.some(m=>m.n===x));if(n&&S.members.length<5)S.members.push({n,on:true});break}
+  case 'create':{const n=S.j.n.trim()||'Du';S.team=S.j.t.trim()||'Mitt lag';S.members=[{n,on:true}];S.me=0;S.joined=true;break}
+  case 'open':S.phase='open';break;
+  case 'close':closeRound();break;
+  case 'ok':if(!a.ok.includes(meN()))a.ok.push(meN());a.msg='';checkLocks();break;
+  case 'veto':a.lock='kaptenen '+meN()+' lade veto';a.msg='';break;
+  case 'vote':a.votes[meN()]=d.o;a.t[meN()]=++S.clock;break;
+  case 'cap':a.cap=d.o;break;
+  case 'pt':S.pts[+d.t][d.q]=+d.v;break;
+  case 'rev':S.reveal=+d.q;break;
+  case 'scores':S.phase='scores';S.reveal=null;break;
+  case 'reset':{const t=S.tab;S=fresh();S.tab=t;break}
+  case 'rejoin':S=fresh();S.joined=false;S.members=[];S.tab='phone';break;
+ }
+ render();
+});
+document.addEventListener('input',e=>{
+ const id=e.target.id;
+ if(id==='jTeam'){S.j.t=e.target.value;return}
+ if(id==='jName'){S.j.n=e.target.value;return}
+ const m=/^f-(q\d)-(\d)$/.exec(id);if(!m)return;
+ const a=S.A[m[1]];if(a.lock)return;
+ a.v[+m[2]]=e.target.value;
+ if(a.ok.length){a.ok=[];a.msg=meN()+' ändrade svaret, så alla godkännanden nollställdes.'}
+ render();
+});
+const start=d=>{S=d&&d.A&&d.members?d:fresh();render()};
+const h=window.claude?.hot;
+if(h&&h.ready)h.ready(start);else start(h?.data);
+}
+</script>
+</body>
+</html>
