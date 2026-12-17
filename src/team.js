@@ -1,7 +1,7 @@
 // Lagets vy i mobilen: skapa eller gå med i ett lag, och spela rundorna tillsammans.
 import QRCode from 'qrcode'
 import { sb, ensurePlayer } from './supabase.js'
-import { esc, nice, toast, call } from './ui.js'
+import { esc, nice, toast, call, qlabel } from './ui.js'
 import { fx } from './grade.js'
 
 export async function teamApp(app, quizCode, teamCode) {
@@ -161,12 +161,12 @@ function teamView(app, me) {
 
   function buildCard(q) {
     if (q.kind === 'text') return `
-      <div class="card"><div class="ql">${esc(q.label)}</div>
+      <div class="card"><div class="ql">${esc(qlabel(q))}</div>
         ${q.fields.map((f, k) => `<label for="f-${q.id}-${k}">${esc(f)}</label>
           <input id="f-${q.id}-${k}" data-q="${q.id}" data-k="${k}" maxlength="100" autocomplete="off" autocapitalize="sentences">`).join('')}
         <p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div>`
     return `
-      <div class="card"><div class="ql">${esc(q.label)}</div>
+      <div class="card"><div class="ql">${esc(qlabel(q))}</div>
         <div class="opts" id="o-${q.id}"></div>
         <p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div>`
   }
@@ -201,7 +201,7 @@ function teamView(app, me) {
         let txt = 'Blankt'
         if (q.kind === 'text') { const v = S.answers[q.id]?.vals || []; if (v.some(x => x.trim())) txt = q.fields.map((f, k) => `${f}: ${v[k] || '–'}`).join(' · ') }
         else { const res = mcResult(q); if (res.ans) txt = res.ans }
-        return `<div class="card"><div class="ql">${esc(q.label)}</div><div>${esc(txt)}</div></div>`
+        return `<div class="card"><div class="ql">${esc(qlabel(q))}</div><div>${esc(txt)}</div></div>`
       }).join('')
     }
   }

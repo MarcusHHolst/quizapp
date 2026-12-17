@@ -50,3 +50,16 @@ Ta **aldrig** nyckeln som heter *secret* eller *service_role*. Den ger full till
 `supabase/migrations/003_rattning.sql` är körd. När en runda stängs hamnar den i rättningsläge i värdvyn. Appen föreslår poäng (stavfel tillåtna), och du kan godkänna alla förslag med en knapp eller klicka 0, ½, 1 per svar. Knappen "Avslöja på storbilden" visar facit och lagens svar för en fråga, och "Ställning" visar topplistan.
 
 Storbilden öppnas på `https://quizapp-rust-eight.vercel.app/?storbild` i ett eget fönster på datorn som är kopplad till projektorn. Den följer vad värden väljer automatiskt.
+
+## Lägga in ett eget quiz (bit 4)
+
+`supabase/migrations/004_quizredigering.sql` är körd. I värdvyn finns nu en rad högst upp där du väljer quiz, skapar ett nytt eller redigerar frågorna. Frågorna skrivs som vanlig text, en fråga per rad:
+
+```
+# Runda 1: Musikintro
+Låt och artist? = [Låt] Dancing Queen | [Artist] ABBA
+Vem sjöng Euphoria? = Loreen
+Vilket år vann Loreen? = 2010 / *2012 / 2014 / 2023
+```
+
+Förhandsvisningen bredvid visar direkt hur det blir och pekar ut rader som inte går att förstå. Frågorna går att ändra tills första rundan öppnas. Efter en testkörning kan du nollställa quizet längst ner i värdvyn.

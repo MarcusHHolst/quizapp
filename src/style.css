@@ -94,3 +94,22 @@ body.big .ra b:last-child{color:var(--yel)}
 body.big .bar{display:grid;grid-template-columns:minmax(0,22vw) minmax(0,1fr) 8vw;gap:2vw;align-items:center;margin:1.2vw 0;font-size:3vw}
 body.big .bar div{height:5vw;background:var(--yel);border-radius:.8vw}
 body.big .bar.first div{background:#fff}
+/* Redigeraren */
+body.wide.edit main{max-width:1400px}
+.row2{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.row2>div{flex:1 1 200px}
+.ed{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:900px){.ed{grid-template-columns:1fr}}
+.ed .box{margin:0}
+textarea#src{font:15px/1.6 ui-monospace,Menlo,monospace;width:100%;min-height:460px;padding:12px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);resize:vertical;margin-top:12px}
+.help{margin-top:8px}.help summary{cursor:pointer;color:var(--mut)}
+.help code,.errs code{background:var(--card);padding:1px 5px;border-radius:5px}
+.errs{background:var(--card);border-left:4px solid var(--red);padding:10px 12px 10px 28px;border-radius:8px}
+.pr ol{padding-left:22px}.pr li{margin:6px 0}.pr h3{margin:12px 0 4px}
+.right{color:var(--grn);font-weight:700}
+.filebtn{cursor:pointer}
+.danger{color:var(--red)!important}
+select{font:inherit;font-size:16px;min-height:40px;padding:6px 10px;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.quizbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btnlink{display:inline-block;text-decoration:none;padding:12px 18px;border-radius:12px;font-weight:700;width:auto}
+.quizbar label,.filebtn{margin:0;display:inline}

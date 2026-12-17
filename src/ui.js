@@ -24,3 +24,6 @@ export async function call(fn, args) {
   if (error) { toast(nice(error)); throw error }
   return data
 }
+
+// Frågans rubrik med nummer, t.ex. "Fråga 2 · Vem sjöng Euphoria?"
+export const qlabel = q => /^Fråga \d+/.test(q.label) ? q.label : `Fråga ${q.position} · ${q.label}`
