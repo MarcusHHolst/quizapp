@@ -5,7 +5,7 @@
 import { esc, toast, call, nice } from './ui.js'
 import { check, clean } from './editor.js'
 import { toSave } from './quizformat.js'
-import { slideHTML, blankSlide, blankQ, textItem, setKind, applyBinds, quizFromDeck, slidesFromQuiz, uploadImage, uid, DEFAULT_BG } from './slides.js'
+import { FONTS, slideHTML, blankSlide, blankQ, textItem, setKind, applyBinds, quizFromDeck, slidesFromQuiz, uploadImage, uid, DEFAULT_BG } from './slides.js'
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const round = v => Math.round(v * 100) / 100
@@ -101,7 +101,7 @@ export async function presenterView(app, quiz) {
 
   function drawThumbs() {
     $('thumbs').innerHTML = deck.slides.map((s, i) => `
-      <div class="th${i === cur ? ' on' : ''}" data-a="go" data-n="${i}" id="th-${i}"><span class="thn">${i + 1}</span>${badge(s)}${slideHTML(s)}</div>
+      <div class="th${i === cur ? ' on' : ''}" data-a="go" data-n="${i}" id="th-${i}" draggable="true"><span class="thn">${i + 1}</span>${badge(s)}${slideHTML(s)}</div>
       ${i === cur ? `<div class="thtools">
         <button class="ico" data-a="up" ${i && !locked(s) && !locked(deck.slides[i - 1]) ? '' : 'disabled'} aria-label="Flytta slajden upp">↑</button>
         <button class="ico" data-a="down" ${i < deck.slides.length - 1 && !locked(s) && !locked(deck.slides[i + 1]) ? '' : 'disabled'} aria-label="Flytta slajden ner">↓</button>
@@ -135,10 +135,18 @@ export async function presenterView(app, quiz) {
         ${s.bgImage ? '<button class="ico" data-a="bgoff" aria-label="Ta bort bakgrundsbilden">✕</button>' : ''}</div></div>
       <div class="prow">${it ? `<div class="pgroup sel">
         ${it.type === 'text' ? `
-          <button class="ico" data-a="smaller" aria-label="Mindre text">A−</button><span class="mut">${round(it.size)}</span><button class="ico" data-a="bigger" aria-label="Större text">A+</button>
-          <label class="pcol">Färg <input type="color" data-f="color" value="${esc(it.color || '#ffffff')}"></label>
-          <div class="seg">${[['left', 'Vänster'], ['center', 'Mitten'], ['right', 'Höger']].map(([v, l]) => `<button class="${(it.align || 'center') === v ? 'on' : ''}" data-a="align" data-v="${v}">${l}</button>`).join('')}</div>
-          <button class="ico${it.bold ? ' armed' : ''}" data-a="bold" aria-label="Fet stil"><b>F</b></button>`
+          <select data-f="font" class="fontsel" aria-label="Typsnitt">${FONTS.map(f => `<option value="${f}" ${(it.font || 'Rubik') === f ? 'selected' : ''}>${f}</option>`).join('')}</select>
+          <span class="tgroup"><button class="ico" data-a="smaller" aria-label="Mindre text">A−</button><span class="mut">${round(it.size)}</span><button class="ico" data-a="bigger" aria-label="Större text">A+</button></span>
+          <span class="tgroup">${[['bold', '<b>F</b>', 'Fetstil'], ['italic', '<i>K</i>', 'Kursiv'], ['underline', '<u>U</u>', 'Understruken'], ['strike', '<s>S</s>', 'Överstruken']]
+            .map(([k, l, n]) => `<button class="ico${it[k] ? ' armed' : ''}" data-a="tog" data-v="${k}" aria-label="${n}" title="${n}">${l}</button>`).join('')}</span>
+          <label class="pcol">Text <input type="color" data-f="color" value="${esc(it.color || '#ffffff')}"></label>
+          <span class="tgroup"><label class="pcol">Fyllning <input type="color" data-f="fill" value="${esc(it.fill || '#000000')}"></label>${it.fill ? '<button class="ico" data-a="nofill" aria-label="Ingen fyllning" title="Ingen fyllning">✕</button>' : ''}</span>
+          <span class="tgroup"><label class="pcol">Kant <input type="color" data-f="border" value="${esc(it.border || '#ffffff')}"></label>
+            <select data-f="borderW" aria-label="Kantens tjocklek">${[[0, 'Ingen'], [2, 'Tunn'], [5, 'Mellan'], [10, 'Tjock']].map(([v, l]) => `<option value="${v}" ${Number(it.borderW || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></span>
+          <div class="seg">${[['left', 'Vänster'], ['center', 'Centrera'], ['right', 'Höger']].map(([v, l]) => `<button class="${(it.align || 'center') === v ? 'on' : ''}" data-a="align" data-v="${v}">${l}</button>`).join('')}</div>
+          <div class="seg">${[['top', 'Överst'], ['middle', 'Mitten'], ['bottom', 'Nederst']].map(([v, l]) => `<button class="${(it.valign || 'middle') === v ? 'on' : ''}" data-a="valign" data-v="${v}">${l}</button>`).join('')}</div>
+          <label class="pcol">Radavstånd <select data-f="lh">${[1, 1.15, 1.4, 1.7, 2].map(v => `<option value="${v}" ${Number(it.lh || 1.15) === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+          <button class="ico${it.list ? ' armed' : ''}" data-a="tog" data-v="list" title="Punktlista">• Lista</button>`
         : `<div class="seg"><button class="${it.fit !== 'cover' ? 'on' : ''}" data-a="fit" data-v="contain">Hela bilden</button><button class="${it.fit === 'cover' ? 'on' : ''}" data-a="fit" data-v="cover">Fyll rutan</button></div>`}
         <button class="ico" data-a="front" aria-label="Lägg längst fram">Fram</button><button class="ico" data-a="back" aria-label="Lägg längst bak">Bak</button>
         <button class="ico" data-a="center" aria-label="Centrera">Centrera</button>
@@ -256,12 +264,48 @@ export async function presenterView(app, quiz) {
     const it = item(); if (!it) return
     if (a === 'smaller' || a === 'bigger') return edit(() => { it.size = round(clamp((it.size || 4) * (a === 'bigger' ? 1.15 : 1 / 1.15), 1, 20)) }, 'stage')
     if (a === 'align') return edit(() => { it.align = b.dataset.v }, 'stage')
-    if (a === 'bold') return edit(() => { it.bold = !it.bold }, 'stage')
+    if (a === 'tog') return edit(() => { it[b.dataset.v] = !it[b.dataset.v] }, 'stage')
+    if (a === 'valign') return edit(() => { it.valign = b.dataset.v }, 'stage')
+    if (a === 'nofill') return edit(() => { it.fill = null }, 'stage')
     if (a === 'fit') return edit(() => { it.fit = b.dataset.v }, 'stage')
     if (a === 'front') return edit(() => { s.items.splice(sel, 1); s.items.push(it); sel = s.items.length - 1 }, 'stage')
     if (a === 'back') return edit(() => { s.items.splice(sel, 1); s.items.unshift(it); sel = 0 }, 'stage')
     if (a === 'center') return edit(() => { it.x = round((100 - it.w) / 2); it.y = round((100 - it.h) / 2) }, 'stage')
     if (a === 'rm') return edit(() => { s.items.splice(sel, 1); sel = -1 }, 'stage')
+  })
+
+  // Dra och släpp slajdarna i listan till vänster
+  let dragFrom = null
+  const thumbs = $('thumbs')
+  const clearDrop = () => thumbs.querySelectorAll('.dropbefore, .dropafter, .dragging').forEach(el => el.classList.remove('dropbefore', 'dropafter', 'dragging'))
+  thumbs.addEventListener('dragstart', e => {
+    const th = e.target.closest('.th'); if (!th) return
+    dragFrom = +th.dataset.n
+    e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(dragFrom))
+    th.classList.add('dragging')
+  })
+  thumbs.addEventListener('dragover', e => {
+    const th = e.target.closest('.th'); if (dragFrom == null || !th) return
+    e.preventDefault()
+    const r = th.getBoundingClientRect(), before = e.clientY < r.top + r.height / 2
+    thumbs.querySelectorAll('.dropbefore, .dropafter').forEach(el => el.classList.remove('dropbefore', 'dropafter'))
+    th.classList.add(before ? 'dropbefore' : 'dropafter')
+  })
+  thumbs.addEventListener('dragend', () => { dragFrom = null; clearDrop() })
+  thumbs.addEventListener('drop', e => {
+    const th = e.target.closest('.th'); if (dragFrom == null || !th) return
+    e.preventDefault()
+    const before = th.classList.contains('dropbefore'), from = dragFrom
+    let to = +th.dataset.n + (before ? 0 : 1)
+    dragFrom = null; clearDrop()
+    if (from < to) to--
+    if (to === from) return
+    // När quizet har börjat får rundor och frågor inte byta plats
+    const was = JSON.stringify(quizFromDeck(deck))
+    const moved = [...deck.slides]; moved.splice(to, 0, moved.splice(from, 1)[0])
+    if (started && JSON.stringify(quizFromDeck({ slides: moved })) !== was) { quizFromDeck(deck); toast('Quizet har börjat, så frågorna och rundorna kan inte flyttas'); return }
+    quizFromDeck(deck)
+    edit(() => { deck.slides = moved; cur = to; sel = -1 })
   })
 
   // Skriva i panelen: uppdatera frågan utan att rita om panelen, så markören stannar kvar
@@ -283,11 +327,15 @@ export async function presenterView(app, quiz) {
   $('tools').addEventListener('input', e => {
     const f = e.target.dataset.f; if (!f) return
     if (!colorSnap) { snap(); colorSnap = true }
-    if (f === 'bg') slide().bg = e.target.value
-    if (f === 'color' && item()) item().color = e.target.value
+    const it = item(), v = e.target.value
+    if (f === 'bg') slide().bg = v
+    else if (it) {
+      it[f] = ['lh', 'borderW'].includes(f) ? Number(v) : v
+      if (f === 'border' && !it.borderW) it.borderW = 2   // väljer man en kantfärg vill man se kanten
+    }
     changed(); drawStage(); drawThumb(cur)
   })
-  $('tools').addEventListener('change', () => { colorSnap = false })
+  $('tools').addEventListener('change', e => { colorSnap = false; if (['fill', 'border', 'borderW'].includes(e.target.dataset.f)) drawTools() })
 
   // ---------- Ladda upp bilder ----------
   async function upload(input, asBg) {

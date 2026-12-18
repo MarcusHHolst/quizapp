@@ -26,11 +26,35 @@ function itemHTML(it, i) {
     return `<div class="si st-img" data-i="${i}" style="${pos}">${src ? `<img src="${esc(src)}" style="object-fit:${it.fit === 'cover' ? 'cover' : 'contain'}" alt="" draggable="false">` : ''}</div>`
   }
   const align = ['left', 'center', 'right'].includes(it.align) ? it.align : 'center'
-  return `<div class="si st-text" data-i="${i}" style="${pos}color:${color(it.color, '#ffffff')};font-size:${num(it.size, 4)}cqw;text-align:${align};font-weight:${it.bold ? 800 : 500}"><div class="tx">${esc(it.text || '').replace(/\n/g, '<br>')}</div></div>`
+  const valign = { top: 'flex-start', bottom: 'flex-end' }[it.valign] || 'center'
+  const font = FONTS.includes(it.font) ? it.font : 'Rubik'
+  const deco = [it.underline && 'underline', it.strike && 'line-through'].filter(Boolean).join(' ') || 'none'
+  const bw = num(it.borderW, 0)
+  const box = `${color(it.fill, '') ? `background:${it.fill};` : ''}${bw && color(it.border, '') ? `border:${bw / 10}cqw solid ${it.border};` : ''}${color(it.fill, '') || bw ? 'padding:.6cqw 1cqw;border-radius:.6cqw;' : ''}`
+  const style = `${pos}${box}color:${color(it.color, '#ffffff')};font-size:${num(it.size, 4)}cqw;text-align:${align};justify-content:${valign};`
+    + `font-family:'${font}',system-ui,sans-serif;font-weight:${it.bold ? 800 : 500};font-style:${it.italic ? 'italic' : 'normal'};text-decoration:${deco};line-height:${num(it.lh, 1.15)}`
+  const lines = (it.text || '').split('\n')
+  const body = it.list ? `<ul>${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : esc(it.text || '').replace(/\n/g, '<br>')
+  return `<div class="si st-text" data-i="${i}" style="${style}"><div class="tx">${body}</div></div>`
 }
 
-// Hela bilden som HTML. Den fyller bredden på det den ligger i och håller formatet 16:9.
+// Typsnitten som går att välja. De hämtas från Google Fonts första gången de används.
+const FULL = 'ital,wght@0,400;0,700;1,400;1,700'
+const AXES = { Inter: FULL, Montserrat: FULL, Poppins: FULL, 'Playfair Display': FULL, Merriweather: FULL, 'Roboto Mono': FULL, Oswald: 'wght@400;700' }
+export const FONTS = ['Rubik', 'Inter', 'Montserrat', 'Poppins', 'Oswald', 'Bebas Neue', 'Anton', 'Playfair Display', 'Merriweather', 'Lobster', 'Pacifico', 'Permanent Marker', 'Bangers', 'Righteous', 'Press Start 2P', 'Roboto Mono']
+const loaded = new Set(['Rubik'])
+export function loadFonts(deck) {
+  const want = new Set((deck?.slides || [deck]).flatMap(s => (s?.items || []).map(i => i.font)).filter(f => FONTS.includes(f) && !loaded.has(f)))
+  want.forEach(f => {
+    loaded.add(f)
+    const l = document.createElement('link'); l.rel = 'stylesheet'
+    l.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(f).replace(/%20/g, '+')}${AXES[f] ? ':' + AXES[f] : ''}&display=swap`
+    document.head.append(l)
+  })
+}
+
 export function slideHTML(s) {
+  loadFonts(s)
   if (!s) return `<div class="stage" style="background-color:${DEFAULT_BG}"></div>`
   const img = url(s.bgImage)
   const bg = `background-color:${color(s.bg, DEFAULT_BG)};${img ? `background-image:url('${esc(img)}');` : ''}`
