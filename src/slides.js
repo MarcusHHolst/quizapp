@@ -197,3 +197,18 @@ export async function uploadImage(file, quizId) {
   if (error) throw error
   return { url: sb.storage.from('media').getPublicUrl(path).data.publicUrl, ratio, kb: Math.round(blob.size / 1024) }
 }
+
+// ---------- Ljud ----------
+// Ljudfiler hör till en slajd (slide.audio) och spelas bara från värddatorn, aldrig i mobilerna.
+export const AUDIO_MAX_MB = 25
+export async function uploadAudio(file, quizId) {
+  if (!file.type.startsWith('audio/') && !/\.(mp3|m4a|aac|wav|ogg|oga|flac|webm)$/i.test(file.name)) throw new Error(`${file.name} är ingen ljudfil`)
+  if (file.size > AUDIO_MAX_MB * 1024 * 1024) throw new Error(`${file.name} är större än ${AUDIO_MAX_MB} MB`)
+  const ext = (file.name.match(/\.([a-z0-9]{2,5})$/i)?.[1] || 'mp3').toLowerCase()
+  const type = file.type || { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', flac: 'audio/flac', webm: 'audio/webm' }[ext] || 'audio/mpeg'
+  const path = `${quizId}/ljud/${uid()}.${ext}`
+  const { error } = await sb.storage.from('media').upload(path, file, { contentType: type, cacheControl: '31536000', upsert: false })
+  if (error) throw error
+  return { id: uid(), url: sb.storage.from('media').getPublicUrl(path).data.publicUrl, name: file.name.replace(/\.[^.]+$/, ''), kb: Math.round(file.size / 1024) }
+}
+export const audioClips = deck => (deck?.slides || []).flatMap((s, i) => (s.audio || []).filter(a => url(a.url)).map(a => ({ ...a, slide: s.id, nr: i + 1 })))
