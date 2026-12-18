@@ -53,6 +53,7 @@ function loginView(app) {
 async function hostView(app, quizCode, user) {
   const S = { quiz: null, rounds: [], teams: [], members: [], questions: [], answers: [], votes: [], grades: [], facit: {} }
   const armed = {}   // "Säker?"-läge på stäng-knappen
+  const unlocked = {}  // frågor som värden har låst upp för att ändra rättningen
   const quizzes = await listQuizzes()
 
   const { data: quiz } = await sb.from('quizzes').select('id, title, join_code, display').eq('join_code', quizCode).maybeSingle()
@@ -68,7 +69,7 @@ async function hostView(app, quizCode, user) {
     ])
     S.rounds = r.data || []; S.teams = t.data || []
     const rids = S.rounds.map(x => x.id), tids = S.teams.map(x => x.id)
-    const q = rids.length ? await sb.from('questions').select('id, round_id, position, kind, label, fields, options').in('round_id', rids).order('position') : { data: [] }
+    const q = rids.length ? await sb.from('questions').select('id, round_id, position, kind, label, fields, options, revealed_at').in('round_id', rids).order('position') : { data: [] }
     S.questions = q.data || []
     const qids = S.questions.map(x => x.id)
     const [m, a, v, g] = await Promise.all([
@@ -104,26 +105,39 @@ async function hostView(app, quizCode, user) {
   // Rättningen av en stängd runda
   function grading(r, qs) {
     const disp = quiz.display || {}
+    const allGraded = q => S.teams.every(t => grade(t, q)?.graded)
+    const done = q => !!q.revealed_at && allGraded(q)
+    const focusId = qs.find(q => !done(q))?.id   // frågan som är aktuell just nu
     const open = qs.map((q, i) => {
       const facit = S.facit[r.id]?.[q.id]
       const mx = q.kind === 'text' ? q.fields.length : 1, steps = []
       for (let x = 0; x <= mx; x += 0.5) steps.push(x)
       const shown = disp.mode === 'reveal' && disp.question === q.id
-      return `<div class="gq">
-        <div class="rhead"><h3>F${i + 1}. ${esc(q.label.replace(/^Fråga \d+ · /, ''))}</h3></div>
-        <p>Facit: <b>${esc(facit == null ? '?' : q.kind === 'mc' ? facit : facit.join(' · '))}</b></p>
+      const locked = done(q) && !unlocked[q.id]
+      const facitTxt = facit == null ? '?' : q.kind === 'mc' ? facit : facit.join(' · ')
+      const title = `F${i + 1}. ${esc(q.label.replace(/^Fråga \d+ · /, ''))}`
+      const body = `
+        <p>Facit: <b>${esc(facitTxt)}</b></p>
         ${S.teams.map(t => {
           const g = grade(t, q), s = suggest(q, g?.final ?? null, facit)
           const cur = g?.graded ? Number(g.points) : null
           return `<div class="gr"><div><b>${esc(t.name)}</b><div>${esc(show(q, g?.final ?? null))}</div>
               <small>${g?.graded ? 'Rättat' : `Förslag: ${fx(s.points)} p`}${s.note && s.note !== 'Blankt' ? ' · ' + esc(s.note) : ''}</small></div>
-            <div class="pts">${steps.map(x => `<button class="${x === cur ? 'on' : ''}${!g?.graded && x === s.points ? ' sug' : ''}" data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${x}" aria-label="${fx(x)} poäng">${fx(x)}</button>`).join('')}</div></div>`
+            <div class="pts">${steps.map(x => `<button class="${x === cur ? 'on' : ''}${!g?.graded && x === s.points ? ' sug' : ''}" data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${x}" aria-label="${fx(x)} poäng" ${locked ? 'disabled' : ''}>${fx(x)}</button>`).join('')}</div></div>`
         }).join('')}
         <div class="row gqfoot">
           ${(() => { const n = S.teams.filter(t => { const g = grade(t, q); return g && !g.graded }).length
             return n ? `<button class="sec" data-act="accept" data-r="${r.id}" data-q="${q.id}">Godkänn förslagen (${n})</button>` : '<span class="ok">Frågan är rättad</span>' })()}
-          <button class="${shown ? 'veto' : 'pri'}" data-act="reveal" data-q="${q.id}">${shown ? 'Visas på storbilden' : 'Godkänn och avslöja på storbilden'}</button>
-        </div></div>`
+          ${locked
+            ? `<button class="sec" disabled>${shown ? 'Visas på storbilden' : 'Godkänd och avslöjad'}</button>
+               <button class="link" data-act="unlock" data-q="${q.id}">🔓 Lås upp för att ändra</button>`
+            : `<button class="${shown ? 'veto' : 'pri'}" data-act="reveal" data-q="${q.id}">${shown ? 'Visas på storbilden' : done(q) ? 'Visa igen på storbilden' : 'Godkänn och avslöja på storbilden'}</button>
+               ${unlocked[q.id] ? `<button class="link" data-act="relock" data-q="${q.id}">🔒 Klar, lås igen</button>` : ''}`}
+        </div>`
+      // Avslöjade och rättade frågor fälls ihop. Den aktuella frågan får fokus.
+      if (done(q)) return `<details class="gq done" id="d-q-${q.id}"${unlocked[q.id] ? ' open' : ''}>
+        <summary><span class="h3">${title}</span><span class="mut"> ✓ Avslöjad · ${esc(facitTxt)}</span></summary>${body}</details>`
+      return `<div class="gq${q.id === focusId ? ' focus' : ''}"><div class="rhead"><h3>${title}</h3></div>${body}</div>`
     }).join('')
     const left = S.teams.length * qs.length - S.grades.filter(g => g.graded && qs.some(q => q.id === g.question_id)).length
     return `${open}
@@ -218,6 +232,8 @@ async function hostView(app, quizCode, user) {
   app.addEventListener('click', async e => {
     const b = e.target.closest('[data-act]'); if (!b) return
     const id = b.dataset.r, act = b.dataset.act
+    if (act === 'unlock') { unlocked[b.dataset.q] = true; render(); return }
+    if (act === 'relock') { delete unlocked[b.dataset.q]; render(); return }
     if (act === 'newquiz') { newQuizForm(document.getElementById('nqbox')); document.getElementById('nt').focus(); return }
     if (act === 'reset' || act === 'resetall') {
       if (!armed[act]) { armed[act] = true; render(); setTimeout(() => { armed[act] = false; render() }, 4000); return }

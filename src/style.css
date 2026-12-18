@@ -204,3 +204,14 @@ body.big .p1 .block{height:17vw}
 body.big .p2 .block{height:12vw}
 body.big .p3 .block{height:8vw}
 body.big .block{font-size:5vw}
+/* Ihopfällda (avslöjade) frågor och den aktuella frågan */
+.gq.done{padding:10px 14px;opacity:.85}
+.gq.done[open]{opacity:1}
+.gq.done summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.gq.done summary::-webkit-details-marker{display:none}
+.gq.done summary::before{content:'▸';color:var(--mut);transition:transform .15s}
+.gq.done[open] summary::before{transform:rotate(90deg)}
+.gq.done .h3{font-weight:700}
+.gq.focus{border:2px solid var(--yel);box-shadow:0 0 0 4px #ffcf3322}
+.gr .pts button:disabled{opacity:.45}
+.gr .pts button.on:disabled{opacity:.8}
