@@ -165,13 +165,13 @@ function teamView(app, me) {
 
   function buildCard(q) {
     if (q.kind === 'text') return `
-      <div class="card"><div class="ql">${esc(qlabel(q))}</div>
+      <div class="card" id="c-${q.id}"><div class="ql">${esc(qlabel(q))}</div>
         ${q.fields.map((f, k) => `<label for="f-${q.id}-${k}">${esc(f)}</label>
           <input id="f-${q.id}-${k}" data-q="${q.id}" data-k="${k}" maxlength="100" autocomplete="off" autocapitalize="sentences">
           <div class="typing" id="t-${q.id}-${k}"></div>`).join('')}
         <p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div>`
     return `
-      <div class="card"><div class="ql">${esc(qlabel(q))}</div>
+      <div class="card" id="c-${q.id}"><div class="ql">${esc(qlabel(q))}</div>
         <div class="opts" id="o-${q.id}"></div>
         <p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div>`
   }
@@ -194,9 +194,14 @@ function teamView(app, me) {
   function drawSlide() {
     const d = S.display, el = $('slide'); if (!el) return
     const key = d?.mode === 'slide' ? JSON.stringify(d.slide) : ''
-    if (el.dataset.k === key) return
-    el.dataset.k = key
-    el.innerHTML = key ? `<div class="mslide">${slideHTML(d.slide)}</div>` : ''
+    const fresh = el.dataset.k !== key
+    if (fresh) { el.dataset.k = key; el.innerHTML = key ? `<div class="mslide">${slideHTML(d.slide)}</div>` : '' }
+    // Visas en frågeslajd i den öppna rundan: markera frågan och scrolla dit
+    const ref = d?.mode === 'slide' ? d.slide?.ref : null, r = current()
+    const q = ref?.q && r?.status === 'open' && r.position === ref.r ? S.questions[ref.q - 1] : null
+    document.querySelectorAll('.card.now').forEach(c => { if (c.id !== `c-${q?.id}`) c.classList.remove('now') })
+    const card = q && document.getElementById(`c-${q.id}`)
+    if (card && !card.classList.contains('now')) { card.classList.add('now'); if (fresh) card.scrollIntoView({ behavior: 'smooth', block: 'center' }) }
   }
 
   function updateAll() {

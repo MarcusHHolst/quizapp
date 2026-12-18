@@ -265,3 +265,27 @@ body.pres main{max-width:1500px}
 .pempty{aspect-ratio:16/9;display:grid;place-content:center;text-align:center;background:var(--soft);border:2px dashed var(--line);border-radius:8px;padding:20px}
 .hint{font-size:14px}
 @media(max-width:700px){.pz{grid-template-columns:1fr}.thumbs{flex-direction:row;overflow-x:auto;max-height:none;position:static}.th{width:150px}.thtools{flex-direction:column}}
+/* Frågor i presentationen */
+.pz{grid-template-columns:190px minmax(0,1fr) 300px}
+.qpanel{background:var(--soft);border-radius:14px;padding:12px;position:sticky;top:70px;max-height:calc(100vh - 90px);overflow-y:auto}
+.qpanel h3{margin:12px 0 4px;font-size:18px}
+.qpanel label{margin-top:10px}
+.qpanel textarea{font:inherit;font-size:16px;width:100%;padding:10px 12px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);resize:vertical}
+.qpanel .frow{display:flex;gap:6px;align-items:center;margin:4px 0}
+.qpanel .frow input[type=radio]{width:22px;min-height:22px;flex:none}
+.qpanel .frow input{min-height:42px}
+.qpanel .seg{margin-top:4px}
+.qpanel .seg button{flex:1}
+.seg.kinds{display:flex}
+.pask{background:var(--card);border:2px solid var(--yel);border-radius:12px;padding:10px;margin-top:10px}
+.pask .pri,.pask .sec{width:100%;margin-top:8px}
+.tbadge{position:absolute;right:4px;top:3px;z-index:2;font-size:11px;font-weight:700;border-radius:5px;padding:0 6px;color:#1a0d10}
+.tbadge.q{background:var(--yel)}
+.tbadge.r{background:#fff}
+.addk{display:flex;flex-direction:column;gap:6px}
+.addk button{min-height:40px;padding:6px 10px}
+.rnow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--soft);border-radius:12px;padding:8px 12px;margin-top:8px}
+.card.now{border-color:var(--yel);box-shadow:0 0 0 3px var(--yel)}
+@media(max-width:1100px){.pz{grid-template-columns:170px minmax(0,1fr)}.qpanel{grid-column:1/-1;position:static;max-height:none}}
+@media(max-width:700px){.pz{grid-template-columns:1fr}}
+.seg.kinds button{font-size:14px;padding:4px 6px;min-height:38px}

@@ -106,12 +106,18 @@ async function hostView(app, quizCode, user) {
   function slideNav() {
     if (quiz.display?.mode !== 'slide') return ''
     const i = slideIdx(), n = S.deck.slides.length, s = S.deck.slides[i], next = S.deck.slides[i + 1]
+    // Hör slajden till en runda visas rundans läge, så du kan öppna och stänga den härifrån
+    const r = s?.ref?.r ? S.rounds.find(x => x.position === s.ref.r) : null
+    const rinfo = !r ? '' : `<div class="rnow"><span>${s.kind === 'question' ? `<b>Fråga ${s.ref.q}</b> i ` : ''}<b>${esc(r.title)}</b> · ${{ draft: 'inte öppnad', open: 'öppen, lagen svarar', closed: 'stängd' }[r.status]}</span>
+        ${r.status === 'draft' ? `<button class="pri small" data-act="open" data-r="${r.id}">Öppna rundan</button>`
+        : r.status === 'open' ? `<button class="${armed[r.id] ? 'veto' : 'sec'} small" data-act="close" data-r="${r.id}">${armed[r.id] ? 'Säker? Tryck igen för att stänga' : 'Stäng rundan'}</button>` : ''}</div>`
     return `<div class="row revnav">
-        <button class="sec" data-act="slide" data-n="${i - 1}" ${i > 0 ? '' : 'disabled'}>← Förra bilden</button>
-        <button class="veto" disabled>Bild ${i + 1} av ${n}</button>
-        <button class="pri" data-act="slide" data-n="${i + 1}" ${i < n - 1 ? '' : 'disabled'}>Nästa bild →</button></div>
+        <button class="sec" data-act="slide" data-n="${i - 1}" ${i > 0 ? '' : 'disabled'}>← Förra slajden</button>
+        <button class="veto" disabled>Slajd ${i + 1} av ${n}</button>
+        <button class="pri" data-act="slide" data-n="${i + 1}" ${i < n - 1 ? '' : 'disabled'}>Nästa slajd →</button></div>
+      ${rinfo}
       <div class="pnow"><div><span class="mut">Visas nu</span>${slideHTML(s)}</div>
-        <div><span class="mut">${next ? 'Nästa' : 'Sista bilden'}</span>${next ? slideHTML(next) : ''}</div></div>
+        <div><span class="mut">${next ? 'Nästa' : 'Sista slajden'}</span>${next ? slideHTML(next) : ''}</div></div>
       <p class="mut hint">Piltangenterna (eller en presentationsklicker) bläddrar också.</p>`
   }
 
@@ -201,7 +207,7 @@ async function hostView(app, quizCode, user) {
         <label for="pick" class="mut">Quiz:</label>
         <select id="pick">${quizzes.map(z => `<option value="${esc(z.join_code)}" ${z.id === quiz.id ? 'selected' : ''}>${esc(z.title)}${z.quiz_date ? ' · ' + esc(z.quiz_date) : ''}</option>`).join('')}</select>
         <a class="link" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}&redigera">Redigera frågorna</a>
-        <a class="link" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}&presentation">Redigera presentationen</a>
+        <a class="link" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}&presentation">Presentation och frågor</a>
         <button class="link" data-act="newquiz">Nytt quiz</button>
       </div>
       <div id="nqbox"></div>
