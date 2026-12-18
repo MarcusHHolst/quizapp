@@ -28,6 +28,7 @@ function place(url, s) {
   if (popup && !popup.closed) { try { popup.close() } catch {} }
   popup = window.open(url, 'storbild', feat)
   if (!popup) window.open(url, '_blank')   // popup-spärr: öppna i en ny flik i stället
+  else popup.focus()                       // så att nästa tangent du trycker på går till storbilden
 }
 
 // Håll skärmen vaken så länge sidan är öppen och syns
@@ -47,13 +48,20 @@ export function bigScreenChrome() {
   hint.className = 'fshint'
   document.body.append(hint)
   const isFull = () => !!document.fullscreenElement
-  const goFull = () => { if (!isFull()) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}) }
+  let asking = false
+  const goFull = () => {
+    if (isFull() || asking || !document.documentElement.requestFullscreen) return
+    asking = true
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}).finally(() => { asking = false })
+  }
   const update = () => {
     hint.hidden = isFull()
     hint.classList.toggle('big', ask)
     hint.innerHTML = ask ? '<b>Klicka här eller tryck på en tangent</b><br>så fyller storbilden hela skärmen' : '⛶ Helskärm'
   }
   hint.addEventListener('click', goFull)
+  // Ett klick var som helst i fönstret räcker
+  document.addEventListener('pointerdown', () => { if (ask) goFull() })
   hint.title = 'Esc stänger helskärmen'
   document.addEventListener('fullscreenchange', update)
   update()

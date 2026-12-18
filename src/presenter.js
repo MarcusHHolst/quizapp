@@ -143,7 +143,7 @@ export async function presenterView(app, quiz) {
   function drawTools() {
     const s = slide(), it = item()
     const t = !s ? '' : `<div class="prow">
-      <div class="pgroup"><button class="sec" data-a="text">+ Text</button><button class="sec" data-a="img">+ Bild</button></div>
+      <div class="pgroup"><button class="sec" data-a="text">+ Text</button><button class="sec" data-a="img">+ Bild</button><button class="sec" data-a="aadd">+ Ljud</button></div>
       <div class="pgroup"><label class="pcol">Bakgrund <input type="color" data-f="bg" value="${esc(s.bg || DEFAULT_BG)}"></label>
         <button class="sec" data-a="bgimg">${s.bgImage ? 'Byt bakgrundsbild' : 'Bakgrundsbild'}</button>
         ${s.bgImage ? '<button class="ico" data-a="bgoff" aria-label="Ta bort bakgrundsbilden">✕</button>' : ''}</div></div>
@@ -213,7 +213,7 @@ export async function presenterView(app, quiz) {
           <input data-f="aname" data-k="${i}" value="${esc(a.name)}" aria-label="Ljudfilens namn">
           <audio controls preload="none" src="${esc(a.url)}"></audio>
           <button class="ico" data-a="adel" data-k="${i}" aria-label="Ta bort ${esc(a.name)}" title="Ta bort">✕</button></div>`).join('')}
-        <button class="sec small" data-a="aadd">+ Ljudfil</button> <span class="mut">eller dra in den på slajden. Högst ${AUDIO_MAX_MB} MB.</span></div>
+        ${s.audio?.length ? '' : `<p class="mut">Inget ljud än. Tryck på <b>+ Ljud</b> uppe till vänster eller dra in en ljudfil på slajden (högst ${AUDIO_MAX_MB} MB).</p>`}</div>
       <h3>${k === 'question' ? `Fråga ${s.ref?.q || ''} i runda ${s.ref?.r || ''}` : k === 'round' ? `Runda ${s.ref?.r || ''}` : 'Vanlig slajd'}</h3>
       ${body}<div id="qstatus"></div>`
     drawStatus()
