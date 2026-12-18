@@ -3,6 +3,7 @@ import QRCode from 'qrcode'
 import { sb, ensurePlayer } from './supabase.js'
 import { esc, nice, toast, call, qlabel } from './ui.js'
 import { fx } from './grade.js'
+import { slideHTML } from './slides.js'
 
 export async function teamApp(app, quizCode, teamCode) {
   await ensurePlayer()
@@ -76,6 +77,7 @@ function teamView(app, me) {
     <p class="kick" id="kick"></p>
     <h1 id="tname"></h1>
     <ul class="members" id="mem"></ul>
+    <div id="slide"></div>
     <div id="play"></div>
     <details id="qrbox" class="qrd"><summary>Visa lagets QR-kod</summary>
       <div class="qr"><img id="qr" alt="Lagets QR-kod"><p id="qrtext"></p></div></details>
@@ -188,7 +190,17 @@ function teamView(app, me) {
     return { ans: tied[0], how: 'valdes först', tied, vs, open: true }
   }
 
+  // Presentationen: samma bild som på storbilden, överst i mobilen
+  function drawSlide() {
+    const d = S.display, el = $('slide'); if (!el) return
+    const key = d?.mode === 'slide' ? JSON.stringify(d.slide) : ''
+    if (el.dataset.k === key) return
+    el.dataset.k = key
+    el.innerHTML = key ? `<div class="mslide">${slideHTML(d.slide)}</div>` : ''
+  }
+
   function updateAll() {
+    drawSlide()
     const r = current()
     if (!r) return
     if (r.status === 'open') S.questions.forEach(updateCard)

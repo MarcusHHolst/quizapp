@@ -22,6 +22,7 @@ För att sätta upp Supabase och Vercel, följ [docs/kom-igang.md](docs/kom-igan
 5. Rättning och ställning. Klar: appen föreslår poäng med stavfelstolerans, värden sätter 0–½–1, avslöjar fråga för fråga och visar ställningen på storbilden (`?storbild`).
 6. Testkväll hemma med vänner.
 7. Skuggkörning parallellt med papper.
+8. Egen presentatör som på sikt ersätter Keynote. Påbörjad: bilder med text och bilder som går att dra runt, storbild och mobil följer värden.
 
 ## Teknik
 

@@ -4,6 +4,7 @@ import QRCode from 'qrcode'
 import { sb } from './supabase.js'
 import { esc } from './ui.js'
 import { fx } from './grade.js'
+import { slideHTML } from './slides.js'
 
 export async function bigScreen(app, quizCode) {
   document.body.classList.add('big')
@@ -20,6 +21,9 @@ export async function bigScreen(app, quizCode) {
     // Animera bara när en ny fråga avslöjas, inte varje gång en poäng ändras
     const fresh = data.mode === 'reveal' && data.label !== lastQ
     lastQ = data.mode === 'reveal' ? data.label : null
+    // Presentationen fyller hela skärmen, med svarta kanter om formatet inte är 16:9
+    document.body.classList.toggle('slidemode', data.mode === 'slide')
+    if (data.mode === 'slide') { app.innerHTML = `<div class="slidewrap">${slideHTML(data.slide)}</div>`; return }
     app.innerHTML = `<div class="${fresh ? 'anim' : ''}">${draw(data)}</div>`
   }
 
