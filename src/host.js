@@ -110,8 +110,7 @@ async function hostView(app, quizCode, user) {
       for (let x = 0; x <= mx; x += 0.5) steps.push(x)
       const shown = disp.mode === 'reveal' && disp.question === q.id
       return `<div class="gq">
-        <div class="rhead"><h3>F${i + 1}. ${esc(q.label.replace(/^Fråga \d+ · /, ''))}</h3>
-          <button class="${shown ? 'veto' : 'sec'} small" data-act="reveal" data-q="${q.id}">${shown ? 'Visas på storbilden' : 'Avslöja på storbilden'}</button></div>
+        <div class="rhead"><h3>F${i + 1}. ${esc(q.label.replace(/^Fråga \d+ · /, ''))}</h3></div>
         <p>Facit: <b>${esc(facit == null ? '?' : q.kind === 'mc' ? facit : facit.join(' · '))}</b></p>
         ${S.teams.map(t => {
           const g = grade(t, q), s = suggest(q, g?.final ?? null, facit)
@@ -119,11 +118,16 @@ async function hostView(app, quizCode, user) {
           return `<div class="gr"><div><b>${esc(t.name)}</b><div>${esc(show(q, g?.final ?? null))}</div>
               <small>${g?.graded ? 'Rättat' : `Förslag: ${fx(s.points)} p`}${s.note && s.note !== 'Blankt' ? ' · ' + esc(s.note) : ''}</small></div>
             <div class="pts">${steps.map(x => `<button class="${x === cur ? 'on' : ''}${!g?.graded && x === s.points ? ' sug' : ''}" data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${x}" aria-label="${fx(x)} poäng">${fx(x)}</button>`).join('')}</div></div>`
-        }).join('')}</div>`
+        }).join('')}
+        <div class="row gqfoot">
+          ${(() => { const n = S.teams.filter(t => { const g = grade(t, q); return g && !g.graded }).length
+            return n ? `<button class="sec" data-act="accept" data-r="${r.id}" data-q="${q.id}">Godkänn förslagen (${n})</button>` : '<span class="ok">Frågan är rättad</span>' })()}
+          <button class="${shown ? 'veto' : 'pri'}" data-act="reveal" data-q="${q.id}">${shown ? 'Visas på storbilden' : 'Godkänn och avslöja på storbilden'}</button>
+        </div></div>`
     }).join('')
     const left = S.teams.length * qs.length - S.grades.filter(g => g.graded && qs.some(q => q.id === g.question_id)).length
     return `${open}
-      <div class="row gfoot">${left ? `<button class="pri" data-act="accept" data-r="${r.id}">Godkänn appens förslag för ${left} ${left === 1 ? 'svar' : 'svar'} som inte är rättade</button>` : '<p class="ok">Alla svar i rundan är rättade.</p>'}</div>`
+      ${left ? '' : '<p class="ok">Alla svar i rundan är rättade.</p>'}`
   }
 
   function cell(r, q, t) {
@@ -200,6 +204,15 @@ async function hostView(app, quizCode, user) {
     QRCode.toDataURL(`${location.origin}/?quiz=${quiz.join_code}`, { margin: 1, width: 280 }).then(u => { const i = document.getElementById('qq'); if (i) i.src = u })
   }
 
+  // Godkänn appens poängförslag för de svar på en fråga som inte är rättade än
+  async function approveQuestion(qid) {
+    const q = S.questions.find(x => x.id === qid); if (!q) return 0
+    const items = S.teams.map(t => [t, grade(t, q)]).filter(([, g]) => g && !g.graded)
+      .map(([t, g]) => ({ team_id: t.id, question_id: q.id, points: suggest(q, g.final, S.facit[q.round_id]?.[q.id]).points }))
+    if (!items.length) return 0
+    return call('apply_suggestions', { p_round: q.round_id, p_items: items })
+  }
+
   app.addEventListener('click', async e => {
     const b = e.target.closest('[data-act]'); if (!b) return
     const id = b.dataset.r, act = b.dataset.act
@@ -214,20 +227,17 @@ async function hostView(app, quizCode, user) {
       b.disabled = true
       try {
         if (act === 'pt') await call('set_points', { p_team: b.dataset.t, p_question: b.dataset.q, p_points: Number(b.dataset.v) })
-        if (act === 'reveal') await call('set_display', { p_quiz: quiz.id, p_display: { mode: 'reveal', question: b.dataset.q } })
+        if (act === 'reveal') {
+          // Avslöja = godkänn appens förslag för frågans orättade svar, sedan visa
+          const n = await approveQuestion(b.dataset.q)
+          await call('set_display', { p_quiz: quiz.id, p_display: { mode: 'reveal', question: b.dataset.q } })
+          if (n) toast(`${n} svar godkända och avslöjade`)
+        }
         if (act === 'display') {
           const open = S.rounds.find(r => r.status === 'open') || [...S.rounds].reverse().find(r => r.status !== 'draft')
           await call('set_display', { p_quiz: quiz.id, p_display: { mode: b.dataset.m, round: open?.id } })
         }
-        if (act === 'accept') {
-          const qs = S.questions.filter(q => q.round_id === id), items = []
-          for (const q of qs) for (const t of S.teams) {
-            const g = grade(t, q)
-            if (g && !g.graded) items.push({ team_id: t.id, question_id: q.id, points: suggest(q, g.final, S.facit[id]?.[q.id]).points })
-          }
-          const n = await call('apply_suggestions', { p_round: id, p_items: items })
-          toast(`${n} svar rättade`)
-        }
+        if (act === 'accept') toast(`${await approveQuestion(b.dataset.q)} svar godkända`)
       } catch {}
       await load(); render()
       return

@@ -55,4 +55,8 @@ Storbilden öppnas på `https://quizapp-rust-eight.vercel.app/?storbild` i ett e
 
 `supabase/migrations/004_quizredigering.sql` är körd. I värdvyn finns en rad högst upp där du väljer quiz, skapar ett nytt eller redigerar frågorna. Frågorna fylls i rutor: runda, fråga, fritext eller flerval, och rätt svar. Har du många frågor i ett textdokument går de också att klistra in på en gång (en fråga per rad, `Fråga = svar`, flerval `2010 / *2012 / 2014`).
 
-Frågorna går att ändra tills första rundan öppnas. Efter en testkörning kan du nollställa quizet längst ner i värdvyn. Knapparna för storbilden sitter fast högst upp när du skrollar.
+Frågorna går att ändra tills första rundan öppnas. Vid rättningen godkänner du förslagen fråga för fråga, och "Godkänn och avslöja" gör båda på en gång. Efter en testkörning kan du nollställa quizet längst ner i värdvyn. Knapparna för storbilden sitter fast högst upp när du skrollar.
+
+## Majoritet på flervalsfrågor (bit 5)
+
+`supabase/migrations/005_majoritet.sql` är körd. På storbildens rundstatus blir pricken för en flervalsfråga fylld så fort mer än hälften av lagets aktiva har röstat på samma alternativ, eller när kaptenen har avgjort ett lika läge.

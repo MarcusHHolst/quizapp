@@ -172,3 +172,6 @@ body.big .anim .ra{animation:pop .5s cubic-bezier(.2,1.6,.4,1) both}
 body.big main>div{height:100%}
 .stickybar .revnav{margin-top:6px}
 .stickybar .pri{margin-top:0}
+.gqfoot{margin-top:10px}
+.gqfoot .pri{margin-top:0}
+.gqfoot .ok{flex:1 1 140px;align-self:center}
