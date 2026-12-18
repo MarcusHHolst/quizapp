@@ -3,7 +3,7 @@ import QRCode from 'qrcode'
 import { sb, ensurePlayer } from './supabase.js'
 import { esc, nice, toast, call, qlabel } from './ui.js'
 import { fx } from './grade.js'
-import { slideHTML } from './slides.js'
+import { showSlideIn } from './slides.js'
 
 export async function teamApp(app, quizCode, teamCode) {
   await ensurePlayer()
@@ -195,7 +195,15 @@ function teamView(app, me) {
     const d = S.display, el = $('slide'); if (!el) return
     const key = d?.mode === 'slide' ? JSON.stringify(d.slide) : ''
     const fresh = el.dataset.k !== key
-    if (fresh) { el.dataset.k = key; el.innerHTML = key ? `<div class="mslide">${slideHTML(d.slide)}</div>` : '' }
+    if (fresh) {
+      el.dataset.k = key
+      if (!key) { el.innerHTML = ''; el.dataset.id = '' }
+      else {
+        if (!el.querySelector('.mslide')) el.innerHTML = '<div class="mslide"></div>'
+        showSlideIn(el.querySelector('.mslide'), d.slide, { animate: el.dataset.id !== d.slide.id, simple: true })
+        el.dataset.id = d.slide.id
+      }
+    }
     // Visas en frågeslajd i den öppna rundan: markera frågan och scrolla dit
     const ref = d?.mode === 'slide' ? d.slide?.ref : null, r = current()
     const q = ref?.q && r?.status === 'open' && r.position === ref.r ? S.questions[ref.q - 1] : null

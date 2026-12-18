@@ -225,9 +225,7 @@ body.big .block{font-size:5vw}
 body.big.slidemode{background:#000}
 body.big.slidemode main{padding:0;display:grid;place-items:center}
 body.big.slidemode main>.slidewrap{width:min(100vw,177.78vh);height:auto}
-.slidewrap .stage{animation:sfade .35s ease-out}
 @keyframes sfade{from{opacity:.4}to{opacity:1}}
-@media(prefers-reduced-motion:reduce){.slidewrap .stage{animation:none}}
 /* Mobilen */
 .mslide{margin:12px 0}
 .mslide .stage{border-radius:12px;box-shadow:0 2px 10px #0003}
@@ -339,3 +337,43 @@ body.pres main{max-width:1500px}
 .fontsel,.pgroup select{font:inherit;font-size:15px;min-height:40px;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);padding:4px 8px}
 .ptools .prow:last-child{min-height:104px;align-items:flex-start}
 .pgroup .ico{min-width:40px}
+/* Övergångar mellan slajdar */
+.slidewrap,.mslide{position:relative;display:grid}
+.slidewrap>.stage,.mslide>.stage{grid-area:1/1}
+.stage.leaving{z-index:0}
+.stage.entering{z-index:1}
+.tr-fade{animation:trfade .6s ease-out both}
+.tr-right{animation:trright .6s cubic-bezier(.2,.8,.2,1) both}
+.tr-left{animation:trleft .6s cubic-bezier(.2,.8,.2,1) both}
+.tr-up{animation:trup .6s cubic-bezier(.2,.8,.2,1) both}
+.tr-zoom{animation:trzoom .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes trfade{from{opacity:0}to{opacity:1}}
+@keyframes trright{from{transform:translateX(100%)}to{transform:none}}
+@keyframes trleft{from{transform:translateX(-100%)}to{transform:none}}
+@keyframes trup{from{transform:translateY(100%)}to{transform:none}}
+@keyframes trzoom{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+.slidewrap{overflow:hidden}
+.mslide{overflow:hidden;border-radius:12px}
+
+/* Justering som ikonmeny */
+.popwrap{position:relative;display:inline-flex}
+.popwrap>.ico{display:inline-flex;align-items:center;gap:2px;padding:6px 8px}
+.ico svg{width:20px;height:20px;display:block}
+.caret{font-size:11px;opacity:.7}
+.popmenu{position:absolute;top:calc(100% + 6px);left:0;z-index:30;display:flex;gap:4px;padding:6px;background:var(--card);border:2px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgb(0 0 0/.18)}
+.popmenu .ico{min-width:40px;padding:6px}
+
+/* Högerklicksmeny */
+.ctx{position:fixed;z-index:100;min-width:220px;padding:6px;background:var(--card);color:var(--ink);border:2px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgb(0 0 0/.22)}
+.ctx button{display:flex;justify-content:space-between;align-items:center;gap:16px;width:100%;min-height:36px;padding:6px 10px;background:none;color:inherit;border:0;border-radius:8px;font-weight:400;text-align:left}
+.ctx button:not(:disabled):hover,.ctx button:focus-visible{background:var(--soft)}
+.ctx button:disabled{opacity:.45}
+.ctx button.danger{color:var(--red)}
+.ctx kbd{font:12px/1 Rubik,system-ui,sans-serif;color:var(--mut)}
+.ctx hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
+
+/* Anteckningar */
+.noteslbl{margin-top:14px}
+#notes{font:inherit;font-size:15px;width:100%;padding:10px 12px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);resize:vertical}
+.ed-stage.dropping,#stage.dropping{outline:4px dashed var(--yel);outline-offset:4px}
+.hostnotes{white-space:pre-wrap;background:var(--soft);border-left:4px solid var(--yel);border-radius:8px;padding:10px 12px;margin:8px 0;font-size:15px}

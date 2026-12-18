@@ -88,3 +88,9 @@ När en frågeslajd visas på storbilden markeras frågan i lagens mobiler, och 
 `supabase/migrations/010_mina_quiz.sql` ska köras. Värdvyn har två flikar. **Mina quiz** (`/?vard`) visar alla quiz som små bilder. Där skapar du nya quiz, duplicerar förra månadens och tar bort gamla (det går inte medan en runda är öppen). Klicka på bilden för att bygga presentationen och frågorna. **Kör quiz** (`/?vard&quiz=KOD`) är kvällens vy med QR, lag, rundor, rättning och storbildsknapparna.
 
 Den gamla frågeredigeraren är borttagen ur menyn. Frågorna byggs i presentationen.
+
+## Mer som Google Slides (bit 10)
+
+`supabase/migrations/011_galleri.sql` och `supabase/migrations/012_anteckningar.sql` ska köras. Justeringen ligger i två små ikoner som fälls ut. Högerklicka på en text eller bild för att klippa ut, kopiera, klistra in, duplicera eller lägga den framför eller bakom. Ctrl+C, Ctrl+X och Ctrl+V fungerar också, även mellan slajdar. En bild du har kopierat (t.ex. ett skivomslag) klistras in med Ctrl+V, och bilder kan dras in direkt från en annan webbsida eller från datorn.
+
+Under varje slajd finns **Anteckningar till värden**. De syns bara i Kör quiz under "Visas nu", aldrig på storbilden eller i mobilerna. Typsnittet Londrina Solid finns med, och i panelen till höger kan varje slajd få en övergång (Ingen, Tona in, In från höger/vänster, In underifrån, Zooma in). Standard är ingen övergång. Mobilerna tonar bara in.

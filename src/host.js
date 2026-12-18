@@ -123,6 +123,7 @@ async function hostView(app, quizCode, user) {
         <button class="veto" disabled>Slajd ${i + 1} av ${n}</button>
         <button class="pri" data-act="slide" data-n="${i + 1}" ${i < n - 1 ? '' : 'disabled'}>Nästa slajd →</button></div>
       ${rinfo}
+      ${s?.notes?.trim() ? `<div class="hostnotes"><b>🗒️ Anteckningar</b><br>${esc(s.notes)}</div>` : ''}
       <div class="pnow"><div><span class="mut">Visas nu</span>${slideHTML(s)}</div>
         <div><span class="mut">${next ? 'Nästa' : 'Sista slajden'}</span>${next ? slideHTML(next) : ''}</div></div>
       <p class="mut hint">Piltangenterna (eller en presentationsklicker) bläddrar också.</p>`
