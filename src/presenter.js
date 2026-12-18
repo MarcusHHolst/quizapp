@@ -101,7 +101,7 @@ export async function presenterView(app, quiz) {
 
   function drawThumbs() {
     $('thumbs').innerHTML = deck.slides.map((s, i) => `
-      <div class="th${i === cur ? ' on' : ''}" data-a="go" data-n="${i}" id="th-${i}"><span class="thn">${i + 1}</span>${badge(s)}${slideHTML(s)}</div>
+      <div class="th${i === cur ? ' on' : ''}" data-a="go" data-n="${i}" id="th-${i}" draggable="true"><span class="thn">${i + 1}</span>${badge(s)}${slideHTML(s)}</div>
       ${i === cur ? `<div class="thtools">
         <button class="ico" data-a="up" ${i && !locked(s) && !locked(deck.slides[i - 1]) ? '' : 'disabled'} aria-label="Flytta slajden upp">↑</button>
         <button class="ico" data-a="down" ${i < deck.slides.length - 1 && !locked(s) && !locked(deck.slides[i + 1]) ? '' : 'disabled'} aria-label="Flytta slajden ner">↓</button>
@@ -262,6 +262,40 @@ export async function presenterView(app, quiz) {
     if (a === 'back') return edit(() => { s.items.splice(sel, 1); s.items.unshift(it); sel = 0 }, 'stage')
     if (a === 'center') return edit(() => { it.x = round((100 - it.w) / 2); it.y = round((100 - it.h) / 2) }, 'stage')
     if (a === 'rm') return edit(() => { s.items.splice(sel, 1); sel = -1 }, 'stage')
+  })
+
+  // Dra och släpp slajdarna i listan till vänster
+  let dragFrom = null
+  const thumbs = $('thumbs')
+  const clearDrop = () => thumbs.querySelectorAll('.dropbefore, .dropafter, .dragging').forEach(el => el.classList.remove('dropbefore', 'dropafter', 'dragging'))
+  thumbs.addEventListener('dragstart', e => {
+    const th = e.target.closest('.th'); if (!th) return
+    dragFrom = +th.dataset.n
+    e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(dragFrom))
+    th.classList.add('dragging')
+  })
+  thumbs.addEventListener('dragover', e => {
+    const th = e.target.closest('.th'); if (dragFrom == null || !th) return
+    e.preventDefault()
+    const r = th.getBoundingClientRect(), before = e.clientY < r.top + r.height / 2
+    thumbs.querySelectorAll('.dropbefore, .dropafter').forEach(el => el.classList.remove('dropbefore', 'dropafter'))
+    th.classList.add(before ? 'dropbefore' : 'dropafter')
+  })
+  thumbs.addEventListener('dragend', () => { dragFrom = null; clearDrop() })
+  thumbs.addEventListener('drop', e => {
+    const th = e.target.closest('.th'); if (dragFrom == null || !th) return
+    e.preventDefault()
+    const before = th.classList.contains('dropbefore'), from = dragFrom
+    let to = +th.dataset.n + (before ? 0 : 1)
+    dragFrom = null; clearDrop()
+    if (from < to) to--
+    if (to === from) return
+    // När quizet har börjat får rundor och frågor inte byta plats
+    const was = JSON.stringify(quizFromDeck(deck))
+    const moved = [...deck.slides]; moved.splice(to, 0, moved.splice(from, 1)[0])
+    if (started && JSON.stringify(quizFromDeck({ slides: moved })) !== was) { quizFromDeck(deck); toast('Quizet har börjat, så frågorna och rundorna kan inte flyttas'); return }
+    quizFromDeck(deck)
+    edit(() => { deck.slides = moved; cur = to; sel = -1 })
   })
 
   // Skriva i panelen: uppdatera frågan utan att rita om panelen, så markören stannar kvar

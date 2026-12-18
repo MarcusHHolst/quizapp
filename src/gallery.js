@@ -13,27 +13,27 @@ export async function galleryView(app, user) {
   async function load() {
     const [q, p, r] = await Promise.all([
       listQuizzes(),
-      sb.from('presentations').select('quiz_id, deck'),
+      call('quiz_gallery').catch(() => []),
       sb.from('rounds').select('quiz_id, status')
     ])
     quizzes = q
-    decks = Object.fromEntries((p.data || []).map(x => [x.quiz_id, x.deck]))
+    decks = Object.fromEntries((p || []).map(x => [x.quiz_id, x]))
     live = new Set((r.data || []).filter(x => x.status === 'open').map(x => x.quiz_id))
   }
 
   const card = z => {
-    const slides = decks[z.id]?.slides || [], n = slides.filter(s => s.kind === 'question').length
+    const g = decks[z.id] || {}, count = g.slides || 0, n = g.questions || 0
     const isLive = live.has(z.id), test = z.join_code === 'test'
     return `<div class="qcard">
       <a class="qthumb" href="/?vard&quiz=${encodeURIComponent(z.join_code)}&presentation" aria-label="Öppna ${esc(z.title)}">
-        ${slides.length ? slideHTML(slides[0]) : '<div class="stage noslides"><span>Inga slajdar än</span></div>'}
+        ${g.first ? slideHTML(g.first) : '<div class="stage noslides"><span>Inga slajdar än</span></div>'}
         ${isLive ? '<span class="livetag">● Pågår</span>' : ''}</a>
       <div class="qmeta"><b>${esc(z.title)}</b>
-        <span class="mut">${[z.quiz_date, slides.length ? `${slides.length} slajdar` : '', n ? `${n} frågor` : ''].filter(Boolean).map(esc).join(' · ')}</span></div>
+        <span class="mut">${[z.quiz_date, count ? `${count} slajdar` : '', n ? `${n} frågor` : ''].filter(Boolean).map(esc).join(' · ')}</span></div>
       <div class="qacts">
         <a class="sec btnlink" href="/?vard&quiz=${encodeURIComponent(z.join_code)}">Kör</a>
         <button class="ico" data-a="dup" data-id="${z.id}">Duplicera</button>
-        ${test ? '' : `<button class="ico" data-a="del" data-id="${z.id}" ${isLive ? 'disabled title="Quizet pågår just nu"' : ''}>Ta bort</button>`}
+        ${test ? '<span class="mut small" title="Startsidan använder testquizet när ingen quizkod anges">Testquizet kan inte tas bort</span>' : `<button class="ico" data-a="del" data-id="${z.id}" ${isLive ? 'disabled title="Quizet pågår just nu"' : ''}>Ta bort</button>`}
       </div></div>`
   }
 

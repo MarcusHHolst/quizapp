@@ -321,3 +321,14 @@ body.pres main{max-width:1500px}
 .dialog .pri{margin-top:0}
 .qthumb{text-decoration:none}
 .h1in{flex:0 1 460px}
+/* Knapparna i Mina quiz lyser upp när man pekar på dem */
+.qacts .btnlink,.qacts .ico{transition:background .15s,border-color .15s,color .15s,transform .1s}
+.qacts .btnlink:hover,.qacts .ico:not(:disabled):hover{background:var(--red);border-color:var(--red);color:#fff}
+.qacts .btnlink:active,.qacts .ico:not(:disabled):active{transform:scale(.96)}
+.qacts .ico[data-a=del]:not(:disabled):hover{background:#7a0a1d;border-color:#7a0a1d}
+.qacts .small{font-size:12px;align-self:center}
+/* Dra och släpp i slajdlistan */
+.th[draggable=true]{cursor:grab}
+.th.dragging{opacity:.4}
+.th.dropbefore{box-shadow:0 -4px 0 0 var(--yel)}
+.th.dropafter{box-shadow:0 4px 0 0 var(--yel)}
