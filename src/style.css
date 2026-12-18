@@ -141,3 +141,34 @@ select{font:inherit;font-size:16px;min-height:40px;padding:6px 10px;border:2px s
 .stickybar{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0;border-bottom:2px solid var(--line);margin:0 0 8px}
 .stickybar .row button{min-height:44px}
 .stickybar .sbtop{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+/* Live-skrivande i lagets svar */
+.typing{min-height:20px;font-size:14px;color:var(--ink);font-weight:600;margin-top:2px}
+.typing .pen{display:inline-block;animation:wig .6s ease-in-out infinite alternate}
+@keyframes wig{from{transform:rotate(-12deg)}to{transform:rotate(12deg)}}
+.card input.live{border-color:var(--yel);box-shadow:0 0 0 3px #ffcf3355;animation:glow 1s ease-in-out infinite alternate}
+@keyframes glow{from{box-shadow:0 0 0 2px #ffcf3333}to{box-shadow:0 0 0 5px #ffcf3366}}
+/* Avslöjande i mobilen */
+.reveal{border-radius:18px;padding:16px;margin:12px 0;color:#fff;background:#5b5359;animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
+.reveal.right{background:#14894f}.reveal.half{background:#b7791f}.reveal.wrong{background:#b0122e}
+.reveal .ql{color:#fff;opacity:.9}
+.reveal .rl{margin:10px 0 0;font-size:13px;text-transform:uppercase;letter-spacing:.06em;opacity:.8}
+.rfacit{font-size:24px;font-weight:800}
+.rans{font-size:20px;font-weight:600}
+.rres{margin-top:14px;font-size:26px;font-weight:800;animation:pop .6s .35s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+.card.c-right{border-color:#14894f;background:light-dark(#e7f6ee,#0f2a1d)}
+.card.c-half{border-color:#b7791f;background:light-dark(#fdf3e2,#2c210f)}
+.card.c-wrong{border-color:var(--red);background:light-dark(#fbe9ec,#2a0f15)}
+.cpts{font-weight:800;margin-top:6px}
+.c-right .cpts{color:var(--grn)}
+/* Avslöjande på storbilden */
+body.big .ra{align-items:center;border-radius:1vw;padding:1vw 1.5vw;margin:.8vw 0;border:0;background:#ffffff14}
+body.big .ra.right{background:#14894f}
+body.big .ra.half{background:#b7791f}
+body.big .ra.wrong{background:#ffffff10;color:#ffd7de}
+body.big .ra.right b:last-child,body.big .ra.half b:last-child{color:#fff}
+body.big .anim .facit{animation:pop .6s cubic-bezier(.2,1.6,.4,1) both}
+body.big .anim .ra{animation:pop .5s cubic-bezier(.2,1.6,.4,1) both}
+body.big main>div{height:100%}
+.stickybar .revnav{margin-top:6px}
+.stickybar .pri{margin-top:0}

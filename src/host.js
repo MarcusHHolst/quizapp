@@ -88,6 +88,19 @@ async function hostView(app, quizCode, user) {
   const grade = (t, q) => S.grades.find(x => x.team_id === t.id && x.question_id === q.id)
   const total = t => S.grades.filter(g => g.team_id === t.id && g.graded).reduce((s, g) => s + Number(g.points), 0)
 
+  // Frågorna i stängda rundor, i ordning, för att bläddra vid avslöjandet
+  const revealable = () => S.rounds.filter(r => r.status === 'closed').flatMap(r => S.questions.filter(q => q.round_id === r.id))
+  function revNav() {
+    const list = revealable(), cur = quiz.display?.mode === 'reveal' ? list.findIndex(q => q.id === quiz.display.question) : -1
+    if (!list.length) return ''
+    const lbl = q => { const r = S.rounds.find(x => x.id === q.round_id); return `${r.title}, F${S.questions.filter(x => x.round_id === q.round_id).indexOf(q) + 1}` }
+    if (cur < 0) return `<div class="row revnav"><button class="sec" data-act="reveal" data-q="${list[0].id}">Börja avslöja: ${esc(lbl(list[0]))}</button></div>`
+    return `<div class="row revnav">
+      <button class="sec" data-act="reveal" data-q="${list[cur - 1]?.id || ''}" ${cur > 0 ? '' : 'disabled'}>← Förra frågan</button>
+      <button class="veto" disabled>Visar ${esc(lbl(list[cur]))}</button>
+      <button class="pri" data-act="reveal" data-q="${list[cur + 1]?.id || ''}" ${cur < list.length - 1 ? '' : 'disabled'}>Nästa fråga →</button></div>`
+  }
+
   // Rättningen av en stängd runda
   function grading(r, qs) {
     const disp = quiz.display || {}
@@ -149,6 +162,7 @@ async function hostView(app, quizCode, user) {
           <a class="link" href="/?storbild${quizCode !== 'test' ? '&quiz=' + esc(quizCode) : ''}" target="_blank" rel="noopener">Öppna storbilden i nytt fönster</a></div>
         <div class="row">${[['lobby', 'QR och lag'], ['status', 'Rundstatus'], ['scores', 'Ställning']].map(([m, l]) =>
           `<button class="${quiz.display?.mode === m ? 'veto' : 'sec'}" data-act="display" data-m="${m}">${l}</button>`).join('')}</div>
+        ${revNav()}
       </div>
       <section class="box">
         <h2>Lag (${S.teams.length})</h2>

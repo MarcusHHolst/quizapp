@@ -69,6 +69,8 @@ function teamView(app, me) {
   const S = { team: null, members: [], online: new Set(), synced: false, rounds: [], questions: [], answers: {}, votes: [], built: null, code: null, display: null }
   const pending = {}   // fält som jag håller på att skriva i och som inte sparats än
   const timers = {}
+  const typing = {}    // vem som skriver i vilket fält just nu (från lagkamraterna)
+  const revealed = JSON.parse(sessionStorage.getItem(`avslojat-${me.team_id}`) || '{}')   // fråga -> {points, max}
 
   app.innerHTML = `
     <p class="kick" id="kick"></p>
@@ -163,7 +165,8 @@ function teamView(app, me) {
     if (q.kind === 'text') return `
       <div class="card"><div class="ql">${esc(qlabel(q))}</div>
         ${q.fields.map((f, k) => `<label for="f-${q.id}-${k}">${esc(f)}</label>
-          <input id="f-${q.id}-${k}" data-q="${q.id}" data-k="${k}" maxlength="100" autocomplete="off" autocapitalize="sentences">`).join('')}
+          <input id="f-${q.id}-${k}" data-q="${q.id}" data-k="${k}" maxlength="100" autocomplete="off" autocapitalize="sentences">
+          <div class="typing" id="t-${q.id}-${k}"></div>`).join('')}
         <p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div>`
     return `
       <div class="card"><div class="ql">${esc(qlabel(q))}</div>
@@ -197,11 +200,35 @@ function teamView(app, me) {
         top = `<div class="card"><div class="ql">${i >= 0 ? `Ni ligger ${i + 1}:${i < 2 ? 'a' : 'e'} med ${fx(Number(rows[i].points))} poäng` : 'Ställning'}</div>
           ${rows.map((r, k) => `<div class="${r.team_id === me.team_id ? 'ok' : ''}">${k + 1}. ${esc(r.team)} · ${fx(Number(r.points))} p</div>`).join('')}</div>`
       }
+      // Värdarna avslöjar en fråga: visa ert svar mot facit, stort och i färg
+      const d = S.display
+      if (d?.mode === 'reveal') {
+        const q = S.questions.find(x => x.label === d.label)
+        const row = (d.rows || []).find(r => r.team === S.team.name)
+        const max = d.kind === 'mc' ? 1 : (d.fields || []).length || 1
+        const pts = row?.points == null ? null : Number(row.points)
+        if (q && pts != null) { revealed[q.id] = { points: pts, max }; sessionStorage.setItem(`avslojat-${me.team_id}`, JSON.stringify(revealed)) }
+        const f = row?.final
+        const ans = f == null ? 'Blankt' : d.kind === 'mc' ? f : (f.filter(Boolean).join(' · ') || 'Blankt')
+        const facit = d.kind === 'mc' ? d.facit : (d.facit || []).join(' · ')
+        const cls = pts == null ? 'wait' : pts >= max ? 'right' : pts > 0 ? 'half' : 'wrong'
+        const msg = pts == null ? 'Värdarna rättar fortfarande' : pts >= max ? `Rätt! +${fx(pts)} p` : pts > 0 ? `Delvis rätt, +${fx(pts)} p` : 'Tyvärr, 0 p'
+        top = `<div class="reveal ${cls}" data-k="${esc(d.label)}:${pts}">
+          <div class="ql">${esc(q ? qlabel(q) : d.label)}</div>
+          <p class="rl">Rätt svar</p><div class="rfacit">${esc(facit)}</div>
+          <p class="rl">Ert svar</p><div class="rans">${esc(ans)}</div>
+          <div class="rres">${msg}</div></div>`
+      }
+      // Rita bara om avslöjandet när det är nytt, så animationen inte spelas om i onödan
+      const oldKey = el.querySelector('.reveal')?.dataset.k, newKey = top.match(/data-k="([^"]*)"/)?.[1]
+      if (oldKey && oldKey === newKey) top = el.querySelector('.reveal').outerHTML
       el.innerHTML = top + S.questions.map(q => {
         let txt = 'Blankt'
         if (q.kind === 'text') { const v = S.answers[q.id]?.vals || []; if (v.some(x => x.trim())) txt = q.fields.map((f, k) => `${f}: ${v[k] || '–'}`).join(' · ') }
         else { const res = mcResult(q); if (res.ans) txt = res.ans }
-        return `<div class="card"><div class="ql">${esc(qlabel(q))}</div><div>${esc(txt)}</div></div>`
+        const rv = revealed[q.id]
+        const cls = !rv ? '' : rv.points >= rv.max ? ' c-right' : rv.points > 0 ? ' c-half' : ' c-wrong'
+        return `<div class="card${cls}"><div class="ql">${esc(qlabel(q))}</div><div>${esc(txt)}</div>${rv ? `<div class="cpts">${fx(rv.points)} p</div>` : ''}</div>`
       }).join('')
     }
   }
@@ -222,7 +249,7 @@ function teamView(app, me) {
       if (locked) { st.innerHTML = `<span class="ok">Låst: ${esc(a.locked_reason)}.</span>`; bt.innerHTML = ''; return }
       if (!has) { st.textContent = 'Skriv svaret här. Alla i laget ser det direkt.'; bt.innerHTML = ''; return }
       const act = active(), ok = act.filter(m => a.approved_by.includes(m.id))
-      st.textContent = `Godkänt av ${ok.length} av ${act.length}${ok.length ? ': ' + ok.map(m => m.name).join(', ') : ''}`
+      st.textContent = `${a.updated_by ? `Senast skrivet av ${a.updated_by === me.member_id ? 'dig' : nameOf(a.updated_by)} · ` : ''}Godkänt av ${ok.length} av ${act.length}${ok.length ? ': ' + ok.map(m => m.name).join(', ') : ''}`
       bt.innerHTML = (a.approved_by.includes(me.member_id)
         ? `<button class="sec" disabled>Du har godkänt</button>`
         : `<button class="pri" data-act="ok" data-q="${q.id}">Godkänn</button>`)
@@ -254,12 +281,39 @@ function teamView(app, me) {
     a.vals[k] = el.value; a.approved_by = []
     pending[key] = true
     updateCard(S.questions.find(q => q.id === qid))
+    sendTyping(qid, k, el.value)
     clearTimeout(timers[key])
     timers[key] = setTimeout(async () => {
       try { await call('set_answer_field', { p_question: qid, p_index: k, p_value: el.value }) } catch {}
       delete pending[key]
     }, 300)
   })
+
+  // Berätta för lagkamraterna direkt vad jag skriver (snabbare än att vänta på databasen)
+  let lastSend = 0, trail
+  function sendTyping(q, k, v) {
+    const go = () => { lastSend = Date.now(); S.ch?.send({ type: 'broadcast', event: 'typing', payload: { m: me.member_id, q, k, v } }) }
+    clearTimeout(trail)
+    if (Date.now() - lastSend > 150) go(); else trail = setTimeout(go, 150)
+  }
+  function onTyping(p) {
+    if (!p || p.m === me.member_id) return
+    const key = `${p.q}:${p.k}`
+    const a = S.answers[p.q] ??= { question_id: p.q, vals: [], approved_by: [], locked_at: null }
+    if (a.locked_at) return
+    a.vals[p.k] = p.v; a.approved_by = []; a.updated_by = p.m
+    clearTimeout(typing[key]?.t)
+    typing[key] = { m: p.m, t: setTimeout(() => { delete typing[key]; showTyping(p.q, p.k) }, 2500) }
+    const q = S.questions.find(x => x.id === p.q); if (q) updateCard(q)
+    showTyping(p.q, p.k)
+  }
+  function showTyping(q, k) {
+    const key = `${q}:${k}`, el = $(`f-${q}-${k}`), tag = $(`t-${q}-${k}`)
+    if (!el || !tag) return
+    const who = typing[key]
+    el.classList.toggle('live', !!who)
+    tag.innerHTML = who ? `<span class="pen">✏️</span> ${esc(nameOf(who.m))} skriver${document.activeElement === el ? ' här också' : ''}…` : ''
+  }
 
   // --- Knappar ---
   app.addEventListener('click', async e => {
@@ -297,7 +351,9 @@ function teamView(app, me) {
     await refreshAll()
 
     const ch = sb.channel(`lag-${me.team_id}`, { config: { presence: { key: me.member_id } } })
-    ch.on('presence', { event: 'sync' }, () => { S.online = new Set(Object.keys(ch.presenceState())); S.synced = true; drawHeader(); updateAll() })
+    S.ch = ch
+    ch.on('broadcast', { event: 'typing' }, ({ payload }) => onTyping(payload))
+      .on('presence', { event: 'sync' }, () => { S.online = new Set(Object.keys(ch.presenceState())); S.synced = true; drawHeader(); updateAll() })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'members', filter: `team_id=eq.${me.team_id}` }, async () => { await loadMembers(); drawHeader(); updateAll() })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rounds', filter: `quiz_id=eq.${S.team.quiz_id}` }, async () => { await loadRounds(); await loadPlay(); drawPlay() })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'answers', filter: `team_id=eq.${me.team_id}` }, p => {

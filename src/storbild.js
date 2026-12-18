@@ -7,7 +7,7 @@ import { fx } from './grade.js'
 
 export async function bigScreen(app, quizCode) {
   document.body.classList.add('big')
-  let last = null, quizId = null, qr = ''
+  let last = null, quizId = null, qr = '', lastQ = null
 
   async function refresh() {
     const { data, error } = await sb.rpc('public_display', { p_quiz_code: quizCode })
@@ -17,7 +17,10 @@ export async function bigScreen(app, quizCode) {
     last = key
     if (!quizId) { quizId = data.quiz_id; listen() }
     if (!qr) qr = await QRCode.toDataURL(`${location.origin}/${quizCode !== 'test' ? '?quiz=' + quizCode : ''}`, { margin: 1, width: 600 })
-    app.innerHTML = draw(data)
+    // Animera bara när en ny fråga avslöjas, inte varje gång en poäng ändras
+    const fresh = data.mode === 'reveal' && data.label !== lastQ
+    lastQ = data.mode === 'reveal' ? data.label : null
+    app.innerHTML = `<div class="${fresh ? 'anim' : ''}">${draw(data)}</div>`
   }
 
   function draw(d) {
@@ -32,8 +35,11 @@ export async function bigScreen(app, quizCode) {
     if (d.mode === 'reveal') {
       const facit = d.kind === 'mc' ? d.facit : (d.facit || []).join(' · ')
       const ans = f => f == null ? 'Blankt' : d.kind === 'mc' ? f : f.filter(Boolean).join(' · ') || 'Blankt'
-      return `<p class="sub">${esc(d.label)}</p><div class="facit">${esc(facit)}</div>
-        ${d.rows.map(r => `<div class="ra"><b>${esc(r.team)}</b><span>${esc(ans(r.final))}</span><b>${r.points == null ? '' : fx(Number(r.points)) + ' p'}</b></div>`).join('')}`
+      const max = d.kind === 'mc' ? 1 : (d.fields || []).length || 1
+      const cls = p => p == null ? '' : p >= max ? 'right' : p > 0 ? 'half' : 'wrong'
+      return `<p class="sub">${esc(d.label.replace(/^Fråga \d+ · /, ''))}</p><div class="facit">${esc(facit)}</div>
+        ${d.rows.map((r, i) => { const p = r.points == null ? null : Number(r.points)
+          return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${esc(r.team)}</b><span>${esc(ans(r.final))}</span><b>${p == null ? '' : (p >= max ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}`
     }
     if (d.mode === 'scores') {
       const mx = Math.max(1, ...d.rows.map(r => Number(r.points)))
