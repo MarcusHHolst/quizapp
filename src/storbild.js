@@ -5,9 +5,11 @@ import { sb } from './supabase.js'
 import { esc } from './ui.js'
 import { fx } from './grade.js'
 import { showSlideIn } from './slides.js'
+import { bigScreenChrome } from './screen.js'
 
 export async function bigScreen(app, quizCode) {
   document.body.classList.add('big')
+  bigScreenChrome()
   let last = null, quizId = null, qr = '', lastQ = null, lastSlide = null
 
   async function refresh() {

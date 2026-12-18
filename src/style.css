@@ -377,3 +377,34 @@ body.pres main{max-width:1500px}
 #notes{font:inherit;font-size:15px;width:100%;padding:10px 12px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);resize:vertical}
 .ed-stage.dropping,#stage.dropping{outline:4px dashed var(--yel);outline-offset:4px}
 .hostnotes{white-space:pre-wrap;background:var(--soft);border-left:4px solid var(--yel);border-radius:8px;padding:10px 12px;margin:8px 0;font-size:15px}
+
+/* Ljud */
+.tbadge.a{top:auto;bottom:3px;background:#fff}
+.audsec{margin:14px 0 4px;padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.audsec label{margin-top:0}
+.arow{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;margin-bottom:8px}
+.arow input{min-height:38px;font-size:15px;padding:6px 10px}
+.arow audio{grid-column:1;width:100%;height:36px}
+.arow .ico{grid-row:1/3;grid-column:2;align-self:center}
+.mixer:empty{display:none}
+.mixer{margin-top:10px;padding:10px 12px;background:var(--soft);border-radius:12px}
+.mhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.mvol{display:flex;align-items:center;gap:10px}
+.mvol label{display:flex;align-items:center;gap:6px;margin:0}
+.mvol input{width:110px;min-height:0;padding:0}
+.aclip{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.aclip.playing .aplay{background:var(--grn);border-color:var(--grn)}
+.aplay{min-width:56px;min-height:56px;border-radius:50%;font-size:20px;background:var(--red);color:#fff;border:2px solid var(--red);padding:0}
+.ainfo{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.ainfo b{flex-basis:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ainfo input[type=range]{flex:1;min-width:120px;min-height:0;padding:0;accent-color:var(--red)}
+.atime{font-variant-numeric:tabular-nums}
+.warn{color:#b35c00;font-size:14px}
+.spick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+
+/* Storbildsfönstret */
+body.big.nocursor,body.big.nocursor *{cursor:none}
+.fshint{position:fixed;right:16px;bottom:16px;z-index:50;background:rgb(0 0 0/.55);color:#fff;border:1px solid rgb(255 255 255/.3);border-radius:10px;padding:8px 14px;font-size:15px;font-weight:600;transition:opacity .4s}
+.fshint.idle:not(.big){opacity:0;pointer-events:none}
+.fshint.big{inset:0;right:auto;bottom:auto;width:100%;height:100%;border-radius:0;background:rgb(0 0 0/.7);font-size:3vw;font-weight:400;line-height:1.4}
+.fshint[hidden]{display:none}

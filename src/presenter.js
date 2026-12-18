@@ -5,7 +5,7 @@
 import { esc, toast, call, nice } from './ui.js'
 import { check, clean } from './editor.js'
 import { toSave } from './quizformat.js'
-import { FONTS, TRANSITIONS, slideHTML, blankSlide, blankQ, textItem, setKind, applyBinds, quizFromDeck, slidesFromQuiz, uploadImage, uid, DEFAULT_BG } from './slides.js'
+import { FONTS, TRANSITIONS, slideHTML, blankSlide, blankQ, textItem, setKind, applyBinds, quizFromDeck, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const round = v => Math.round(v * 100) / 100
@@ -39,7 +39,7 @@ export async function presenterView(app, quiz) {
         <textarea id="notes" rows="4" placeholder="Pratmanus, ledtrådar, roliga fakta…"></textarea></div>
       <aside class="qpanel" id="panel"></aside>
     </div>
-    <input type="file" id="fimg" accept="image/*" hidden><input type="file" id="fbg" accept="image/*" hidden>`
+    <input type="file" id="fimg" accept="image/*" hidden><input type="file" id="fbg" accept="image/*" hidden><input type="file" id="faud" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac" multiple hidden>`
   const $ = id => document.getElementById(id)
   const slide = () => deck.slides[cur]
 
@@ -97,8 +97,9 @@ export async function presenterView(app, quiz) {
   }
 
   // ---------- Rita ----------
-  const badge = s => kindOf(s) === 'question' ? `<span class="tbadge q">${s.ref ? `R${s.ref.r} · F${s.ref.q}` : 'Fråga'}</span>`
-    : kindOf(s) === 'round' ? `<span class="tbadge r">Runda ${s.ref?.r || ''}</span>` : ''
+  const badge = s => (kindOf(s) === 'question' ? `<span class="tbadge q">${s.ref ? `R${s.ref.r} · F${s.ref.q}` : 'Fråga'}</span>`
+    : kindOf(s) === 'round' ? `<span class="tbadge r">Runda ${s.ref?.r || ''}</span>` : '')
+    + (s.audio?.length ? `<span class="tbadge a" title="${s.audio.length} ljudfil${s.audio.length > 1 ? 'er' : ''}">🔊${s.audio.length > 1 ? s.audio.length : ''}</span>` : '')
   const locked = s => started && kindOf(s) !== 'slide'
 
   function drawThumbs() {
@@ -207,6 +208,12 @@ export async function presenterView(app, quiz) {
       <div class="seg kinds">${KINDS.map(([v, l]) => `<button class="${k === v ? 'on' : ''}" data-a="kind" data-v="${v}" ${started && (k !== 'slide' || v !== 'slide') && v !== k ? 'disabled' : ''}>${l}</button>`).join('')}</div>
       <label for="ptr">Övergång när slajden visas</label>
       <select id="ptr" data-f="transition">${TRANSITIONS.map(([v, l]) => `<option value="${v}" ${(s.transition || 'none') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <div class="audsec"><label>🔊 Ljud på slajden <span class="mut">(spelas från Kör quiz, aldrig i mobilerna)</span></label>
+        ${(s.audio || []).map((a, i) => `<div class="arow">
+          <input data-f="aname" data-k="${i}" value="${esc(a.name)}" aria-label="Ljudfilens namn">
+          <audio controls preload="none" src="${esc(a.url)}"></audio>
+          <button class="ico" data-a="adel" data-k="${i}" aria-label="Ta bort ${esc(a.name)}" title="Ta bort">✕</button></div>`).join('')}
+        <button class="sec small" data-a="aadd">+ Ljudfil</button> <span class="mut">eller dra in den på slajden. Högst ${AUDIO_MAX_MB} MB.</span></div>
       <h3>${k === 'question' ? `Fråga ${s.ref?.q || ''} i runda ${s.ref?.r || ''}` : k === 'round' ? `Runda ${s.ref?.r || ''}` : 'Vanlig slajd'}</h3>
       ${body}<div id="qstatus"></div>`
     drawStatus()
@@ -255,6 +262,8 @@ export async function presenterView(app, quiz) {
       return edit(() => { const n = blankSlide(); deck.slides.splice(cur + 1, 0, n); cur = deck.slides.length === 1 ? 0 : cur + 1; sel = -1; if (v !== 'slide') makeKind(v, n) })
     }
     if (a === 'img') { $('fimg').click(); return }
+    if (a === 'aadd') { $('faud').click(); return }
+    if (a === 'adel') { const k = +b.dataset.k; edit(() => { slide().audio.splice(k, 1); if (!slide().audio.length) delete slide().audio }); return }
     if (a === 'bgimg') { $('fbg').click(); return }
     if (!s) return
     if (a === 'kind') {
@@ -332,6 +341,7 @@ export async function presenterView(app, quiz) {
     const f = e.target.dataset.f, s = slide(); if (!f || !s) return
     const q = s.q, k = +e.target.dataset.k, v = e.target.value
     if (f === 'transition') { s.transition = v; changed(); drawThumb(cur); return }
+    if (f === 'aname') { s.audio[k].name = v; changed(); return }
     if (f === 'title') s.title = v
     if (f === 'label') q.label = v
     if (f === 'field') q.fields[k] = v
@@ -385,6 +395,19 @@ export async function presenterView(app, quiz) {
   async function upload(input, asBg) { const file = input.files?.[0]; input.value = ''; await uploadFile(file, { asBg }) }
   $('fimg').addEventListener('change', e => upload(e.target, false))
   $('fbg').addEventListener('change', e => upload(e.target, true))
+  $('faud').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; uploadAudioFiles(f) })
+  // Ljudfiler laddas upp en i taget och läggs på slajden som är vald när man började
+  async function uploadAudioFiles(files) {
+    const s = slide(); if (!s || !files.length) return
+    for (const [i, file] of files.entries()) {
+      $('saved').textContent = `Laddar upp ljud${files.length > 1 ? ` ${i + 1} av ${files.length}` : ''}…`
+      try {
+        const { id, url, name, kb } = await uploadAudio(file, quiz.id)
+        edit(() => { (s.audio ||= []).push({ id, url, name }) })
+        toast(`${name} är uppladdad (${kb > 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' kB'})`)
+      } catch (err) { toast(nice(err)); $('saved').textContent = 'Ljudet kom inte upp' }
+    }
+  }
 
   // Dra in en bild: en fil från datorn eller en bild från en annan webbsida
   const stagePos = e => { const r = $('stage').querySelector('.stage')?.getBoundingClientRect(); return r ? { x: (e.clientX - r.left) / r.width * 100, y: (e.clientY - r.top) / r.height * 100 } : null }
@@ -398,6 +421,8 @@ export async function presenterView(app, quiz) {
     $('stage').classList.remove('dropping')
     if (dragFrom != null || !slide()) return
     e.preventDefault()
+    const sounds = [...e.dataTransfer.files].filter(f => f.type.startsWith('audio/') || /\.(mp3|m4a|wav|aac|ogg|flac)$/i.test(f.name))
+    if (sounds.length) return uploadAudioFiles(sounds)
     const at = stagePos(e), file = [...e.dataTransfer.files].find(f => f.type.startsWith('image/'))
     if (file) return uploadFile(file, { at })
     const html = e.dataTransfer.getData('text/html'), src = html.match(/<img[^>]+src="([^"]+)"/i)?.[1]

@@ -5,6 +5,8 @@ import { esc, nice, toast, call } from './ui.js'
 import { suggest, fx, show } from './grade.js'
 import { listQuizzes } from './editor.js'
 import { slideHTML, imageUrls, preload } from './slides.js'
+import { createMixer } from './audio.js'
+import { openBigScreen, keepAwake } from './screen.js'
 
 export async function hostApp(app, quizCode) {
   const { data: { session } } = await sb.auth.getSession()
@@ -64,6 +66,7 @@ async function hostView(app, quizCode, user) {
   const armed = {}   // "Säker?"-läge på stäng-knappen
   const unlocked = {}  // frågor som värden har låst upp för att ändra rättningen
   const quizzes = await listQuizzes()
+  const mixer = createMixer()
 
   const { data: quiz } = await sb.from('quizzes').select('id, title, join_code, display').eq('join_code', quizCode).maybeSingle()
   if (!quiz) { app.innerHTML = `${hostTabs('kor')}<h1>Hittar inget quiz med koden ${esc(quizCode)}</h1><a class="link" href="/?vard">Till Mina quiz</a>`; return }
@@ -101,6 +104,7 @@ async function hostView(app, quizCode, user) {
   async function loadDeck() {
     try { S.deck = await call('get_presentation', { p_quiz: quiz.id }) || { slides: [] } } catch { S.deck = { slides: [] } }
     preload(imageUrls(S.deck))
+    mixer.load(S.deck)
   }
   const slideKey = `bild-${quiz.id}`
   const slideIdx = () => quiz.display?.mode === 'slide' ? S.deck.slides.findIndex(s => s.id === quiz.display.slide) : -1
@@ -123,6 +127,7 @@ async function hostView(app, quizCode, user) {
         <button class="veto" disabled>Slajd ${i + 1} av ${n}</button>
         <button class="pri" data-act="slide" data-n="${i + 1}" ${i < n - 1 ? '' : 'disabled'}>Nästa slajd →</button></div>
       ${rinfo}
+      <div id="audioslot"></div>
       ${s?.notes?.trim() ? `<div class="hostnotes"><b>🗒️ Anteckningar</b><br>${esc(s.notes)}</div>` : ''}
       <div class="pnow"><div><span class="mut">Visas nu</span>${slideHTML(s)}</div>
         <div><span class="mut">${next ? 'Nästa' : 'Sista slajden'}</span>${next ? slideHTML(next) : ''}</div></div>
@@ -217,13 +222,15 @@ async function hostView(app, quizCode, user) {
       </div>
       <div class="stickybar">
         <div class="sbtop"><span><b>Storbilden</b> <span class="mut">visar nu ${esc({ lobby: 'QR och lag', slide: 'presentationen', status: 'rundstatus', grading: 'att värdarna rättar', reveal: 'ett avslöjande', scores: 'ställningen', podium: 'prispallen' }[quiz.display?.mode] || '')}</span></span>
-          <a class="link" href="/?storbild${quizCode !== 'test' ? '&quiz=' + esc(quizCode) : ''}" target="_blank" rel="noopener">Öppna storbilden i nytt fönster</a></div>
+          <button class="sec small" data-act="bigscreen">🖥️ Öppna storbilden</button></div>
+        <div id="screenpick"></div>
         <div class="row">${[['lobby', 'QR och lag'], ['slide', 'Presentation'], ['status', 'Rundstatus'], ['scores', 'Ställning']].map(([m, l]) =>
           `<button class="${quiz.display?.mode === m ? 'veto' : 'sec'}" data-act="display" data-m="${m}">${l}</button>`).join('')}</div>
         ${S.rounds.length && S.rounds.every(r => r.status === 'closed') ? `<div class="row revnav">
           <button class="${quiz.display?.mode === 'podium' ? 'veto' : 'pri'}" data-act="display" data-m="podium">🏆 Visa vinnarna på prispallen${(() => { const n = S.grades.filter(g => !g.graded).length; return n ? ` (${n} svar är inte rättade)` : '' })()}</button></div>` : ''}
         ${slideNav()}
         ${quiz.display?.mode === 'slide' ? '' : revNav()}
+        ${quiz.display?.mode === 'slide' ? '' : '<div id="audioslot"></div>'}
       </div>
       <section class="box">
         <h2>Lag (${S.teams.length})</h2>
@@ -254,6 +261,8 @@ async function hostView(app, quizCode, user) {
           <button class="${armed.reset ? 'veto' : 'sec'}" data-act="reset" data-v="0">${armed.reset ? 'Säker? Tryck igen' : 'Nollställ svar och poäng'}</button>
           <button class="${armed.resetall ? 'veto' : 'sec'}" data-act="resetall" data-v="1">${armed.resetall ? 'Säker? Tryck igen' : 'Nollställ och ta bort alla lag'}</button>
         </div></details>`
+    mixer.setSlide(quiz.display?.mode === 'slide' ? quiz.display.slide : null)
+    document.getElementById('audioslot').append(mixer.panel)
     openD.forEach(id => { const d = document.getElementById(id); if (d) d.open = true })
     document.getElementById('pick').onchange = e => { location.href = `/?vard&quiz=${encodeURIComponent(e.target.value)}` }
     document.getElementById('out').onclick = logout
@@ -272,6 +281,7 @@ async function hostView(app, quizCode, user) {
   app.addEventListener('click', async e => {
     const b = e.target.closest('[data-act]'); if (!b) return
     const id = b.dataset.r, act = b.dataset.act
+    if (act === 'bigscreen') { openBigScreen(`/?storbild${quizCode !== 'test' ? '&quiz=' + encodeURIComponent(quizCode) : ''}`, document.getElementById('screenpick')); return }
     if (act === 'unlock') { unlocked[b.dataset.q] = true; render(); return }
     if (act === 'relock') { delete unlocked[b.dataset.q]; render(); return }
     if (act === 'slide') { b.disabled = true; try { await showSlide(+b.dataset.n) } catch {} ; return }
@@ -335,11 +345,18 @@ async function hostView(app, quizCode, user) {
 
   // Bläddra med piltangenterna eller en klicker när presentationen visas
   document.addEventListener('keydown', e => {
-    if (quiz.display?.mode !== 'slide' || e.target.closest('input, textarea, select')) return
+    if (quiz.display?.mode !== 'slide' || e.target.closest('input, textarea, select') || (e.key === ' ' && e.target.closest('button'))) return
     const i = slideIdx()
     if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); if (i < S.deck.slides.length - 1) showSlide(i + 1).catch(() => {}) }
     if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); if (i > 0) showSlide(i - 1).catch(() => {}) }
   })
+  // Piltangenter och klicker i storbildsfönstret bläddrar också (fönstret är öppnat härifrån)
+  window.addEventListener('message', e => {
+    if (e.origin !== location.origin || e.data?.type !== 'storbild-nav' || quiz.display?.mode !== 'slide') return
+    const i = slideIdx() + (e.data.dir > 0 ? 1 : -1)
+    if (i >= 0 && i < S.deck.slides.length) showSlide(i).catch(() => {})
+  })
+  keepAwake()
   document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible') { await loadDeck(); render() } })
 
   await Promise.all([load(), loadDeck()]); render()
