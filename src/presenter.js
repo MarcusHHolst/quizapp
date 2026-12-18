@@ -5,7 +5,7 @@
 import { esc, toast, call, nice } from './ui.js'
 import { check, clean } from './editor.js'
 import { toSave } from './quizformat.js'
-import { FONTS, slideHTML, blankSlide, blankQ, textItem, setKind, applyBinds, quizFromDeck, slidesFromQuiz, uploadImage, uid, DEFAULT_BG } from './slides.js'
+import { FONTS, TRANSITIONS, slideHTML, blankSlide, blankQ, textItem, setKind, applyBinds, quizFromDeck, slidesFromQuiz, uploadImage, uid, DEFAULT_BG } from './slides.js'
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const round = v => Math.round(v * 100) / 100
@@ -34,7 +34,9 @@ export async function presenterView(app, quiz) {
     <div class="pz">
       <aside class="thumbs" id="thumbs"></aside>
       <div class="pmain"><div class="ed-stage" id="stage"></div>
-        <p class="mut hint">Dra för att flytta. Dra i det gula hörnet för att ändra storlek. Dubbelklicka på en text för att skriva. Delete tar bort, Ctrl+Z ångrar.</p></div>
+        <p class="mut hint">Dra för att flytta, och i det gula hörnet för att ändra storlek. Dubbelklicka på en text för att skriva. Högerklicka för fler val. Dra in eller klistra in bilder direkt. Ctrl+Z ångrar.</p>
+        <label for="notes" class="noteslbl">🗒️ Anteckningar till värden <span class="mut">(syns bara i värdvyn under kvällen)</span></label>
+        <textarea id="notes" rows="4" placeholder="Pratmanus, ledtrådar, roliga fakta…"></textarea></div>
       <aside class="qpanel" id="panel"></aside>
     </div>
     <input type="file" id="fimg" accept="image/*" hidden><input type="file" id="fbg" accept="image/*" hidden>`
@@ -126,6 +128,17 @@ export async function presenterView(app, quiz) {
     if (el) { el.classList.add('sel'); el.insertAdjacentHTML('beforeend', '<span class="hdl" data-h="1"></span>') }
   }
 
+  // Små ikoner för justeringen. Klick på ikonen fäller ut de andra valen.
+  const ICON = {
+    left: '<path d="M3 5h18M3 10h12M3 15h18M3 20h12"/>', center: '<path d="M3 5h18M6 10h12M3 15h18M6 20h12"/>', right: '<path d="M3 5h18M9 10h12M3 15h18M9 20h12"/>',
+    top: '<path d="M4 3h16M8 7h8v6H8z"/>', middle: '<path d="M4 12h4M16 12h4M8 8h8v8H8z"/>', bottom: '<path d="M4 21h16M8 11h8v6H8z"/>'
+  }
+  const svg = k => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${ICON[k]}</svg>`
+  let pop = null   // vilken justeringsmeny som är utfälld
+  const popBtn = (key, name, opts, curV) => `<span class="popwrap">
+      <button class="ico" data-a="pop" data-v="${key}" aria-label="${name}" title="${name}" aria-expanded="${pop === key}">${svg(curV)}<span class="caret">▾</span></button>
+      ${pop === key ? `<span class="popmenu">${opts.map(([v, l]) => `<button class="ico${curV === v ? ' armed' : ''}" data-a="${key}" data-v="${v}" title="${l}" aria-label="${l}">${svg(v)}</button>`).join('')}</span>` : ''}</span>`
+
   function drawTools() {
     const s = slide(), it = item()
     const t = !s ? '' : `<div class="prow">
@@ -143,8 +156,8 @@ export async function presenterView(app, quiz) {
           <span class="tgroup"><label class="pcol">Fyllning <input type="color" data-f="fill" value="${esc(it.fill || '#000000')}"></label>${it.fill ? '<button class="ico" data-a="nofill" aria-label="Ingen fyllning" title="Ingen fyllning">✕</button>' : ''}</span>
           <span class="tgroup"><label class="pcol">Kant <input type="color" data-f="border" value="${esc(it.border || '#ffffff')}"></label>
             <select data-f="borderW" aria-label="Kantens tjocklek">${[[0, 'Ingen'], [2, 'Tunn'], [5, 'Mellan'], [10, 'Tjock']].map(([v, l]) => `<option value="${v}" ${Number(it.borderW || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></span>
-          <div class="seg">${[['left', 'Vänster'], ['center', 'Centrera'], ['right', 'Höger']].map(([v, l]) => `<button class="${(it.align || 'center') === v ? 'on' : ''}" data-a="align" data-v="${v}">${l}</button>`).join('')}</div>
-          <div class="seg">${[['top', 'Överst'], ['middle', 'Mitten'], ['bottom', 'Nederst']].map(([v, l]) => `<button class="${(it.valign || 'middle') === v ? 'on' : ''}" data-a="valign" data-v="${v}">${l}</button>`).join('')}</div>
+          ${popBtn('align', 'Vågrät justering', [['left', 'Vänster'], ['center', 'Centrera'], ['right', 'Höger']], it.align || 'center')}
+          ${popBtn('valign', 'Lodrät justering', [['top', 'Överst'], ['middle', 'Mitten'], ['bottom', 'Nederst']], it.valign || 'middle')}
           <label class="pcol">Radavstånd <select data-f="lh">${[1, 1.15, 1.4, 1.7, 2].map(v => `<option value="${v}" ${Number(it.lh || 1.15) === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
           <button class="ico${it.list ? ' armed' : ''}" data-a="tog" data-v="list" title="Punktlista">• Lista</button>`
         : `<div class="seg"><button class="${it.fit !== 'cover' ? 'on' : ''}" data-a="fit" data-v="contain">Hela bilden</button><button class="${it.fit === 'cover' ? 'on' : ''}" data-a="fit" data-v="cover">Fyll rutan</button></div>`}
@@ -192,6 +205,8 @@ export async function presenterView(app, quiz) {
     }
     $('panel').innerHTML = `
       <div class="seg kinds">${KINDS.map(([v, l]) => `<button class="${k === v ? 'on' : ''}" data-a="kind" data-v="${v}" ${started && (k !== 'slide' || v !== 'slide') && v !== k ? 'disabled' : ''}>${l}</button>`).join('')}</div>
+      <label for="ptr">Övergång när slajden visas</label>
+      <select id="ptr" data-f="transition">${TRANSITIONS.map(([v, l]) => `<option value="${v}" ${(s.transition || 'none') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <h3>${k === 'question' ? `Fråga ${s.ref?.q || ''} i runda ${s.ref?.r || ''}` : k === 'round' ? `Runda ${s.ref?.r || ''}` : 'Vanlig slajd'}</h3>
       ${body}<div id="qstatus"></div>`
     drawStatus()
@@ -208,7 +223,8 @@ export async function presenterView(app, quiz) {
       : `<p class="ok">${rounds.length} ${rounds.length === 1 ? 'runda' : 'rundor'}, ${n} ${n === 1 ? 'fråga' : 'frågor'}${dirty || saving ? '' : ' · sparat i quizet ✓'}</p>`
   }
 
-  function drawAll() { drawThumbs(); drawStage(); drawTools(); drawPanel() }
+  function drawNotes() { const n = $('notes'); n.value = slide()?.notes || ''; n.disabled = !slide() }
+  function drawAll() { drawThumbs(); drawStage(); drawTools(); drawPanel(); drawNotes() }
 
   // ---------- Knappar ----------
   async function importOld() {
@@ -226,6 +242,7 @@ export async function presenterView(app, quiz) {
   const needAsk = v => v !== 'slide' && !deck.quizInSlides && oldCount > 0
 
   app.addEventListener('click', async e => {
+    if (pop && !e.target.closest('.popwrap')) { pop = null; drawTools() }
     const b = e.target.closest('[data-a]'); if (!b) return
     const a = b.dataset.a, s = slide()
     if (a === 'go') { if (+b.dataset.n !== cur) { cur = +b.dataset.n; sel = -1; askImport = null; drawAll() } return }
@@ -263,9 +280,10 @@ export async function presenterView(app, quiz) {
     if (a === 'bgoff') return edit(() => { s.bgImage = null }, 'stage')
     const it = item(); if (!it) return
     if (a === 'smaller' || a === 'bigger') return edit(() => { it.size = round(clamp((it.size || 4) * (a === 'bigger' ? 1.15 : 1 / 1.15), 1, 20)) }, 'stage')
-    if (a === 'align') return edit(() => { it.align = b.dataset.v }, 'stage')
+    if (a === 'pop') { pop = pop === b.dataset.v ? null : b.dataset.v; drawTools(); return }
+    if (a === 'align') { pop = null; return edit(() => { it.align = b.dataset.v }, 'stage') }
     if (a === 'tog') return edit(() => { it[b.dataset.v] = !it[b.dataset.v] }, 'stage')
-    if (a === 'valign') return edit(() => { it.valign = b.dataset.v }, 'stage')
+    if (a === 'valign') { pop = null; return edit(() => { it.valign = b.dataset.v }, 'stage') }
     if (a === 'nofill') return edit(() => { it.fill = null }, 'stage')
     if (a === 'fit') return edit(() => { it.fit = b.dataset.v }, 'stage')
     if (a === 'front') return edit(() => { s.items.splice(sel, 1); s.items.push(it); sel = s.items.length - 1 }, 'stage')
@@ -313,6 +331,7 @@ export async function presenterView(app, quiz) {
   $('panel').addEventListener('input', e => {
     const f = e.target.dataset.f, s = slide(); if (!f || !s) return
     const q = s.q, k = +e.target.dataset.k, v = e.target.value
+    if (f === 'transition') { s.transition = v; changed(); drawThumb(cur); return }
     if (f === 'title') s.title = v
     if (f === 'label') q.label = v
     if (f === 'field') q.fields[k] = v
@@ -321,6 +340,10 @@ export async function presenterView(app, quiz) {
     if (f === 'right') q.facit = q.options[k]
     changed(); drawStage(); drawThumb(cur)
   })
+
+  // Anteckningarna: sparas medan man skriver
+  $('notes').addEventListener('focus', () => snap())
+  $('notes').addEventListener('input', e => { if (slide()) { slide().notes = e.target.value; changed() } })
 
   // Färgväljarna: ändra direkt medan man drar i färgen, spara en ångra-kopia när man börjar
   let colorSnap = false
@@ -338,32 +361,149 @@ export async function presenterView(app, quiz) {
   $('tools').addEventListener('change', e => { colorSnap = false; if (['fill', 'border', 'borderW'].includes(e.target.dataset.f)) drawTools() })
 
   // ---------- Ladda upp bilder ----------
-  async function upload(input, asBg) {
-    const file = input.files?.[0]; input.value = ''
+  // at: var på slajden bilden ska hamna (procent), annars i mitten
+  function placeImage(url, ratio, at) {
+    edit(() => {
+      const s = slide()
+      // Halva slajdens bredd, men aldrig högre än 70 % av höjden. Formen behålls.
+      let iw = 50, ih = iw / ratio * 16 / 9
+      if (ih > 70) { ih = 70; iw = ih * ratio * 9 / 16 }
+      const cx = at?.x ?? 50, cy = at?.y ?? 50
+      s.items.push({ type: 'image', src: url, fit: 'contain', w: round(iw), h: round(ih), x: round(clamp(cx - iw / 2, 0, 100 - iw)), y: round(clamp(cy - ih / 2, 0, 100 - ih)) })
+      sel = s.items.length - 1
+    })
+  }
+  async function uploadFile(file, { asBg = false, at = null } = {}) {
     if (!file || !slide()) return
     $('saved').textContent = 'Laddar upp bilden…'
     try {
       const { url, ratio, kb } = await uploadImage(file, quiz.id)
-      edit(() => {
-        const s = slide()
-        if (asBg) { s.bgImage = url; return }
-        // Halva slajdens bredd, men aldrig högre än 70 % av höjden. Formen behålls.
-        let iw = 50, ih = iw / ratio * 16 / 9
-        if (ih > 70) { ih = 70; iw = ih * ratio * 9 / 16 }
-        s.items.push({ type: 'image', src: url, fit: 'contain', w: round(iw), h: round(ih), x: round((100 - iw) / 2), y: round((100 - ih) / 2) })
-        sel = s.items.length - 1
-      })
+      if (asBg) edit(() => { slide().bgImage = url }, 'stage'); else placeImage(url, ratio, at)
       toast(`Bilden är uppladdad (${kb} kB)`)
     } catch (err) { toast(nice(err)); $('saved').textContent = 'Bilden kom inte upp' }
   }
+  async function upload(input, asBg) { const file = input.files?.[0]; input.value = ''; await uploadFile(file, { asBg }) }
   $('fimg').addEventListener('change', e => upload(e.target, false))
   $('fbg').addEventListener('change', e => upload(e.target, true))
+
+  // Dra in en bild: en fil från datorn eller en bild från en annan webbsida
+  const stagePos = e => { const r = $('stage').querySelector('.stage')?.getBoundingClientRect(); return r ? { x: (e.clientX - r.left) / r.width * 100, y: (e.clientY - r.top) / r.height * 100 } : null }
+  $('stage').addEventListener('dragover', e => {
+    if (dragFrom != null || !slide()) return
+    const t = [...e.dataTransfer.types]
+    if (t.includes('Files') || t.includes('text/uri-list') || t.includes('text/html')) { e.preventDefault(); $('stage').classList.add('dropping') }
+  })
+  $('stage').addEventListener('dragleave', () => $('stage').classList.remove('dropping'))
+  $('stage').addEventListener('drop', async e => {
+    $('stage').classList.remove('dropping')
+    if (dragFrom != null || !slide()) return
+    e.preventDefault()
+    const at = stagePos(e), file = [...e.dataTransfer.files].find(f => f.type.startsWith('image/'))
+    if (file) return uploadFile(file, { at })
+    const html = e.dataTransfer.getData('text/html'), src = html.match(/<img[^>]+src="([^"]+)"/i)?.[1]
+    const url = (src || e.dataTransfer.getData('text/uri-list').split('\n').find(l => l && !l.startsWith('#')) || '').trim().replace(/&amp;/g, '&')
+    if (!url) { toast('Det där gick inte att använda som bild'); return }
+    await imageFromWeb(url, at)
+  })
+  // Hämta bilden och lägg den i appens egen bildmapp, så kvällen inte hänger på en annan webbplats.
+  // Vissa webbplatser tillåter inte det. Då används länken direkt, med en varning.
+  async function imageFromWeb(url, at) {
+    if (url.startsWith('data:image/')) { const b = await (await fetch(url)).blob(); return uploadFile(new File([b], 'bild', { type: b.type }), { at }) }
+    if (!/^https:\/\//.test(url)) { toast('Bara bilder från https-adresser går att använda'); return }
+    $('saved').textContent = 'Hämtar bilden…'
+    try {
+      const r = await fetch(url, { mode: 'cors' }); if (!r.ok) throw new Error()
+      const b = await r.blob(); if (!b.type.startsWith('image/')) throw new Error()
+      return uploadFile(new File([b], 'bild', { type: b.type }), { at })
+    } catch {
+      const img = new Image()
+      img.onload = () => { placeImage(url, img.naturalWidth / img.naturalHeight || 1.5, at); toast('Bilden länkas från en annan webbplats. Spara den på datorn och dra in filen om den ska vara säker under kvällen.') }
+      img.onerror = () => { toast('Bilden gick inte att hämta. Spara den på datorn och dra in filen istället.'); $('saved').textContent = 'Allt är sparat' }
+      img.src = url
+    }
+  }
+
+  // ---------- Kopiera, klipp ut och klistra in ----------
+  // Urklippet sparas i webbläsaren, så det fungerar mellan slajdar och mellan quiz.
+  // I datorns urklipp läggs en markör, så vi vet att det är vår text eller bild som ska klistras in.
+  const MARK = 'quizappen-urklipp:'
+  const typing = () => editing || document.activeElement?.closest?.('input, textarea, select, [contenteditable]')
+  function copyItem(cut) {
+    const it = item(); if (!it) return null
+    const c = structuredClone(it); delete c.bind
+    localStorage.setItem('quiz-urklipp', JSON.stringify(c))
+    if (cut) edit(() => { slide().items.splice(sel, 1); sel = -1 }, 'stage')
+    return MARK + (c.text || 'bild')
+  }
+  function pasteItem() {
+    let c; try { c = JSON.parse(localStorage.getItem('quiz-urklipp')) } catch {}
+    if (!c || !slide()) return false
+    edit(() => {
+      const s = slide()
+      // Ligger det redan något på samma plats flyttas kopian en bit, så den syns
+      while (s.items.some(i => i.x === c.x && i.y === c.y)) { c.x = round(c.x + 3); c.y = round(c.y + 3) }
+      s.items.push(c); sel = s.items.length - 1
+    }, 'stage')
+    return true
+  }
+  document.addEventListener('copy', e => { if (typing() || !item()) return; e.preventDefault(); e.clipboardData.setData('text/plain', copyItem(false)); toast('Kopierat') })
+  document.addEventListener('cut', e => { if (typing() || !item()) return; e.preventDefault(); e.clipboardData.setData('text/plain', copyItem(true)) })
+  document.addEventListener('paste', e => {
+    if (typing() || !slide()) return
+    const file = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'))
+    const text = e.clipboardData?.getData('text/plain') || '', html = e.clipboardData?.getData('text/html') || ''
+    e.preventDefault()
+    if (file) return uploadFile(file)                            // en bild man kopierat, t.ex. ett skivomslag
+    if (text.startsWith(MARK)) return pasteItem()               // något man kopierat här i appen
+    const src = html.match(/<img[^>]+src="([^"]+)"/i)?.[1]
+    if (src) return imageFromWeb(src.replace(/&amp;/g, '&'))    // en bild kopierad från en webbsida
+    if (text.trim()) edit(() => { slide().items.push(textItem(text.trim(), { size: 4, bold: false, y: 40, h: 20 })); sel = slide().items.length - 1 }, 'stage')
+  })
+
+  // ---------- Högerklicksmenyn ----------
+  function closeCtx() { $('ctx')?.remove() }
+  $('stage').addEventListener('contextmenu', e => {
+    if (!slide() || editing) return
+    e.preventDefault()
+    const el = e.target.closest('.si')
+    if (el) { sel = +el.dataset.i; drawStage(); drawTools() } else if (sel !== -1) { sel = -1; drawStage(); drawTools() }
+    const has = !!localStorage.getItem('quiz-urklipp'), it = item()
+    closeCtx()
+    document.body.insertAdjacentHTML('beforeend', `<div id="ctx" class="ctx" role="menu" style="left:${e.clientX}px;top:${e.clientY}px">
+      ${it ? `<button data-a="cut" role="menuitem">Klipp ut<kbd>Ctrl+X</kbd></button><button data-a="copy" role="menuitem">Kopiera<kbd>Ctrl+C</kbd></button>` : ''}
+      <button data-a="paste" role="menuitem" ${has ? '' : 'disabled'}>Klistra in<kbd>Ctrl+V</kbd></button>
+      ${it ? `<button data-a="dupitem" role="menuitem">Duplicera</button><hr>
+        <button data-a="front" role="menuitem">Lägg längst fram</button><button data-a="forward" role="menuitem">Flytta framåt</button>
+        <button data-a="backward" role="menuitem">Flytta bakåt</button><button data-a="back" role="menuitem">Lägg längst bak</button><hr>
+        <button data-a="rm" role="menuitem" class="danger">Ta bort<kbd>Delete</kbd></button>`
+      : '<hr><button data-a="text" role="menuitem">Ny text här</button>'}</div>`)
+    // Håll menyn innanför fönstret
+    const m = $('ctx'), r = m.getBoundingClientRect()
+    if (r.right > innerWidth) m.style.left = `${innerWidth - r.width - 8}px`
+    if (r.bottom > innerHeight) m.style.top = `${innerHeight - r.height - 8}px`
+    m.querySelector('button:not(:disabled)')?.focus()
+  })
+  document.addEventListener('click', e => {
+    const b = e.target.closest('#ctx [data-a]')
+    if (!b) { if (!e.target.closest('#ctx')) closeCtx(); return }
+    const a = b.dataset.a, s = slide(), it = item()
+    closeCtx()
+    if (a === 'copy') { copyItem(false); toast('Kopierat') }
+    if (a === 'cut') copyItem(true)
+    if (a === 'paste') pasteItem()
+    if (a === 'dupitem' && it) edit(() => { const c = structuredClone(it); delete c.bind; c.x = round(c.x + 3); c.y = round(c.y + 3); s.items.push(c); sel = s.items.length - 1 }, 'stage')
+    if (a === 'forward' && it && sel < s.items.length - 1) edit(() => { [s.items[sel], s.items[sel + 1]] = [s.items[sel + 1], s.items[sel]]; sel++ }, 'stage')
+    if (a === 'backward' && it && sel > 0) edit(() => { [s.items[sel], s.items[sel - 1]] = [s.items[sel - 1], s.items[sel]]; sel-- }, 'stage')
+    if (['front', 'back', 'rm', 'text'].includes(a)) app.querySelector(`#tools [data-a="${a}"]`)?.click()
+  })
+  window.addEventListener('blur', closeCtx)
+  window.addEventListener('scroll', closeCtx, true)
 
   // ---------- Dra, ändra storlek och skriva ----------
   const stage = $('stage')
   let drag = null
   stage.addEventListener('pointerdown', e => {
-    if (editing) return
+    if (editing || e.button !== 0) return   // högerklick sköts av menyn
     const el = e.target.closest('.si')
     if (!el) { if (sel !== -1) { sel = -1; drawStage(); drawTools() } return }
     const i = +el.dataset.i
@@ -375,7 +515,9 @@ export async function presenterView(app, quiz) {
   })
   stage.addEventListener('pointermove', e => {
     if (!drag) return
-    const it = item(), dx = (e.clientX - drag.sx) / drag.box.width * 100, dy = (e.clientY - drag.sy) / drag.box.height * 100
+    const it = item()
+    if (!it) { drag = null; return }
+    const dx = (e.clientX - drag.sx) / drag.box.width * 100, dy = (e.clientY - drag.sy) / drag.box.height * 100
     if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 0.4) return
     if (!drag.moved) { snap(); drag.moved = true }
     const st = drag.start
@@ -428,6 +570,7 @@ export async function presenterView(app, quiz) {
   // ---------- Tangentbordet ----------
   document.addEventListener('keydown', e => {
     if (editing) { if (e.key === 'Escape') document.activeElement.blur(); return }
+    if (e.key === 'Escape' && $('ctx')) { closeCtx(); return }
     if (e.target.closest('input, textarea, [contenteditable]')) return
     const mod = e.ctrlKey || e.metaKey
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(e.shiftKey); return }

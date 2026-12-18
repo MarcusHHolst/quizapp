@@ -14,6 +14,23 @@ import { sb } from './supabase.js'
 import { esc } from './ui.js'
 
 export const DEFAULT_BG = '#6e0a1d'
+
+// Övergångar när en slajd visas. Ingen övergång är standard.
+export const TRANSITIONS = [['none', 'Ingen'], ['fade', 'Tona in'], ['right', 'In från höger'], ['left', 'In från vänster'], ['up', 'In underifrån'], ['zoom', 'Zooma in']]
+
+// Visa en ny slajd i en ruta, med slajdens övergång. Den gamla ligger kvar under tills den nya är framme.
+// simple: bara tona (mobiler, så äldre telefoner inte hackar)
+export function showSlideIn(wrap, slide, { animate = true, simple = false } = {}) {
+  const t = TRANSITIONS.some(([k]) => k === slide?.transition) ? slide.transition : 'none'
+  const old = wrap.querySelector('.stage:not(.leaving)')
+  wrap.insertAdjacentHTML('beforeend', slideHTML(slide))
+  const neu = wrap.lastElementChild
+  if (!old) return
+  if (!animate || t === 'none' || matchMedia('(prefers-reduced-motion: reduce)').matches) { wrap.querySelectorAll('.stage').forEach(s => { if (s !== neu) s.remove() }); return }
+  old.classList.add('leaving')
+  neu.classList.add('entering', `tr-${simple ? 'fade' : t}`)
+  setTimeout(() => { wrap.querySelectorAll('.stage.leaving').forEach(s => s.remove()); neu.classList.remove('entering', `tr-${simple ? 'fade' : t}`) }, 700)
+}
 const num = (v, d = 0) => Number.isFinite(Number(v)) ? Math.round(Number(v) * 100) / 100 : d
 const color = (c, d) => /^#[0-9a-f]{3,8}$/i.test(c || '') ? c : d
 const url = u => /^https:\/\/[^\s"'()<>\\]+$/.test(u || '') ? u : ''
@@ -40,8 +57,8 @@ function itemHTML(it, i) {
 
 // Typsnitten som går att välja. De hämtas från Google Fonts första gången de används.
 const FULL = 'ital,wght@0,400;0,700;1,400;1,700'
-const AXES = { Inter: FULL, Montserrat: FULL, Poppins: FULL, 'Playfair Display': FULL, Merriweather: FULL, 'Roboto Mono': FULL, Oswald: 'wght@400;700' }
-export const FONTS = ['Rubik', 'Inter', 'Montserrat', 'Poppins', 'Oswald', 'Bebas Neue', 'Anton', 'Playfair Display', 'Merriweather', 'Lobster', 'Pacifico', 'Permanent Marker', 'Bangers', 'Righteous', 'Press Start 2P', 'Roboto Mono']
+const AXES = { 'Londrina Solid': 'wght@400;900', Inter: FULL, Montserrat: FULL, Poppins: FULL, 'Playfair Display': FULL, Merriweather: FULL, 'Roboto Mono': FULL, Oswald: 'wght@400;700' }
+export const FONTS = ['Rubik', 'Londrina Solid', 'Inter', 'Montserrat', 'Poppins', 'Oswald', 'Bebas Neue', 'Anton', 'Playfair Display', 'Merriweather', 'Lobster', 'Pacifico', 'Permanent Marker', 'Bangers', 'Righteous', 'Press Start 2P', 'Roboto Mono']
 const loaded = new Set(['Rubik'])
 export function loadFonts(deck) {
   const want = new Set((deck?.slides || [deck]).flatMap(s => (s?.items || []).map(i => i.font)).filter(f => FONTS.includes(f) && !loaded.has(f)))

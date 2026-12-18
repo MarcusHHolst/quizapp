@@ -4,11 +4,11 @@ import QRCode from 'qrcode'
 import { sb } from './supabase.js'
 import { esc } from './ui.js'
 import { fx } from './grade.js'
-import { slideHTML } from './slides.js'
+import { showSlideIn } from './slides.js'
 
 export async function bigScreen(app, quizCode) {
   document.body.classList.add('big')
-  let last = null, quizId = null, qr = '', lastQ = null
+  let last = null, quizId = null, qr = '', lastQ = null, lastSlide = null
 
   async function refresh() {
     const { data, error } = await sb.rpc('public_display', { p_quiz_code: quizCode })
@@ -23,7 +23,15 @@ export async function bigScreen(app, quizCode) {
     lastQ = data.mode === 'reveal' ? data.label : null
     // Presentationen fyller hela skärmen, med svarta kanter om formatet inte är 16:9
     document.body.classList.toggle('slidemode', data.mode === 'slide')
-    if (data.mode === 'slide') { app.innerHTML = `<div class="slidewrap">${slideHTML(data.slide)}</div>`; return }
+    if (data.mode === 'slide') {
+      // Samma slajd som förut (t.ex. en ändring i redigeraren): byt utan övergång
+      let wrap = app.querySelector('.slidewrap')
+      if (!wrap) { app.innerHTML = '<div class="slidewrap"></div>'; wrap = app.querySelector('.slidewrap') }
+      showSlideIn(wrap, data.slide, { animate: data.slide?.id !== lastSlide })
+      lastSlide = data.slide?.id
+      return
+    }
+    lastSlide = null
     app.innerHTML = `<div class="${fresh ? 'anim' : ''}">${draw(data)}</div>`
   }
 
