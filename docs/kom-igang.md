@@ -82,3 +82,9 @@ Bilderna krymps automatiskt till högst 1920 pixlar innan de laddas upp, så en 
 Frågorna sparas automatiskt in i quizet när allt är ifyllt, så rättning, avslöjande och ställning fungerar som förut. Facit syns aldrig på storbilden eller i mobilerna. Har quizet redan frågor från den gamla frågeredigeraren kan du hämta in dem som slajdar. Den gamla redigeraren finns kvar som reserv.
 
 När en frågeslajd visas på storbilden markeras frågan i lagens mobiler, och i värdvyn kan du öppna och stänga rundan direkt under slajden.
+
+## Mina quiz och Kör quiz (bit 9)
+
+`supabase/migrations/010_mina_quiz.sql` ska köras. Värdvyn har två flikar. **Mina quiz** (`/?vard`) visar alla quiz som små bilder. Där skapar du nya quiz, duplicerar förra månadens och tar bort gamla (det går inte medan en runda är öppen). Klicka på bilden för att bygga presentationen och frågorna. **Kör quiz** (`/?vard&quiz=KOD`) är kvällens vy med QR, lag, rundor, rättning och storbildsknapparna.
+
+Den gamla frågeredigeraren är borttagen ur menyn. Frågorna byggs i presentationen.

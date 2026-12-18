@@ -3,7 +3,7 @@ import QRCode from 'qrcode'
 import { sb } from './supabase.js'
 import { esc, nice, toast, call } from './ui.js'
 import { suggest, fx, show } from './grade.js'
-import { editorView, newQuizForm, listQuizzes } from './editor.js'
+import { listQuizzes } from './editor.js'
 import { slideHTML, imageUrls, preload } from './slides.js'
 
 export async function hostApp(app, quizCode) {
@@ -15,17 +15,23 @@ export async function hostApp(app, quizCode) {
     return
   }
   const p = new URLSearchParams(location.search)
+  // Två flikar: "Mina quiz" (/?vard) där quizen byggs, och "Kör quiz" (/?vard&quiz=KOD) för kvällen
+  if (!p.has('quiz')) { const { galleryView } = await import('./gallery.js'); return galleryView(app, session.user) }
   if (p.has('redigera') || p.has('presentation')) {
     const { data: quiz } = await sb.from('quizzes').select('id, title, quiz_date, join_code').eq('join_code', quizCode).maybeSingle()
-    if (!quiz) { app.innerHTML = `<h1>Hittar inget quiz med koden ${esc(quizCode)}</h1><a class="link" href="/?vard">Till värdvyn</a>`; return }
-    if (p.has('presentation')) { const { presenterView } = await import('./presenter.js'); return presenterView(app, quiz) }
-    document.body.classList.add('edit')
-    return editorView(app, quiz)
+    if (!quiz) { app.innerHTML = `<h1>Hittar inget quiz med koden ${esc(quizCode)}</h1><a class="link" href="/?vard">Till Mina quiz</a>`; return }
+    const { presenterView } = await import('./presenter.js'); return presenterView(app, quiz)
   }
   hostView(app, quizCode, session.user)
 }
 
 async function logout() { await sb.auth.signOut(); location.reload() }
+
+// Flikarna högst upp i värdvyn
+export function hostTabs(active) {
+  const last = localStorage.getItem('senaste-quiz') || 'test'
+  return `<nav class="tabs"><a class="${active === 'mina' ? 'on' : ''}" href="/?vard">Mina quiz</a><a class="${active === 'kor' ? 'on' : ''}" href="/?vard&quiz=${encodeURIComponent(last)}">Kör quiz</a></nav>`
+}
 
 // ---------- Inloggning med länk i mejlen ----------
 function loginView(app) {
@@ -60,8 +66,9 @@ async function hostView(app, quizCode, user) {
   const quizzes = await listQuizzes()
 
   const { data: quiz } = await sb.from('quizzes').select('id, title, join_code, display').eq('join_code', quizCode).maybeSingle()
-  if (!quiz) { app.innerHTML = `<h1>Hittar inget quiz med koden ${esc(quizCode)}</h1>`; return }
+  if (!quiz) { app.innerHTML = `${hostTabs('kor')}<h1>Hittar inget quiz med koden ${esc(quizCode)}</h1><a class="link" href="/?vard">Till Mina quiz</a>`; return }
   S.quiz = quiz
+  localStorage.setItem('senaste-quiz', quiz.join_code)
 
   async function load() {
     const { data: z } = await sb.from('quizzes').select('display').eq('id', quiz.id).single()
@@ -198,19 +205,15 @@ async function hostView(app, quizCode, user) {
   function render() {
     // Behåll det som är utfällt och det som är ifyllt när sidan ritas om
     const openD = [...app.querySelectorAll('details[id]')].filter(d => d.open).map(d => d.id)
-    const nq = document.getElementById('nt') ? [document.getElementById('nt').value, document.getElementById('nd').value] : null
     const status = { draft: 'Inte öppnad', open: 'Öppen', closed: 'Stängd' }
-    app.innerHTML = `
-      <div class="hosthead"><div><p class="kick">Värdvy</p><h1>${esc(quiz.title)}</h1></div>
+    app.innerHTML = `${hostTabs('kor')}
+      <div class="hosthead"><div><p class="kick">Kör quiz</p><h1>${esc(quiz.title)}</h1></div>
         <p class="mut">Inloggad som ${esc(user.email)} · <button class="link" id="out">Logga ut</button></p></div>
       <div class="quizbar">
         <label for="pick" class="mut">Quiz:</label>
         <select id="pick">${quizzes.map(z => `<option value="${esc(z.join_code)}" ${z.id === quiz.id ? 'selected' : ''}>${esc(z.title)}${z.quiz_date ? ' · ' + esc(z.quiz_date) : ''}</option>`).join('')}</select>
-        <a class="link" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}&redigera">Redigera frågorna</a>
         <a class="link" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}&presentation">Presentation och frågor</a>
-        <button class="link" data-act="newquiz">Nytt quiz</button>
       </div>
-      <div id="nqbox"></div>
       <div class="stickybar">
         <div class="sbtop"><span><b>Storbilden</b> <span class="mut">visar nu ${esc({ lobby: 'QR och lag', slide: 'presentationen', status: 'rundstatus', grading: 'att värdarna rättar', reveal: 'ett avslöjande', scores: 'ställningen', podium: 'prispallen' }[quiz.display?.mode] || '')}</span></span>
           <a class="link" href="/?storbild${quizCode !== 'test' ? '&quiz=' + esc(quizCode) : ''}" target="_blank" rel="noopener">Öppna storbilden i nytt fönster</a></div>
@@ -242,8 +245,8 @@ async function hostView(app, quizCode, user) {
           <p class="mut">Svaren är dolda tills rundan stängs.</p>`}
         </section>`
       }).join('')}
-      ${S.rounds.length ? '' : `<section class="box"><h2>Inga frågor än</h2><p>Skriv eller klistra in frågorna, så dyker rundorna upp här.</p>
-        <a class="pri btnlink" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}&redigera">Skriv frågorna</a></section>`}
+      ${S.rounds.length ? '' : `<section class="box"><h2>Inga frågor än</h2><p>Bygg frågorna i presentationen, så dyker rundorna upp här.</p>
+        <a class="pri btnlink" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}&presentation">Bygg quizet</a></section>`}
       <details class="box" id="d-reset"><summary><b>Nollställ</b> <span class="mut">(efter en testkörning)</span></summary>
         <p class="mut">Alla rundor blir "inte öppnade" igen och alla svar och poäng försvinner. Frågorna finns kvar.</p>
         <div class="row">
@@ -251,7 +254,6 @@ async function hostView(app, quizCode, user) {
           <button class="${armed.resetall ? 'veto' : 'sec'}" data-act="resetall" data-v="1">${armed.resetall ? 'Säker? Tryck igen' : 'Nollställ och ta bort alla lag'}</button>
         </div></details>`
     openD.forEach(id => { const d = document.getElementById(id); if (d) d.open = true })
-    if (nq) { newQuizForm(document.getElementById('nqbox')); document.getElementById('nt').value = nq[0]; document.getElementById('nd').value = nq[1] }
     document.getElementById('pick').onchange = e => { location.href = `/?vard&quiz=${encodeURIComponent(e.target.value)}` }
     document.getElementById('out').onclick = logout
     QRCode.toDataURL(`${location.origin}/?quiz=${quiz.join_code}`, { margin: 1, width: 280 }).then(u => { const i = document.getElementById('qq'); if (i) i.src = u })
@@ -279,7 +281,6 @@ async function hostView(app, quizCode, user) {
       try { await showSlide(i) } catch {}
       return
     }
-    if (act === 'newquiz') { newQuizForm(document.getElementById('nqbox')); document.getElementById('nt').focus(); return }
     if (act === 'reset' || act === 'resetall') {
       if (!armed[act]) { armed[act] = true; render(); setTimeout(() => { armed[act] = false; render() }, 4000); return }
       armed[act] = false

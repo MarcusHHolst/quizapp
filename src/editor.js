@@ -266,7 +266,7 @@ export function newQuizForm(el) {
     e.preventDefault()
     try {
       const code = await call('create_quiz', { p_title: el.querySelector('#nt').value, p_date: el.querySelector('#nd').value || null })
-      location.href = `/?vard&quiz=${encodeURIComponent(code)}&redigera`
+      location.href = `/?vard&quiz=${encodeURIComponent(code)}&presentation`
     } catch {}
   })
 }
