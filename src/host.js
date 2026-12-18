@@ -4,6 +4,7 @@ import { sb } from './supabase.js'
 import { esc, nice, toast, call } from './ui.js'
 import { suggest, fx, show } from './grade.js'
 import { editorView, newQuizForm, listQuizzes } from './editor.js'
+import { slideHTML, imageUrls, preload } from './slides.js'
 
 export async function hostApp(app, quizCode) {
   const { data: { session } } = await sb.auth.getSession()
@@ -13,9 +14,11 @@ export async function hostApp(app, quizCode) {
     document.getElementById('out').onclick = logout
     return
   }
-  if (new URLSearchParams(location.search).has('redigera')) {
+  const p = new URLSearchParams(location.search)
+  if (p.has('redigera') || p.has('presentation')) {
     const { data: quiz } = await sb.from('quizzes').select('id, title, quiz_date, join_code').eq('join_code', quizCode).maybeSingle()
     if (!quiz) { app.innerHTML = `<h1>Hittar inget quiz med koden ${esc(quizCode)}</h1><a class="link" href="/?vard">Till värdvyn</a>`; return }
+    if (p.has('presentation')) { const { presenterView } = await import('./presenter.js'); return presenterView(app, quiz) }
     document.body.classList.add('edit')
     return editorView(app, quiz)
   }
@@ -51,7 +54,7 @@ function loginView(app) {
 
 // ---------- Värdvyn ----------
 async function hostView(app, quizCode, user) {
-  const S = { quiz: null, rounds: [], teams: [], members: [], questions: [], answers: [], votes: [], grades: [], facit: {} }
+  const S = { quiz: null, rounds: [], teams: [], members: [], questions: [], answers: [], votes: [], grades: [], facit: {}, deck: { slides: [] } }
   const armed = {}   // "Säker?"-läge på stäng-knappen
   const unlocked = {}  // frågor som värden har låst upp för att ändra rättningen
   const quizzes = await listQuizzes()
@@ -84,6 +87,32 @@ async function hostView(app, quizCode, user) {
       const f = await call('host_facit', { p_round: r.id })
       S.facit[r.id] = Object.fromEntries((f || []).map(x => [x.question_id, x.facit]))
     }
+  }
+
+  // Presentationen hämtas när sidan öppnas och när du kommer tillbaka från redigeraren.
+  // Alla bilder laddas i förväg, så storbilden (i samma webbläsare) visar dem direkt.
+  async function loadDeck() {
+    try { S.deck = await call('get_presentation', { p_quiz: quiz.id }) || { slides: [] } } catch { S.deck = { slides: [] } }
+    preload(imageUrls(S.deck))
+  }
+  const slideKey = `bild-${quiz.id}`
+  const slideIdx = () => quiz.display?.mode === 'slide' ? S.deck.slides.findIndex(s => s.id === quiz.display.slide) : -1
+  async function showSlide(i) {
+    const s = S.deck.slides[i]; if (!s) return
+    sessionStorage.setItem(slideKey, s.id)
+    quiz.display = { mode: 'slide', slide: s.id }; render()   // svara direkt i värdvyn, databasen hinner ikapp
+    await call('set_display', { p_quiz: quiz.id, p_display: { mode: 'slide', slide: s.id } })
+  }
+  function slideNav() {
+    if (quiz.display?.mode !== 'slide') return ''
+    const i = slideIdx(), n = S.deck.slides.length, s = S.deck.slides[i], next = S.deck.slides[i + 1]
+    return `<div class="row revnav">
+        <button class="sec" data-act="slide" data-n="${i - 1}" ${i > 0 ? '' : 'disabled'}>← Förra bilden</button>
+        <button class="veto" disabled>Bild ${i + 1} av ${n}</button>
+        <button class="pri" data-act="slide" data-n="${i + 1}" ${i < n - 1 ? '' : 'disabled'}>Nästa bild →</button></div>
+      <div class="pnow"><div><span class="mut">Visas nu</span>${slideHTML(s)}</div>
+        <div><span class="mut">${next ? 'Nästa' : 'Sista bilden'}</span>${next ? slideHTML(next) : ''}</div></div>
+      <p class="mut hint">Piltangenterna (eller en presentationsklicker) bläddrar också.</p>`
   }
 
   const grade = (t, q) => S.grades.find(x => x.team_id === t.id && x.question_id === q.id)
@@ -172,17 +201,19 @@ async function hostView(app, quizCode, user) {
         <label for="pick" class="mut">Quiz:</label>
         <select id="pick">${quizzes.map(z => `<option value="${esc(z.join_code)}" ${z.id === quiz.id ? 'selected' : ''}>${esc(z.title)}${z.quiz_date ? ' · ' + esc(z.quiz_date) : ''}</option>`).join('')}</select>
         <a class="link" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}&redigera">Redigera frågorna</a>
+        <a class="link" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}&presentation">Redigera presentationen</a>
         <button class="link" data-act="newquiz">Nytt quiz</button>
       </div>
       <div id="nqbox"></div>
       <div class="stickybar">
-        <div class="sbtop"><span><b>Storbilden</b> <span class="mut">visar nu ${esc({ lobby: 'QR och lag', status: 'rundstatus', grading: 'att värdarna rättar', reveal: 'ett avslöjande', scores: 'ställningen', podium: 'prispallen' }[quiz.display?.mode] || '')}</span></span>
+        <div class="sbtop"><span><b>Storbilden</b> <span class="mut">visar nu ${esc({ lobby: 'QR och lag', slide: 'presentationen', status: 'rundstatus', grading: 'att värdarna rättar', reveal: 'ett avslöjande', scores: 'ställningen', podium: 'prispallen' }[quiz.display?.mode] || '')}</span></span>
           <a class="link" href="/?storbild${quizCode !== 'test' ? '&quiz=' + esc(quizCode) : ''}" target="_blank" rel="noopener">Öppna storbilden i nytt fönster</a></div>
-        <div class="row">${[['lobby', 'QR och lag'], ['status', 'Rundstatus'], ['scores', 'Ställning']].map(([m, l]) =>
+        <div class="row">${[['lobby', 'QR och lag'], ['slide', 'Presentation'], ['status', 'Rundstatus'], ['scores', 'Ställning']].map(([m, l]) =>
           `<button class="${quiz.display?.mode === m ? 'veto' : 'sec'}" data-act="display" data-m="${m}">${l}</button>`).join('')}</div>
         ${S.rounds.length && S.rounds.every(r => r.status === 'closed') ? `<div class="row revnav">
           <button class="${quiz.display?.mode === 'podium' ? 'veto' : 'pri'}" data-act="display" data-m="podium">🏆 Visa vinnarna på prispallen${(() => { const n = S.grades.filter(g => !g.graded).length; return n ? ` (${n} svar är inte rättade)` : '' })()}</button></div>` : ''}
-        ${revNav()}
+        ${slideNav()}
+        ${quiz.display?.mode === 'slide' ? '' : revNav()}
       </div>
       <section class="box">
         <h2>Lag (${S.teams.length})</h2>
@@ -234,6 +265,14 @@ async function hostView(app, quizCode, user) {
     const id = b.dataset.r, act = b.dataset.act
     if (act === 'unlock') { unlocked[b.dataset.q] = true; render(); return }
     if (act === 'relock') { delete unlocked[b.dataset.q]; render(); return }
+    if (act === 'slide') { b.disabled = true; try { await showSlide(+b.dataset.n) } catch {} ; return }
+    if (act === 'display' && b.dataset.m === 'slide') {
+      await loadDeck()
+      if (!S.deck.slides.length) { toast('Presentationen är tom. Tryck på "Redigera presentationen" först.'); return }
+      const i = Math.max(0, S.deck.slides.findIndex(s => s.id === sessionStorage.getItem(slideKey)))
+      try { await showSlide(i) } catch {}
+      return
+    }
     if (act === 'newquiz') { newQuizForm(document.getElementById('nqbox')); document.getElementById('nt').focus(); return }
     if (act === 'reset' || act === 'resetall') {
       if (!armed[act]) { armed[act] = true; render(); setTimeout(() => { armed[act] = false; render() }, 4000); return }
@@ -286,5 +325,14 @@ async function hostView(app, quizCode, user) {
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'quizzes', filter: `id=eq.${quiz.id}` }, soon)
     .subscribe()
 
-  await load(); render()
+  // Bläddra med piltangenterna eller en klicker när presentationen visas
+  document.addEventListener('keydown', e => {
+    if (quiz.display?.mode !== 'slide' || e.target.closest('input, textarea, select')) return
+    const i = slideIdx()
+    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); if (i < S.deck.slides.length - 1) showSlide(i + 1).catch(() => {}) }
+    if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); if (i > 0) showSlide(i - 1).catch(() => {}) }
+  })
+  document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible') { await loadDeck(); render() } })
+
+  await Promise.all([load(), loadDeck()]); render()
 }

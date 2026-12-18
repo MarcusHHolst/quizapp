@@ -64,3 +64,13 @@ Frågorna går att ändra tills första rundan öppnas. Vid rättningen godkänn
 ## Prispallen (bit 6)
 
 `supabase/migrations/006_prispall.sql` är körd. När alla rundor är stängda dyker knappen "🏆 Visa vinnarna på prispallen" upp i värdvyns fasta list. Storbilden visar då 3:e plats, sedan 2:a, en trumvirvel och till sist vinnaren med konfetti (cirka 10 sekunder). Lagens mobiler visar sin placering när vinnaren har avslöjats.
+
+## Presentationen (bit 7)
+
+`supabase/migrations/008_presentation.sql` ska köras. Den skapar en plats för presentationen och en bildmapp ("media") i Supabase Storage där bara värdarna kan lägga in bilder.
+
+I värdvyn finns länken **Redigera presentationen**. Där bygger du bilderna ungefär som i Google Slides: lägg till text och bilder, dra dem dit du vill, ändra storlek i det gula hörnet och dubbelklicka på en text för att skriva. Knappen "Skapa bilder av frågorna" gör en bild per fråga som du sedan kan putsa på. Allt sparas automatiskt, och Ctrl+Z ångrar.
+
+Under kvällen trycker du på **Presentation** bland storbildsknapparna. Storbilden visar bilden i helskärm och lagens mobiler visar samma bild överst. Du bläddrar med knapparna, piltangenterna eller en presentationsklicker.
+
+Bilderna krymps automatiskt till högst 1920 pixlar innan de laddas upp, så en vanlig bild tar 100–400 kB. Gratisnivån i Supabase har 1 GB lagring.
