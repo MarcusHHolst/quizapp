@@ -74,3 +74,11 @@ I värdvyn finns länken **Redigera presentationen**. Där bygger du bilderna un
 Under kvällen trycker du på **Presentation** bland storbildsknapparna. Storbilden visar bilden i helskärm och lagens mobiler visar samma bild överst. Du bläddrar med knapparna, piltangenterna eller en presentationsklicker.
 
 Bilderna krymps automatiskt till högst 1920 pixlar innan de laddas upp, så en vanlig bild tar 100–400 kB. Gratisnivån i Supabase har 1 GB lagring.
+
+## Frågorna i presentationen (bit 8)
+
+`supabase/migrations/009_fragor_i_presentationen.sql` ska köras. Nu byggs hela quizet i presentationen. I panelen till höger väljer du om en slajd är en **vanlig slajd**, en **fråga** eller en **rundstart**. En fråga får fritext eller flerval och facit direkt i panelen. Allt efter en rundstart, fram till nästa, hör till den rundan, och frågorna numreras av sig själva.
+
+Frågorna sparas automatiskt in i quizet när allt är ifyllt, så rättning, avslöjande och ställning fungerar som förut. Facit syns aldrig på storbilden eller i mobilerna. Har quizet redan frågor från den gamla frågeredigeraren kan du hämta in dem som slajdar. Den gamla redigeraren finns kvar som reserv.
+
+När en frågeslajd visas på storbilden markeras frågan i lagens mobiler, och i värdvyn kan du öppna och stänga rundan direkt under slajden.

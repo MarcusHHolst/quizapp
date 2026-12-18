@@ -1,8 +1,11 @@
 // Presentationens bilder: hur en bild ritas (samma på storbilden, i mobilen och i
 // redigeraren) och hur bilder krymps och laddas upp till Supabase Storage.
 //
-// En bild ser ut så här:
-//   { id, bg: '#6e0a1d', bgImage: 'https://…' | null,
+// En slajd ser ut så här:
+//   { id, kind: 'slide' | 'question' | 'round', bg: '#6e0a1d', bgImage: 'https://…' | null,
+//     q: { kind: 'text' | 'mc', label, fields, facit, options },   (bara frågeslajdar, med facit)
+//     title: 'Runda 2',                                              (bara rundstart)
+//     ref: { r: 2, q: 3 },   (räknas ut: vilken runda och fråga slajden hör till)
 //     items: [ { type: 'text',  x, y, w, h, text, size, color, align, bold },
 //              { type: 'image', x, y, w, h, src, fit: 'contain' | 'cover' } ] }
 // x, y, w och h är procent av bildens bredd och höjd. size är procent av bredden,
@@ -35,21 +38,71 @@ export function slideHTML(s) {
 }
 
 export const textItem = (text, o = {}) => ({ type: 'text', x: 10, y: 38, w: 80, h: 24, text, size: 5, color: '#ffffff', align: 'center', bold: true, ...o })
-export const blankSlide = () => ({ id: uid(), bg: DEFAULT_BG, bgImage: null, items: [] })
+export const blankSlide = (kind = 'slide') => ({ id: uid(), kind, bg: DEFAULT_BG, bgImage: null, items: [] })
+export const blankQ = (kind = 'text', label = '') => kind === 'mc'
+  ? { kind: 'mc', label, fields: [], facit: '', options: ['', '', ''] }
+  : { kind: 'text', label, fields: ['Svar'], facit: [''], options: [] }
 
-// Gör en bild per fråga (och en rubrikbild per runda) av frågorna i quizet. Facit tas aldrig med.
+// Texter som hänger ihop med frågan: ändras frågan i panelen ändras texten på slajden
+const nrItem = () => textItem('Fråga', { x: 5, y: 5, w: 40, h: 10, size: 2.6, align: 'left', color: '#ffcf33', bind: 'nr' })
+const labelItem = mc => textItem('', { y: mc ? 18 : 30, h: mc ? 34 : 40, bind: 'label' })
+const optItem = () => textItem('', { y: 56, h: 38, size: 3.4, bold: false, bind: 'options' })
+const titleItem = () => textItem('', { size: 7, y: 35, h: 30, bind: 'title' })
+
+// Ge en slajd rätt typ. Tomma slajdar får färdiga texter att utgå ifrån.
+export function setKind(s, kind) {
+  s.kind = kind
+  const empty = !s.items.length
+  if (kind === 'question') {
+    s.q ||= blankQ()
+    if (empty) s.items.push(nrItem(), labelItem(s.q.kind === 'mc'))
+    if (s.q.kind === 'mc' && !s.items.some(i => i.bind === 'options') && s.items.some(i => i.bind === 'label')) s.items.push(optItem())
+  }
+  if (kind === 'round' && empty) s.items.push(titleItem())
+}
+
+// Uppdatera de kopplade texterna på alla slajdar
+export function applyBinds(deck) {
+  for (const s of deck.slides) for (const it of s.items) {
+    if (!it.bind) continue
+    if (it.bind === 'label' && s.q) it.text = s.q.label || 'Skriv frågan i panelen till höger'
+    if (it.bind === 'options' && s.q) it.text = s.q.kind === 'mc' ? s.q.options.filter(o => o.trim()).map((o, k) => `${'ABCDEF'[k]}. ${o}`).join('\n') : ''
+    if (it.bind === 'nr') it.text = s.kind === 'question' && s.ref?.q ? `Fråga ${s.ref.q}` : 'Fråga'
+    if (it.bind === 'title') it.text = s.kind === 'round' ? (s.title || 'Rundans namn') : it.text
+  }
+}
+
+// Läs ut rundor och frågor ur presentationen, och märk varje slajd med vilken runda och fråga den hör till.
+// Allt fram till nästa rundstart hör till samma runda.
+export function quizFromDeck(deck) {
+  const rounds = []
+  let r = null
+  for (const s of deck.slides) {
+    s.ref = null
+    if (s.kind === 'round') { r = { title: s.title || '', questions: [] }; rounds.push(r); s.ref = { r: rounds.length } }
+    else if (s.kind === 'question') {
+      if (!r) { r = { title: 'Runda 1', questions: [] }; rounds.push(r) }
+      const q = s.q || blankQ()
+      r.questions.push(q.kind === 'mc'
+        ? { kind: 'mc', label: q.label, fields: [], facit: q.facit || '', options: [...q.options] }
+        : { kind: 'text', label: q.label, fields: [...q.fields], facit: [...q.facit], options: [] })
+      s.ref = { r: rounds.length, q: r.questions.length }
+    } else if (r) s.ref = { r: rounds.length }
+  }
+  return rounds
+}
+
+// Gör om frågorna i quizet (från frågeredigeraren) till slajdar: en rundstart per runda och en frågeslajd per fråga
 export function slidesFromQuiz(rounds) {
   const out = []
   rounds.forEach(r => {
-    out.push({ ...blankSlide(), items: [textItem(r.title, { size: 7, y: 35, h: 30 })] })
-    r.questions.forEach((q, j) => {
-      const label = q.label.replace(/^Fråga \d+ · /, '')
-      const items = [
-        textItem(`Fråga ${j + 1}`, { x: 5, y: 5, w: 40, h: 10, size: 2.6, align: 'left', color: '#ffcf33' }),
-        textItem(label, { y: q.kind === 'mc' ? 18 : 30, h: q.kind === 'mc' ? 34 : 40 })
-      ]
-      if (q.kind === 'mc') items.push(textItem(q.options.map((o, k) => `${'ABCDEF'[k]}. ${o}`).join('\n'), { y: 56, h: 38, size: 3.4, bold: false }))
-      out.push({ ...blankSlide(), items })
+    const rs = blankSlide('round'); rs.title = r.title; setKind(rs, 'round'); out.push(rs)
+    r.questions.forEach(q => {
+      const s = blankSlide('question')
+      s.q = q.kind === 'mc'
+        ? { kind: 'mc', label: q.label.replace(/^Fråga \d+ · /, ''), fields: [], facit: q.facit, options: [...q.options] }
+        : { kind: 'text', label: q.label.replace(/^Fråga \d+ · /, ''), fields: [...q.fields], facit: [...q.facit], options: [] }
+      setKind(s, 'question'); out.push(s)
     })
   })
   return out

@@ -8,7 +8,7 @@ const blankText = () => ({ kind: 'text', label: '', fields: ['Svar'], facit: [''
 const blankMc = () => ({ kind: 'mc', label: '', fields: [], facit: '', options: ['', '', ''] })
 
 // Vad som saknas innan det går att spara
-function check(rounds) {
+export function check(rounds) {
   const errs = []
   if (!rounds.length) errs.push('Lägg till minst en runda')
   rounds.forEach((r, i) => {
@@ -35,7 +35,7 @@ function check(rounds) {
 }
 
 // Rensa tomma flervalsalternativ innan det sparas
-const clean = rounds => rounds.map(r => ({
+export const clean = rounds => rounds.map(r => ({
   title: r.title.trim(),
   questions: r.questions.map(q => q.kind === 'mc'
     ? { ...q, label: q.label.trim(), options: q.options.map(o => o.trim()).filter(Boolean), facit: q.facit.trim() }
@@ -43,7 +43,7 @@ const clean = rounds => rounds.map(r => ({
 }))
 
 export async function editorView(app, quiz) {
-  const src = await call('quiz_source', { p_quiz: quiz.id })
+  const [src, deck] = await Promise.all([call('quiz_source', { p_quiz: quiz.id }), call('get_presentation', { p_quiz: quiz.id }).catch(() => null)])
   const started = src.some(r => r.status !== 'draft')
   const back = `/?vard&quiz=${encodeURIComponent(quiz.join_code)}`
   const draftKey = `quiz-utkast2-${quiz.id}`
@@ -66,6 +66,7 @@ export async function editorView(app, quiz) {
       </div>
       <p class="mut">Kod för att gå med: <b>${esc(quiz.join_code)}</b></p>
     </section>
+    ${deck?.quizInSlides ? `<p class="err"><b>Frågorna byggs nu i presentationen.</b> Ändringar här skrivs över nästa gång presentationen sparas. <a class="link" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}&presentation">Gå till presentationen</a></p>` : ''}
     ${started ? `<p class="err">Quizet har redan börjat, så frågorna är låsta. Nollställ quizet i värdvyn om du vill ändra dem.</p>` : ''}
     <div id="ed"></div>
     ${started ? '' : `<details class="box" id="paste"><summary><b>Klistra in många frågor på en gång</b> <span class="mut">(valfritt)</span></summary>
