@@ -41,12 +41,33 @@ export async function bigScreen(app, quizCode) {
         ${d.rows.map((r, i) => { const p = r.points == null ? null : Number(r.points)
           return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${esc(r.team)}</b><span>${esc(ans(r.final))}</span><b>${p == null ? '' : (p >= max ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}`
     }
+    if (d.mode === 'podium') return podium(d.rows || [])
     if (d.mode === 'scores') {
       const mx = Math.max(1, ...d.rows.map(r => Number(r.points)))
       return `<h1>Ställning</h1>${d.rows.map((r, i) => `
         <div class="bar${i === 0 ? ' first' : ''}"><span>${esc(r.team)}</span><div style="width:${Math.max(2, Number(r.points) / mx * 100)}%"></div><b>${fx(Number(r.points))}</b></div>`).join('')}`
     }
     return ''
+  }
+
+  // Prispallen: 3:e plats först, sedan 2:a, sedan trumvirvel och vinnaren med konfetti
+  function podium(rows) {
+    const place = r => 1 + rows.filter(x => Number(x.points) > Number(r.points)).length
+    const slot = (r, cls, delay) => r ? `
+      <div class="pl ${cls}" style="--d:${delay}s">
+        <div class="pname"><span class="medal">${['🥇', '🥈', '🥉'][place(r) - 1] || ''}</span>${esc(r.team)}<small>${fx(Number(r.points))} poäng</small></div>
+        <div class="block"><span>${place(r)}</span></div></div>` : '<div class="pl empty"></div>'
+    const confetti = Array.from({ length: 90 }, (_, i) => {
+      const c = ['#ffcf33', '#ffffff', '#ff5c7a', '#5fd39b', '#7ab8ff'][i % 5]
+      return `<i style="left:${Math.random() * 100}%;background:${c};animation-delay:${8 + Math.random() * 2.5}s;animation-duration:${3 + Math.random() * 3}s;transform:rotate(${Math.random() * 360}deg)"></i>`
+    }).join('')
+    const rest = rows.slice(3)
+    return `<div class="podium">
+      <h1 class="ptitle">Kvällens vinnare</h1>
+      <p class="drum">Och vinnaren är…</p>
+      <div class="stands">${slot(rows[1], 'p2', 3.5)}${slot(rows[0], 'p1', 8)}${slot(rows[2], 'p3', 1)}</div>
+      ${rest.length ? `<p class="prest">${rest.map(r => `${place(r)}. ${esc(r.team)} · ${fx(Number(r.points))} p`).join(' &nbsp; ')}</p>` : ''}
+      <div class="confetti">${confetti}</div></div>`
   }
 
   // Live när värdarna byter läge, plus en koll var 3:e sekund för lagens status

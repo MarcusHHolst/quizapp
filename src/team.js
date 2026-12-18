@@ -200,6 +200,17 @@ function teamView(app, me) {
         top = `<div class="card"><div class="ql">${i >= 0 ? `Ni ligger ${i + 1}:${i < 2 ? 'a' : 'e'} med ${fx(Number(rows[i].points))} poäng` : 'Ställning'}</div>
           ${rows.map((r, k) => `<div class="${r.team_id === me.team_id ? 'ok' : ''}">${k + 1}. ${esc(r.team)} · ${fx(Number(r.points))} p</div>`).join('')}</div>`
       }
+      // Prispallen: visa lagets placering när storbilden har hunnit visa vinnaren
+      if (S.display?.mode === 'podium') {
+        const rows = S.display.rows || [], mine = rows.find(r => r.team_id === me.team_id)
+        if (mine) {
+          const place = 1 + rows.filter(x => Number(x.points) > Number(mine.points)).length
+          const head = place === 1 ? '🥇 Ni vann!' : place === 2 ? '🥈 Andra plats!' : place === 3 ? '🥉 Tredje plats!' : `Ni kom på ${place}:e plats`
+          top = `<div class="reveal podiumcard ${place <= 3 ? 'right' : 'wait'}" data-k="podium:${place}:${mine.points}">
+            <div class="rfacit">${head}</div><div class="rans">${fx(Number(mine.points))} poäng</div>
+            <p class="rl">Tack för i kväll!</p></div>`
+        }
+      }
       // Värdarna avslöjar en fråga: visa ert svar mot facit, stort och i färg
       const d = S.display
       if (d?.mode === 'reveal') {

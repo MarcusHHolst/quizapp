@@ -162,10 +162,12 @@ async function hostView(app, quizCode, user) {
       </div>
       <div id="nqbox"></div>
       <div class="stickybar">
-        <div class="sbtop"><span><b>Storbilden</b> <span class="mut">visar nu ${esc({ lobby: 'QR och lag', status: 'rundstatus', grading: 'att värdarna rättar', reveal: 'ett avslöjande', scores: 'ställningen' }[quiz.display?.mode] || '')}</span></span>
+        <div class="sbtop"><span><b>Storbilden</b> <span class="mut">visar nu ${esc({ lobby: 'QR och lag', status: 'rundstatus', grading: 'att värdarna rättar', reveal: 'ett avslöjande', scores: 'ställningen', podium: 'prispallen' }[quiz.display?.mode] || '')}</span></span>
           <a class="link" href="/?storbild${quizCode !== 'test' ? '&quiz=' + esc(quizCode) : ''}" target="_blank" rel="noopener">Öppna storbilden i nytt fönster</a></div>
         <div class="row">${[['lobby', 'QR och lag'], ['status', 'Rundstatus'], ['scores', 'Ställning']].map(([m, l]) =>
           `<button class="${quiz.display?.mode === m ? 'veto' : 'sec'}" data-act="display" data-m="${m}">${l}</button>`).join('')}</div>
+        ${S.rounds.length && S.rounds.every(r => r.status === 'closed') ? `<div class="row revnav">
+          <button class="${quiz.display?.mode === 'podium' ? 'veto' : 'pri'}" data-act="display" data-m="podium">🏆 Visa vinnarna på prispallen${(() => { const n = S.grades.filter(g => !g.graded).length; return n ? ` (${n} svar är inte rättade)` : '' })()}</button></div>` : ''}
         ${revNav()}
       </div>
       <section class="box">

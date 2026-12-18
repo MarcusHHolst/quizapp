@@ -60,3 +60,7 @@ Frågorna går att ändra tills första rundan öppnas. Vid rättningen godkänn
 ## Majoritet på flervalsfrågor (bit 5)
 
 `supabase/migrations/005_majoritet.sql` är körd. På storbildens rundstatus blir pricken för en flervalsfråga fylld så fort mer än hälften av lagets aktiva har röstat på samma alternativ, eller när kaptenen har avgjort ett lika läge.
+
+## Prispallen (bit 6)
+
+`supabase/migrations/006_prispall.sql` är körd. När alla rundor är stängda dyker knappen "🏆 Visa vinnarna på prispallen" upp i värdvyns fasta list. Storbilden visar då 3:e plats, sedan 2:a, en trumvirvel och till sist vinnaren med konfetti (cirka 10 sekunder). Lagens mobiler visar sin placering när vinnaren har avslöjats.

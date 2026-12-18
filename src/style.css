@@ -175,3 +175,32 @@ body.big main>div{height:100%}
 .gqfoot{margin-top:10px}
 .gqfoot .pri{margin-top:0}
 .gqfoot .ok{flex:1 1 140px;align-self:center}
+/* Prispallen på storbilden */
+body.big .podium{position:relative;height:100%;display:flex;flex-direction:column;overflow:hidden}
+body.big .ptitle{text-align:center;margin:0 0 1vw;animation:pop .8s cubic-bezier(.2,1.6,.4,1) both}
+body.big .drum{text-align:center;font-size:3vw;color:var(--yel);margin:0;opacity:0;animation:drum 2.5s 5.5s ease-in-out both}
+@keyframes drum{0%{opacity:0;transform:scale(.8)}20%,80%{opacity:1;transform:scale(1.05)}100%{opacity:0;transform:scale(1)}}
+body.big .stands{flex:1;display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:2vw;align-items:end}
+body.big .pl{display:flex;flex-direction:column;justify-content:flex-end;height:100%}
+body.big .block{background:linear-gradient(#ffcf33,#e0a800);color:#6e0a1d;border-radius:1vw 1vw 0 0;display:flex;align-items:flex-start;justify-content:center;font-size:7vw;font-weight:900;padding-top:1vw;transform-origin:bottom;transform:scaleY(0);animation:rise 1.2s var(--d) cubic-bezier(.3,1.4,.5,1) forwards}
+body.big .p1 .block{height:22vw}
+body.big .p2 .block{height:15vw;background:linear-gradient(#f2f2f2,#bdbdbd)}
+body.big .p3 .block{height:10vw;background:linear-gradient(#e8a36b,#b8692f)}
+@keyframes rise{to{transform:scaleY(1)}}
+body.big .pname{text-align:center;font-size:3.4vw;font-weight:800;margin-bottom:1vw;opacity:0;animation:drop .9s calc(var(--d) + 1s) cubic-bezier(.2,1.6,.4,1) forwards}
+body.big .p1 .pname{font-size:4.6vw;color:var(--yel)}
+body.big .pname small{display:block;font-size:2vw;font-weight:600;color:#ffd7de}
+body.big .medal{display:block;font-size:5vw;line-height:1.1}
+@keyframes drop{from{opacity:0;transform:translateY(-6vw) scale(.7)}to{opacity:1;transform:none}}
+body.big .prest{text-align:center;font-size:2vw;color:#ffd7de;margin:1.5vw 0 0;opacity:0;animation:drop 1s 10s forwards}
+body.big .confetti{position:absolute;inset:0;pointer-events:none}
+body.big .confetti i{position:absolute;top:-3vw;width:1vw;height:1.6vw;border-radius:.2vw;opacity:0;animation-name:fall;animation-timing-function:linear;animation-iteration-count:infinite}
+@keyframes fall{0%{opacity:1;top:-3vw}100%{opacity:1;top:105%;margin-left:4vw;rotate:720deg}}
+/* Placeringen i mobilen, visas när storbilden har hunnit avslöja vinnaren */
+.podiumcard{text-align:center;animation:pop .6s 9s cubic-bezier(.2,1.6,.4,1) both}
+.podiumcard .rfacit{font-size:30px}
+body.big main{box-sizing:border-box}
+body.big .p1 .block{height:17vw}
+body.big .p2 .block{height:12vw}
+body.big .p3 .block{height:8vw}
+body.big .block{font-size:5vw}
