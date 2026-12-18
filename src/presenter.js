@@ -14,7 +14,7 @@ const KINDS = [['slide', 'Vanlig slajd'], ['question', 'Fråga'], ['round', 'Run
 
 export async function presenterView(app, quiz) {
   document.body.classList.add('pres')
-  const back = `/?vard&quiz=${encodeURIComponent(quiz.join_code)}`
+  const back = '/?vard'
   let [deck, src] = await Promise.all([call('get_presentation', { p_quiz: quiz.id }), call('quiz_source', { p_quiz: quiz.id })])
   if (!Array.isArray(deck?.slides)) deck = { slides: [] }
   deck.slides.forEach(s => { s.kind ||= 'slide'; s.items ||= [] })
@@ -26,8 +26,10 @@ export async function presenterView(app, quiz) {
   quizFromDeck(deck); applyBinds(deck)
 
   app.innerHTML = `
-    <div class="hosthead"><div><p class="kick">Presentation och frågor</p><h1>${esc(quiz.title)}</h1></div>
-      <p class="mut"><span id="saved">Allt är sparat</span> · <a class="link" href="${back}">Tillbaka till värdvyn</a></p></div>
+    <div class="hosthead"><div class="ptitle"><p class="kick">Presentation och frågor</p>
+        <input id="qtitle" class="h1in" value="${esc(quiz.title)}" aria-label="Quizets namn" maxlength="80">
+        <input id="qdate" type="date" value="${esc(quiz.quiz_date || '')}" aria-label="Datum"></div>
+      <p class="mut"><span id="saved">Allt är sparat</span> · <a class="link" href="${back}">Till Mina quiz</a> · <a class="link" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}">Kör quizet</a></p></div>
     <div class="ptools" id="tools"></div>
     <div class="pz">
       <aside class="thumbs" id="thumbs"></aside>
@@ -38,6 +40,15 @@ export async function presenterView(app, quiz) {
     <input type="file" id="fimg" accept="image/*" hidden><input type="file" id="fbg" accept="image/*" hidden>`
   const $ = id => document.getElementById(id)
   const slide = () => deck.slides[cur]
+
+  // Namn och datum sparas när du lämnar rutan
+  const saveMeta = async () => {
+    const t = $('qtitle').value.trim(); if (!t) { $('qtitle').value = quiz.title; return }
+    if (t === quiz.title && ($('qdate').value || null) === (quiz.quiz_date || null)) return
+    try { await call('update_quiz', { p_quiz: quiz.id, p_title: t, p_date: $('qdate').value || null }); quiz.title = t; quiz.quiz_date = $('qdate').value || null; toast('Namnet är sparat') } catch {}
+  }
+  $('qtitle').addEventListener('change', saveMeta); $('qdate').addEventListener('change', saveMeta)
+  $('qtitle').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur() })
   const item = () => slide()?.items[sel]
 
   // ---------- Spara ----------
