@@ -332,3 +332,10 @@ body.pres main{max-width:1500px}
 .th.dragging{opacity:.4}
 .th.dropbefore{box-shadow:0 -4px 0 0 var(--yel)}
 .th.dropafter{box-shadow:0 4px 0 0 var(--yel)}
+/* Textalternativ */
+.st-text ul{margin:0;padding-left:1.2em;text-align:left}
+.st-text li{margin:0}
+.tgroup{display:inline-flex;gap:4px;align-items:center}
+.fontsel,.pgroup select{font:inherit;font-size:15px;min-height:40px;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);padding:4px 8px}
+.ptools .prow:last-child{min-height:104px;align-items:flex-start}
+.pgroup .ico{min-width:40px}
