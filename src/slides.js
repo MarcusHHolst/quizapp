@@ -93,7 +93,8 @@ export const QTYPES = [
   ['tf', '⚖️', 'Sant/falskt', 'Två stora knappar, majoriteten vinner'],
   ['seg', '▦', 'Segment', 'Ett rutnät av rutor, t.ex. 8 låtar med artist och låt'],
   ['ord', '↕️', 'Ordning', 'Laget sorterar saker i rätt ordning'],
-  ['sld', '🎚️', 'Reglage', 'Laget gissar ett tal, t.ex. ett årtal, på ett reglage']]
+  ['sld', '🎚️', 'Reglage', 'Laget gissar ett tal, t.ex. ett årtal, på ett reglage'],
+  ['pin', '📍', 'Fäst svar', 'Laget sätter en nål på en bild, t.ex. en karta']]
 export const ORD_MAX = 10
 export const SEG_MAX_ROWS = 10, SEG_MAX_COLS = 4
 // Sant/falskt är ett flerval med två fasta alternativ, så lagen och rättningen behandlar det som flerval
@@ -102,6 +103,7 @@ export const isChoice = q => q?.kind === 'mc' || q?.kind === 'tf'
 export const blankQ = (kind = 'text', label = '') => kind === 'mc'
   ? { kind: 'mc', label, fields: [], facit: '', options: ['', '', ''] }
   : kind === 'tf' ? { kind: 'tf', label, fields: [], facit: '', options: [...TF] }
+  : kind === 'pin' ? { kind: 'pin', label, fields: [], options: [], facit: '', img: '', ar: 0.75, x: null, y: null, green: 4, yellow: 10 }
   : kind === 'sld' ? { kind: 'sld', label, fields: [], options: [], facit: '', min: 1950, max: 2025, step: 1, unit: '', answer: '', green: 0, yellow: 2 }
   : kind === 'ord' ? { kind: 'ord', label, fields: [], options: [], facit: '', items: ['', '', ''], all: false }
   : kind === 'seg' ? segFix({ kind: 'seg', label, fields: [], options: [], cols: ['Artist', 'Låt'], rows: 8, any: true, facit: [] })
@@ -119,6 +121,11 @@ export function deckToQuiz(q) {
     segFix(q)
     return { kind: 'text', label: q.label, options: [], facit: q.facit.flat(),
       fields: q.facit.flatMap((_, r) => q.cols.map(c => `${r + 1}. ${c}`)), layout: { cols: [...q.cols], rows: q.rows, any: !!q.any } }
+  }
+  if (q.kind === 'pin') {
+    const n = (x, d) => { const v = Number(String(x ?? '').replace(',', '.')); return String(x ?? '').trim() !== '' && Number.isFinite(v) ? v : d }
+    return { kind: 'text', label: q.label, fields: ['x', 'y'], options: [], facit: [q.x ?? null, q.y ?? null, n(q.green, 0), n(q.yellow, 0)],
+      layout: { pin: { img: q.img || '', ar: Number(q.ar) || 1 } } }
   }
   if (q.kind === 'sld') {
     const n = (x, d) => { const v = Number(String(x ?? '').replace(',', '.')); return String(x ?? '').trim() !== '' && Number.isFinite(v) ? v : d }
@@ -199,7 +206,8 @@ export function slidesFromQuiz(rounds) {
       const s = blankSlide('question')
       const label = q.label.replace(/^Fråga \d+ · /, '')
       const nc = q.layout?.cols?.length || 1
-      s.q = q.layout?.slider ? { kind: 'sld', label, fields: [], options: [], facit: '', ...q.layout.slider, answer: q.facit[0], green: q.facit[1], yellow: q.facit[2] }
+      s.q = q.layout?.pin ? { kind: 'pin', label, fields: [], options: [], facit: '', img: q.layout.pin.img, ar: q.layout.pin.ar, x: q.facit[0], y: q.facit[1], green: q.facit[2], yellow: q.facit[3] }
+        : q.layout?.slider ? { kind: 'sld', label, fields: [], options: [], facit: '', ...q.layout.slider, answer: q.facit[0], green: q.facit[1], yellow: q.facit[2] }
         : q.layout?.order ? { kind: 'ord', label, fields: [], options: [], facit: '', items: [...q.facit], all: !!q.layout.all }
         : q.layout ? segFix({ kind: 'seg', label, fields: [], options: [], cols: [...q.layout.cols], rows: q.layout.rows, any: !!q.layout.any,
             facit: Array.from({ length: q.layout.rows }, (_, r) => q.facit.slice(r * nc, r * nc + nc)) })

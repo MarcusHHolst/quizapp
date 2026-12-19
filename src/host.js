@@ -2,7 +2,8 @@
 import QRCode from 'qrcode'
 import { sb } from './supabase.js'
 import { esc, nice, toast, call } from './ui.js'
-import { suggest, fx, show, lines, linesTxt, isSeg, isSld, sldFmt } from './grade.js'
+import { suggest, fx, show, lines, linesTxt, isSeg, isSld, isPin, sldFmt } from './grade.js'
+import { pinBoardHTML } from './qcards.js'
 import { listQuizzes } from './editor.js'
 import { slideHTML, imageUrls, preload } from './slides.js'
 import { createMixer } from './audio.js'
@@ -147,6 +148,7 @@ async function hostView(app, quizCode, user) {
       <p class="mut hint">Piltangenterna (eller en presentationsklicker) bläddrar också.</p>`
   }
 
+  const fx2 = v => String(Number(v)).replace('.', ',')
   const grade = (t, q) => S.grades.find(x => x.team_id === t.id && x.question_id === q.id)
   const total = t => S.grades.filter(g => g.team_id === t.id && g.graded).reduce((s, g) => s + Number(g.points), 0)
 
@@ -171,14 +173,15 @@ async function hostView(app, quizCode, user) {
     const focusId = qs.find(q => !done(q))?.id   // frågan som är aktuell just nu
     const open = qs.map((q, i) => {
       const facit = S.facit[r.id]?.[q.id]
-      const mx = q.kind === 'text' ? q.fields.length : 1, steps = []
+      const mx = q.kind === 'text' && !isPin(q) ? q.fields.length : 1, steps = []
       for (let x = 0; x <= mx; x += 0.5) steps.push(x)
       const shown = disp.mode === 'reveal' && disp.question === q.id
       const locked = done(q) && !unlocked[q.id]
-      const facitTxt = facit == null ? '?' : q.kind === 'mc' ? facit : isSld(q) ? `${sldFmt(q.layout, facit[0])} (±${sldFmt(q.layout, facit[1], true)} hel poäng, ±${sldFmt(q.layout, facit[2], true)} halv)` : q.layout ? linesTxt(q.layout, facit, '  ') : facit.join(' · ')
+      const facitTxt = facit == null ? '?' : q.kind === 'mc' ? facit : isPin(q) ? `punkten på bilden (gröna ringen ${fx2(facit[2])} %, gula ${fx2(facit[3])} % av bredden)` : isSld(q) ? `${sldFmt(q.layout, facit[0])} (±${sldFmt(q.layout, facit[1], true)} hel poäng, ±${sldFmt(q.layout, facit[2], true)} halv)` : q.layout ? linesTxt(q.layout, facit, '  ') : facit.join(' · ')
       const title = `F${i + 1}. ${esc(q.label.replace(/^Fråga \d+ · /, ''))}`
       const body = `
         <p>Facit: <b>${esc(facitTxt)}</b></p>
+        ${isPin(q) && facit ? `<div class="pingrade">${pinBoardHTML(q.layout, facit, S.teams.map(t => { const f = grade(t, q)?.final; return { label: t.name, x: f?.[0], y: f?.[1] } }))}</div>` : ''}
         ${S.teams.map(t => {
           const g = grade(t, q), s = suggest(q, g?.final ?? null, facit)
           const cur = g?.graded ? Number(g.points) : null
