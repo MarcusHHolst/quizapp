@@ -81,5 +81,5 @@ export function toText(rounds) {
 
 // Det som skickas till databasen
 export function toSave(rounds) {
-  return rounds.map(r => ({ title: r.title, questions: r.questions.map(({ kind, label, fields, options, facit }) => ({ kind, label, fields, options, facit })) }))
+  return rounds.map(r => ({ title: r.title, questions: r.questions.map(({ kind, label, fields, options, facit, layout }) => ({ kind, label, fields, options, facit, ...(layout ? { layout } : {}) })) }))
 }

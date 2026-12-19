@@ -124,3 +124,11 @@ Bilden går direkt från telefonen till storbildsfönstret med WebRTC, samma tek
 Ingen ny migration. I panelen till höger väljer du frågetyp med ikonknappar: ✏️ Fritext, ☑️ Flerval och ⚖️ Sant/falskt. Fler typer kommer (Segment, Ordning, Reglage, Fäst svar). Sant/falskt är ett flerval med två fasta alternativ, så lagen röstar och majoriteten vinner, och kaptenen avgör vid lika. I telefonen blir det två stora knappar, grön och röd.
 
 **📱 Mobilvy** i verktygsraden visar en telefon bredvid slajden, med bilden och frågekortet som lagen ser dem. Korten ritas med samma kod som i telefonerna (`src/qcards.js`). Du kan trycka på knapparna i mobilvyn för att prova, men inget sparas.
+
+## Segment (bit 16)
+
+`supabase/migrations/017_segment.sql` ska köras. ▦ **Segment** är en fritextfråga med ett rutnät, t.ex. "8 låtar på en minut" med kolumnerna Artist och Låt och 8 rader. Du väljer 1–4 kolumner och 1–10 rader och fyller i facit i tabellen. Varje ruta ger 1 p. Med **Valfri ordning** får laget skriva låtarna på vilken rad som helst, och appen parar själv ihop varje rad med rätt facit (alla kombinationer prövas, med stavfelstolerans).
+
+I telefonen blir det numrerade rader med en ruta per kolumn, och laget delar hela rutnätet live och godkänner som vanligt. I rättningen ser du varje lags rutnät i grönt (rätt), gult (stavfel godkänt) och rött (fel). Klicka på en ruta för att ge eller ta bort dess poäng, och använd −½ och +½ för halva poäng. På storbilden visas facit som en lista och hur många rätt varje lag fick.
+
+Rutorna sparas som vanliga fält rad för rad, så låsning, veto och poäng fungerar som för fritext. Kolumnen `questions.layout` beskriver rutnätet.

@@ -2,7 +2,7 @@
 import QRCode from 'qrcode'
 import { sb } from './supabase.js'
 import { esc, nice, toast, call } from './ui.js'
-import { suggest, fx, show } from './grade.js'
+import { suggest, fx, show, segLines } from './grade.js'
 import { listQuizzes } from './editor.js'
 import { slideHTML, imageUrls, preload } from './slides.js'
 import { createMixer } from './audio.js'
@@ -92,7 +92,7 @@ async function hostView(app, quizCode, user) {
     ])
     S.rounds = r.data || []; S.teams = t.data || []
     const rids = S.rounds.map(x => x.id), tids = S.teams.map(x => x.id)
-    const q = rids.length ? await sb.from('questions').select('id, round_id, position, kind, label, fields, options, revealed_at').in('round_id', rids).order('position') : { data: [] }
+    const q = rids.length ? await sb.from('questions').select('id, round_id, position, kind, label, fields, options, layout, revealed_at').in('round_id', rids).order('position') : { data: [] }
     S.questions = q.data || []
     const qids = S.questions.map(x => x.id)
     const [m, a, v, g] = await Promise.all([
@@ -172,13 +172,14 @@ async function hostView(app, quizCode, user) {
       for (let x = 0; x <= mx; x += 0.5) steps.push(x)
       const shown = disp.mode === 'reveal' && disp.question === q.id
       const locked = done(q) && !unlocked[q.id]
-      const facitTxt = facit == null ? '?' : q.kind === 'mc' ? facit : facit.join(' · ')
+      const facitTxt = facit == null ? '?' : q.kind === 'mc' ? facit : q.layout ? segLines(q.layout, facit).map((l, i) => `${i + 1}. ${l}`).join('  ') : facit.join(' · ')
       const title = `F${i + 1}. ${esc(q.label.replace(/^Fråga \d+ · /, ''))}`
       const body = `
         <p>Facit: <b>${esc(facitTxt)}</b></p>
         ${S.teams.map(t => {
           const g = grade(t, q), s = suggest(q, g?.final ?? null, facit)
           const cur = g?.graded ? Number(g.points) : null
+          if (q.layout) return segGrade(q, t, g, s, cur, mx, locked)
           return `<div class="gr"><div><b>${esc(t.name)}</b><div>${esc(show(q, g?.final ?? null))}</div>
               <small>${g?.graded ? 'Rättat' : `Förslag: ${fx(s.points)} p`}${s.note && s.note !== 'Blankt' ? ' · ' + esc(s.note) : ''}</small></div>
             <div class="pts">${steps.map(x => `<button class="${x === cur ? 'on' : ''}${!g?.graded && x === s.points ? ' sug' : ''}" data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${x}" aria-label="${fx(x)} poäng" ${locked ? 'disabled' : ''}>${fx(x)}</button>`).join('')}</div></div>`
@@ -200,6 +201,23 @@ async function hostView(app, quizCode, user) {
     const left = S.teams.length * qs.length - S.grades.filter(g => g.graded && qs.some(q => q.id === g.question_id)).length
     return `${open}
       ${left ? '' : '<p class="ok">Alla svar i rundan är rättade.</p>'}`
+  }
+
+  // Segment: lagets rutnät i färg (grönt rätt, gult stavfel, rött fel). Klicka på en ruta för att ge
+  // eller ta bort dess poäng, och −½/+½ för halva poäng. Det som sparas är lagets totala poäng.
+  const segKey = (t, q) => `segruta-${t.id}-${q.id}`
+  const segOver = (t, q) => { try { return JSON.parse(localStorage.getItem(segKey(t, q))) || {} } catch { return {} } }
+  function segGrade(q, t, g, s, cur, mx, locked) {
+    const f = g?.final, nc = q.layout.cols.length, over = segOver(t, q), shown = cur ?? s.points
+    const rows = s.rows || []
+    const grid = f == null || !f.some(Boolean) ? '<div class="mut">Blankt</div>' : `<div class="sgrid c${nc}">${rows.map((row, r) => `
+      <span class="sgn">${r + 1}${q.layout.any && row.to !== r ? `<small>→${row.to + 1}</small>` : ''}</span>${row.cells.map((c, j) => {
+        const k = r * nc + j, good = over[k] ?? c.ok
+        return `<button class="sgc ${good ? (c.ok && !c.exact && over[k] == null ? 'typo' : 'ok') : 'no'}" data-act="segcell" data-t="${t.id}" data-q="${q.id}" data-k="${k}" data-good="${good ? 1 : 0}" data-cur="${shown}" title="Facit: ${esc(s.rows ? (S.facit[q.round_id]?.[q.id]?.[row.to * nc + j] || '') : '')}" ${locked ? 'disabled' : ''}>${esc(f[k] || '–')}</button>` }).join('')}`).join('')}</div>`
+    return `<div class="gr segr"><div><b>${esc(t.name)}</b> <small>${g?.graded ? 'Rättat' : `Förslag: ${fx(s.points)} p`}${s.note && s.note !== 'Blankt' ? ' · ' + esc(s.note) : ''}</small>${grid}</div>
+      <div class="segpts"><button data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${Math.max(0, shown - 0.5)}" aria-label="Ta bort en halv poäng" ${locked || shown <= 0 ? 'disabled' : ''}>−½</button>
+        <b class="${g?.graded ? '' : 'sug'}">${fx(shown)} <small>av ${mx}</small></b>
+        <button data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${Math.min(mx, shown + 0.5)}" aria-label="Lägg till en halv poäng" ${locked || shown >= mx ? 'disabled' : ''}>+½</button></div></div>`
   }
 
   function cell(r, q, t) {
@@ -334,6 +352,15 @@ async function hostView(app, quizCode, user) {
       if (d.media) delete d.media   // en gammal video ska inte starta igen när vi kommer tillbaka
       quiz.display = d; render()
       try { await call('set_display', { p_quiz: quiz.id, p_display: d }) } catch {}
+      await load(); render(); return
+    }
+    if (act === 'segcell') {
+      const t = S.teams.find(x => x.id === b.dataset.t), q = S.questions.find(x => x.id === b.dataset.q)
+      const good = b.dataset.good === '1', mx = q.fields.length, k = b.dataset.k
+      const o = segOver(t, q); o[k] = !good; localStorage.setItem(segKey(t, q), JSON.stringify(o))
+      const v = Math.max(0, Math.min(mx, Number(b.dataset.cur) + (good ? -1 : 1)))
+      b.disabled = true
+      try { await call('set_points', { p_team: t.id, p_question: q.id, p_points: v }) } catch {}
       await load(); render(); return
     }
     if (act === 'unlock') { unlocked[b.dataset.q] = true; render(); return }

@@ -491,3 +491,40 @@ body.campage main{max-width:none;padding:0}
 .phone .card{padding:10px}
 .phone .opt{font-size:15px}
 .phone input{min-height:40px;font-size:15px}
+
+/* Segment i telefonen */
+.segnote{margin:0 0 6px;font-size:13px}
+.segg{display:flex;flex-direction:column;gap:6px;margin:6px 0}
+.segrow{display:grid;grid-template-columns:22px repeat(var(--nc,2),minmax(0,1fr));gap:6px;align-items:start}
+.segg.c1 .segrow{--nc:1}.segg.c2 .segrow{--nc:2}.segg.c3 .segrow{--nc:3}.segg.c4 .segrow{--nc:4}
+.segn{font-weight:800;color:var(--mut);padding-top:12px;text-align:right}
+.segcell input{min-height:42px;padding:8px 10px;font-size:16px}
+.segcell .typing:empty{display:none}
+/* Segment i redigeraren */
+.segcols{display:flex;flex-direction:column;gap:6px}
+.segopts{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.segopts input[type=number]{width:70px;min-height:36px;margin-left:6px}
+.segopts .chk{display:flex;gap:6px;align-items:center;margin:0}
+.segopts .chk input{width:auto;min-height:0}
+.segtab{width:100%;border-collapse:collapse}
+.segtab th{font-size:12px;text-align:left;color:var(--mut);font-weight:600;padding:0 2px}
+.segtab td{padding:2px}
+.segtab td:first-child{width:18px;text-align:right;font-size:12px}
+.segtab input{min-height:34px;padding:4px 8px;font-size:14px}
+/* Segment i rättningen */
+.gr.segr{align-items:start}
+.sgrid{display:grid;grid-template-columns:28px repeat(var(--nc,2),minmax(0,1fr));gap:3px;margin-top:6px}
+.sgrid.c1{--nc:1}.sgrid.c2{--nc:2}.sgrid.c3{--nc:3}.sgrid.c4{--nc:4}
+.sgn{font-size:12px;color:var(--mut);text-align:right;padding-top:4px}
+.sgn small{display:block;font-size:10px}
+.sgc{min-height:0;padding:3px 6px;font-size:13px;font-weight:500;text-align:left;border-radius:6px;border:1px solid transparent;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sgc.ok{background:#1f8a5222;border-color:#1f8a52;color:var(--ink)}
+.sgc.typo{background:#ffcf3333;border-color:#d9a300;color:var(--ink)}
+.sgc.no{background:#b0122e18;border-color:#b0122e88;color:var(--ink)}
+.segpts{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.segpts button{min-height:34px;padding:4px 10px}
+.segpts b.sug{color:var(--mut)}
+/* Segment på storbilden och i telefonens avslöjande */
+.rfacit,.rans{white-space:pre-line}
+body.big .segfacit{margin:0 0 2vw;padding-left:3vw;font-size:2.2vw;font-weight:700}
+body.big .segfacit.c2{columns:2;column-gap:4vw}

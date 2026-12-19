@@ -3,7 +3,7 @@
 import QRCode from 'qrcode'
 import { sb } from './supabase.js'
 import { esc } from './ui.js'
-import { fx } from './grade.js'
+import { fx, segLines } from './grade.js'
 import { showSlideIn, activateVideos, controlVideo } from './slides.js'
 import { bigScreenChrome } from './screen.js'
 import { cameraReceiver } from './camera.js'
@@ -93,9 +93,18 @@ export async function bigScreen(app, quizCode) {
       ${d.rows.map(r => `<div class="brow"><span>${esc(r.team)}</span><span class="dots">${(r.states || []).map(s => `<i class="${s}"></i>`).join('')}</span></div>`).join('')}`
     if (d.mode === 'grading') return `<div class="bl"><div><h1>Värdarna rättar</h1><p class="sub">Snart avslöjas svaren</p></div></div>`
     if (d.mode === 'reveal') {
+      const max = d.kind === 'mc' ? 1 : (d.fields || []).length || 1
+      // Segment: facit som en numrerad lista, och för lagen bara hur många rutor de fick rätt
+      if (d.layout) {
+        const pts = r => r.points == null ? null : Number(r.points)
+        const cls = p => p == null ? '' : p >= max ? 'right' : p > 0 ? 'half' : 'wrong'
+        return `<p class="sub">${esc(d.label.replace(/^Fråga \d+ · /, ''))}</p>
+          <ol class="segfacit c${d.layout.rows > 5 ? 2 : 1}">${segLines(d.layout, d.facit).map(l => `<li>${esc(l)}</li>`).join('')}</ol>
+          ${d.rows.map((r, i) => { const p = pts(r)
+            return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${esc(r.team)}</b><span>${r.final == null || !r.final.some(Boolean) ? 'Blankt' : p == null ? '' : `${fx(p)} av ${max} rätt`}</span><b>${p == null ? '' : (p >= max ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}`
+      }
       const facit = d.kind === 'mc' ? d.facit : (d.facit || []).join(' · ')
       const ans = f => f == null ? 'Blankt' : d.kind === 'mc' ? f : f.filter(Boolean).join(' · ') || 'Blankt'
-      const max = d.kind === 'mc' ? 1 : (d.fields || []).length || 1
       const cls = p => p == null ? '' : p >= max ? 'right' : p > 0 ? 'half' : 'wrong'
       return `<p class="sub">${esc(d.label.replace(/^Fråga \d+ · /, ''))}</p><div class="facit">${esc(facit)}</div>
         ${d.rows.map((r, i) => { const p = r.points == null ? null : Number(r.points)

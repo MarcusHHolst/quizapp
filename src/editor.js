@@ -18,7 +18,11 @@ export function check(rounds) {
     r.questions.forEach((q, j) => {
       const Q = `${R}, fråga ${j + 1}`
       if (!q.label.trim()) errs.push(`${Q}: frågetexten saknas`)
-      if (q.kind === 'text') {
+      if (q.layout) {
+        if (q.layout.cols.some(c => !String(c).trim())) errs.push(`${Q}: en kolumn saknar namn`)
+        const n = q.facit.filter(f => !String(f).trim()).length
+        if (n) errs.push(`${Q}: ${n} ${n === 1 ? 'ruta saknar' : 'rutor saknar'} rätt svar`)
+      } else if (q.kind === 'text') {
         q.fields.forEach((f, k) => {
           if (!f.trim()) errs.push(`${Q}: ett svarsfält saknar namn`)
           if (!q.facit[k]?.trim()) errs.push(`${Q}: rätt svar saknas${q.fields.length > 1 ? ` för "${f || 'fältet'}"` : ''}`)
@@ -49,7 +53,7 @@ export async function editorView(app, quiz) {
   const draftKey = `quiz-utkast2-${quiz.id}`
   const fromDb = src.map(r => ({ title: r.title, questions: r.questions.map(q => ({
     kind: q.kind, label: strip(q.label), fields: [...q.fields], options: [...q.options],
-    facit: q.kind === 'mc' ? q.facit : [...q.facit] })) }))
+    facit: q.kind === 'mc' ? q.facit : [...q.facit], ...(q.layout ? { layout: q.layout } : {}) })) }))
   const savedJson = JSON.stringify(fromDb)
   let rounds
   try { rounds = JSON.parse(localStorage.getItem(draftKey)) } catch {}
