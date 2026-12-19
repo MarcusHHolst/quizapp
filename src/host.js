@@ -2,7 +2,7 @@
 import QRCode from 'qrcode'
 import { sb } from './supabase.js'
 import { esc, nice, toast, call } from './ui.js'
-import { suggest, fx, show, lines, isSeg } from './grade.js'
+import { suggest, fx, show, lines, linesTxt, isSeg, isSld, sldFmt } from './grade.js'
 import { listQuizzes } from './editor.js'
 import { slideHTML, imageUrls, preload } from './slides.js'
 import { createMixer } from './audio.js'
@@ -172,7 +172,7 @@ async function hostView(app, quizCode, user) {
       for (let x = 0; x <= mx; x += 0.5) steps.push(x)
       const shown = disp.mode === 'reveal' && disp.question === q.id
       const locked = done(q) && !unlocked[q.id]
-      const facitTxt = facit == null ? '?' : q.kind === 'mc' ? facit : q.layout ? lines(q.layout, facit).map((l, i) => `${i + 1}. ${l}`).join('  ') : facit.join(' · ')
+      const facitTxt = facit == null ? '?' : q.kind === 'mc' ? facit : isSld(q) ? `${sldFmt(q.layout, facit[0])} (±${sldFmt(q.layout, facit[1], true)} hel poäng, ±${sldFmt(q.layout, facit[2], true)} halv)` : q.layout ? linesTxt(q.layout, facit, '  ') : facit.join(' · ')
       const title = `F${i + 1}. ${esc(q.label.replace(/^Fråga \d+ · /, ''))}`
       const body = `
         <p>Facit: <b>${esc(facitTxt)}</b></p>

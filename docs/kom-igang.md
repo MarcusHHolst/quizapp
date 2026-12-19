@@ -138,3 +138,11 @@ Rutorna sparas som vanliga fält rad för rad, så låsning, veto och poäng fun
 `supabase/migrations/018_ordning.sql` ska köras. ↕️ **Ordning** låter laget sortera 2–10 saker, t.ex. låtar efter utgivningsår. I redigeraren skriver du sakerna i rätt ordning, och lagen får dem blandade (alltid samma blandning för samma saker, aldrig i rätt ordning). Rättningen ger 1 p per sak på rätt plats. Kryssa i **Hela ordningen måste vara rätt** om bara en helt rätt ordning ska ge poäng (då full pott, annars 0).
 
 I telefonen drar laget i ≡ eller använder pilarna, och alla ser ändringarna live. Sedan godkänner man och kaptenen kan lägga veto, precis som för fritext. Har ingen flyttat något sparas listan som den står när någon godkänner. Hela ordningen sparas med `set_answer_order`, som kontrollerar att det är precis samma saker.
+
+## Reglage (bit 18)
+
+`supabase/migrations/019_reglage.sql` ska köras. 🎚️ **Reglage** låter laget gissa ett tal, t.ex. ett årtal. I redigeraren väljer du från, till, steg och enhet, skriver rätt svar och hur långt ifrån som ger hel poäng (grönt) och halv poäng (gult). En liten linje visar spannen. Lagen ser bara reglaget, aldrig spannen.
+
+I telefonen trycker var och en som vill på **➕ Lägg ett förslag** och får en egen färgad markör att dra i (eller justera med − och +). Utkast syns blekt för de andra. När man är nöjd trycker man **🔒 Lås mitt förslag**, och då går det att rösta på. Den som låser röstar själv på sitt förslag. Vill man ändra tar man bort förslaget och lägger ett nytt, och rösterna på det gamla försvinner. När ett låst förslag har röster från mer än hälften av de aktiva låses lagets svar. Kaptenen kan alltid trycka **Välj** på ett låst förslag, både vid oavgjort och som veto. Stängs rundan utan låst svar gäller kaptenens förslag, annars det låsta med flest röster.
+
+Förslagen ligger i tabellen `proposals` (byggd så att Fäst svar kan använda den senare). Rättningen föreslår 1 p inom grönt, ½ p inom gult, annars 0. På storbilden visas facit på en linje med spannen och lagens svar som markörer.

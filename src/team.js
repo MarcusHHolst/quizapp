@@ -2,9 +2,9 @@
 import QRCode from 'qrcode'
 import { sb, ensurePlayer } from './supabase.js'
 import { esc, nice, toast, call, qlabel } from './ui.js'
-import { fx, lines, isOrd } from './grade.js'
+import { fx, linesTxt, isOrd, isSld, sldFmt } from './grade.js'
 import { showSlideIn } from './slides.js'
-import { cardHTML, optsHTML, ordHTML, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD } from './qcards.js'
+import { cardHTML, optsHTML, ordHTML, sldHTML, sldSnap, MEMBER_COLORS, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD } from './qcards.js'
 
 export async function teamApp(app, quizCode, teamCode) {
   await ensurePlayer()
@@ -68,7 +68,7 @@ function form(app, send) {
 
 // ---------- Lagets vy ----------
 function teamView(app, me) {
-  const S = { team: null, members: [], online: new Set(), synced: false, rounds: [], questions: [], answers: {}, votes: [], built: null, code: null, display: null }
+  const S = { team: null, members: [], online: new Set(), synced: false, rounds: [], questions: [], answers: {}, votes: [], props: [], built: null, code: null, display: null }
   const pending = {}   // fält som jag håller på att skriva i och som inte sparats än
   const timers = {}
   const typing = {}    // vem som skriver i vilket fält just nu (från lagkamraterna)
@@ -115,10 +115,12 @@ function teamView(app, me) {
     S.questions = qs || []
     const ids = S.questions.map(q => q.id)
     if (!ids.length) return
-    const [a, v] = await Promise.all([
+    const [a, v, p] = await Promise.all([
       sb.from('answers').select('*').eq('team_id', me.team_id).in('question_id', ids),
-      sb.from('votes').select('*').eq('team_id', me.team_id).in('question_id', ids)
+      sb.from('votes').select('*').eq('team_id', me.team_id).in('question_id', ids),
+      sb.from('proposals').select('*').eq('team_id', me.team_id).in('question_id', ids)
     ])
+    S.props = p.data || []
     S.answers = {}; (a.data || []).forEach(x => { S.answers[x.question_id] = x })
     S.votes = v.data || []
   }
@@ -235,7 +237,7 @@ function teamView(app, me) {
         const pts = row?.points == null ? null : Number(row.points)
         if (q && pts != null) { revealed[q.id] = { points: pts, max }; sessionStorage.setItem(`avslojat-${me.team_id}`, JSON.stringify(revealed)) }
         const f = row?.final
-        const segL = v => lines(d.layout, v).map((l, i) => `${i + 1}. ${l}`).join('\n')
+        const segL = v => linesTxt(d.layout, v)
         const ans = f == null ? 'Blankt' : d.kind === 'mc' ? f : d.layout ? (f.some(Boolean) ? segL(f) : 'Blankt') : (f.filter(Boolean).join(' · ') || 'Blankt')
         const facit = d.kind === 'mc' ? d.facit : d.layout ? segL(d.facit) : (d.facit || []).join(' · ')
         const cls = pts == null ? 'wait' : pts >= max ? 'right' : pts > 0 ? 'half' : 'wrong'
@@ -251,7 +253,8 @@ function teamView(app, me) {
       if (oldKey && oldKey === newKey) top = el.querySelector('.reveal').outerHTML
       el.innerHTML = top + S.questions.map(q => {
         let txt = 'Blankt'
-        if (q.kind === 'text') { const v = S.answers[q.id]?.vals || []; if (v.some(x => x.trim())) txt = q.layout ? lines(q.layout, v).map((l, i) => `${i + 1}. ${l}`).join(' · ') : q.fields.map((f, k) => `${f}: ${v[k] || '–'}`).join(' · ') }
+        if (isSld(q)) { const v = sldFinal(q); if (v != null) txt = sldFmt(q.layout, v) }
+        else if (q.kind === 'text') { const v = S.answers[q.id]?.vals || []; if (v.some(x => x.trim())) txt = q.layout ? linesTxt(q.layout, v, ' · ') : q.fields.map((f, k) => `${f}: ${v[k] || '–'}`).join(' · ') }
         else { const res = mcResult(q); if (res.ans) txt = res.ans }
         const rv = revealed[q.id]
         const cls = !rv ? '' : rv.points >= rv.max ? ' c-right' : rv.points > 0 ? ' c-half' : ' c-wrong'
@@ -265,6 +268,23 @@ function teamView(app, me) {
     if (!st) return
     const isCap = captainId() === me.member_id
     const a = S.answers[q.id] || { vals: [], approved_by: [], locked_at: null }
+    if (isSld(q)) {
+      const locked = !!a.locked_at, props = sldProps(q), mine = props.find(p => p.member_id === me.member_id)
+      const vs = S.votes.filter(v => v.question_id === q.id)
+      if (sldDrag !== q.id) $(`o-${q.id}`).innerHTML = sldHTML(q, props, { me: me.member_id, nameOf, colorOf, votes: vs, isCap, final: locked ? Number(a.vals?.[0]) : null })
+      if (locked) { st.innerHTML = `<span class="ok">Låst: ${esc(sldFmt(q.layout, a.vals?.[0]))} (${esc(a.locked_reason)}).</span>`; bt.innerHTML = ''; return }
+      const act = active(), need = Math.floor(act.length / 2) + 1, nl = props.filter(p => p.locked_at).length
+      const voted = act.filter(m => vs.some(v => v.member_id === m.id)).length
+      st.innerHTML = !props.length ? esc(EMPTY_SLD)
+        : !nl ? 'Lås ett förslag så att laget kan rösta på det.'
+        : voted >= act.length && act.length > 1 ? `<span class="msg">Ingen har majoritet. ${isCap ? 'Du är kapten och väljer med Välj.' : `Kaptenen ${esc(nameOf(captainId()))} väljer.`}</span>`
+        : `${need} ${need === 1 ? 'röst' : 'röster'} låser lagets svar. ${voted} av ${act.length} har röstat.`
+      bt.innerHTML = !mine ? `<button class="pri" data-act="sadd" data-q="${q.id}">➕ Lägg ett förslag</button>`
+        : !mine.locked_at ? `<button class="sec" data-act="sstep" data-d="-1" data-q="${q.id}" aria-label="Minska">−</button><button class="sec" data-act="sstep" data-d="1" data-q="${q.id}" aria-label="Öka">+</button>
+            <button class="pri" data-act="slock" data-q="${q.id}">🔒 Lås mitt förslag</button><button class="link" data-act="sdel" data-q="${q.id}">Ta bort</button>`
+        : `<button class="link" data-act="sdel" data-q="${q.id}">Ta bort mitt förslag och lägg ett nytt</button>`
+      return
+    }
     if (isOrd(q)) {
       const locked = !!a.locked_at, items = ordCur(q)
       if (dragging !== q.id) $(`o-${q.id}`).innerHTML = ordHTML(q, items, locked)
@@ -353,6 +373,55 @@ function teamView(app, me) {
     tag.innerHTML = who ? `<span class="pen">✏️</span> ${esc(nameOf(who.m))} skriver${document.activeElement === el ? ' här också' : ''}…` : ''
   }
 
+  // --- Reglage: förslag, lås och röster ---
+  const sldPending = {}, sldTimers = {}
+  let sldDrag = null
+  const colorOf = id => MEMBER_COLORS[Math.max(0, S.members.findIndex(m => m.id === id)) % MEMBER_COLORS.length]
+  const sldProps = q => S.props.filter(p => p.question_id === q.id).map(p => p.member_id === me.member_id && sldPending[q.id] != null ? { ...p, vals: [sldPending[q.id]] } : p)
+    .sort((a, b) => (a.created_at < b.created_at ? -1 : 1))
+  // Lagets svar om rundan stängs nu: det låsta, annars kaptenens förslag, annars det låsta med flest röster
+  function sldFinal(q) {
+    const a = S.answers[q.id]
+    if (a?.locked_at && a.vals?.length) return Number(a.vals[0])
+    const n = p => S.votes.filter(v => v.question_id === q.id && v.choice === p.member_id).length
+    const ps = sldProps(q).sort((x, y) => (y.member_id === captainId()) - (x.member_id === captainId()) || !!y.locked_at - !!x.locked_at || n(y) - n(x))
+    return ps.length ? Number(ps[0].vals[0]) : null
+  }
+  function sldSet(q, v) {
+    v = sldSnap(q.layout, v)
+    const p = S.props.find(x => x.question_id === q.id && x.member_id === me.member_id)
+    if (!p || p.locked_at) return
+    sldPending[q.id] = v
+    const el = document.querySelector(`#o-${q.id} .sldmark.mine`)
+    if (sldDrag === q.id && el) {   // under dragningen flyttas bara markören, så fingret behåller greppet
+      const sl = q.layout.slider; el.style.left = `${(v - sl.min) / (sl.max - sl.min) * 100}%`; el.querySelector('.sldv').textContent = sldFmt(q.layout, v)
+    } else updateCard(q)
+    if (!sldTimers[q.id]) sldTimers[q.id] = setTimeout(sldSend, 250, q)
+  }
+  async function sldSend(q) {
+    sldTimers[q.id] = null
+    const v = sldPending[q.id]; if (v == null) return
+    try { await call('propose', { p_question: q.id, p_vals: [v] }) } catch {}
+    const p = S.props.find(x => x.question_id === q.id && x.member_id === me.member_id)
+    if (sldPending[q.id] === v && !sldTimers[q.id]) { if (p) p.vals = [v]; delete sldPending[q.id] }
+  }
+  async function sldFlush(q) { clearTimeout(sldTimers[q.id]); await sldSend(q) }
+  app.addEventListener('pointerdown', e => {
+    const tr = e.target.closest('.sldtrack.grab'); if (!tr) return
+    const q = S.questions.find(x => x.id === tr.dataset.q); if (!q) return
+    e.preventDefault()
+    sldDrag = q.id
+    const sl = q.layout.slider
+    const at = ev => { const b = tr.getBoundingClientRect(); return sl.min + (ev.clientX - b.left) / b.width * (sl.max - sl.min) }
+    sldSet(q, at(e))
+    const onMove = ev => sldSet(q, at(ev))
+    const onUp = () => {
+      removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp)
+      sldDrag = null; updateCard(q)
+    }
+    addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp)
+  })
+
   // --- Ordning: flytta saker i listan ---
   const ordPending = {}, ordTimers = {}
   let dragging = null
@@ -401,6 +470,7 @@ function teamView(app, me) {
     const b = e.target.closest('[data-act]')
     if (!b) return
     const qid = b.dataset.q, q = S.questions.find(x => x.id === qid)
+    if (b.dataset.act === 'sstep') { const p = sldProps(q).find(x => x.member_id === me.member_id); if (p) sldSet(q, Number(p.vals[0]) + q.layout.slider.step * +b.dataset.d); return }
     if (b.dataset.act === 'up' || b.dataset.act === 'down') { const i = +b.dataset.i; ordSet(q, move(ordCur(q), i, i + (b.dataset.act === 'up' ? -1 : 1))); return }
     b.disabled = true
     try {
@@ -409,6 +479,35 @@ function teamView(app, me) {
         if (ordPending[qid]) { clearTimeout(ordTimers[qid]); await ordSend(q) }
         else if (!S.answers[qid]?.vals?.length) await call('set_answer_order', { p_question: qid, p_vals: ordCur(q) })
       }
+      if (b.dataset.act === 'sadd') {
+        const sl = q.layout.slider, v = sldSnap(q.layout, (sl.min + sl.max) / 2)
+        S.props.push({ question_id: qid, member_id: me.member_id, team_id: me.team_id, vals: [v], locked_at: null, created_at: new Date().toISOString() })
+        updateCard(q)
+        await call('propose', { p_question: qid, p_vals: [v] })
+      }
+      if (b.dataset.act === 'slock') {
+        await sldFlush(q)
+        const p = S.props.find(x => x.question_id === qid && x.member_id === me.member_id)
+        if (p) p.locked_at = new Date().toISOString()
+        S.votes = S.votes.filter(v => !(v.question_id === qid && v.member_id === me.member_id))
+        S.votes.push({ question_id: qid, member_id: me.member_id, choice: me.member_id, voted_at: new Date().toISOString() })
+        updateCard(q)
+        await call('lock_proposal', { p_question: qid })
+      }
+      if (b.dataset.act === 'sdel') {
+        clearTimeout(sldTimers[qid]); sldTimers[qid] = null; delete sldPending[qid]
+        S.props = S.props.filter(p => !(p.question_id === qid && p.member_id === me.member_id))
+        S.votes = S.votes.filter(v => !(v.question_id === qid && v.choice === me.member_id))
+        updateCard(q)
+        await call('remove_proposal', { p_question: qid })
+      }
+      if (b.dataset.act === 'svote') {
+        S.votes = S.votes.filter(v => !(v.question_id === qid && v.member_id === me.member_id))
+        S.votes.push({ question_id: qid, member_id: me.member_id, choice: b.dataset.m, voted_at: new Date().toISOString() })
+        updateCard(q)
+        await call('vote_proposal', { p_question: qid, p_owner: b.dataset.m })
+      }
+      if (b.dataset.act === 'spick') await call('pick_proposal', { p_question: qid, p_owner: b.dataset.m })
       if (b.dataset.act === 'ok') await call('approve_answer', { p_question: qid })
       if (b.dataset.act === 'veto') await call('veto_answer', { p_question: qid })
       if (b.dataset.act === 'vote') {
@@ -452,6 +551,12 @@ function teamView(app, me) {
         const row = p.new?.question_id ? p.new : p.old
         S.votes = S.votes.filter(v => !(v.question_id === row.question_id && v.member_id === row.member_id))
         if (p.eventType !== 'DELETE') S.votes.push(p.new)
+        updateAll()
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'proposals', filter: `team_id=eq.${me.team_id}` }, p => {
+        const row = p.new?.question_id ? p.new : p.old
+        S.props = S.props.filter(x => !(x.question_id === row.question_id && x.member_id === row.member_id))
+        if (p.eventType !== 'DELETE') S.props.push(p.new)
         updateAll()
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'quizzes', filter: `id=eq.${S.team.quiz_id}` }, async () => { await loadDisplay(); updateAll() })

@@ -18,7 +18,13 @@ export function check(rounds) {
     r.questions.forEach((q, j) => {
       const Q = `${R}, fråga ${j + 1}`
       if (!q.label.trim()) errs.push(`${Q}: frågetexten saknas`)
-      if (q.layout?.order) {
+      if (q.layout?.slider) {
+        const { min, max, step } = q.layout.slider, [v, g, y] = q.facit
+        if (!(min < max)) errs.push(`${Q}: reglagets min måste vara mindre än max`)
+        else if (!(step > 0) || (max - min) / step > 100000) errs.push(`${Q}: reglagets steg är för litet`)
+        else if (v == null || v < min || v > max) errs.push(`${Q}: rätt svar måste ligga mellan ${min} och ${max}`)
+        else if (!(g >= 0) || !(y >= g)) errs.push(`${Q}: halv poäng måste ha minst lika stort spann som full poäng`)
+      } else if (q.layout?.order) {
         if (q.facit.length < 2) errs.push(`${Q}: minst 2 saker att sortera`)
         if (new Set(q.facit.map(o => o.toLowerCase())).size !== q.facit.length) errs.push(`${Q}: två saker är likadana`)
       } else if (q.layout?.cols) {
@@ -46,7 +52,7 @@ export const clean = rounds => rounds.map(r => ({
   title: r.title.trim(),
   questions: r.questions.map(q => q.kind === 'mc'
     ? { ...q, label: q.label.trim(), options: q.options.map(o => o.trim()).filter(Boolean), facit: q.facit.trim() }
-    : { ...q, label: q.label.trim(), fields: q.fields.map(f => f.trim()), facit: q.facit.map(f => f.trim()) })
+    : { ...q, label: q.label.trim(), fields: q.fields.map(f => f.trim()), facit: q.layout?.slider ? [...q.facit] : q.facit.map(f => f.trim()) })
 }))
 
 export async function editorView(app, quiz) {
