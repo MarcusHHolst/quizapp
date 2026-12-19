@@ -44,9 +44,15 @@ export function keepAwake() {
 export function bigScreenChrome() {
   keepAwake()
   let ask = new URLSearchParams(location.search).has('helskarm')
+  // Liten knapp i hörnet, och en stor ruta när fönstret just har öppnats
   const hint = document.createElement('button')
-  hint.className = 'fshint'
-  document.body.append(hint)
+  hint.className = 'fshint'; hint.textContent = '⛶ Helskärm'; hint.title = 'Esc stänger helskärmen'
+  const askEl = document.createElement('div')
+  askEl.className = 'fsask'
+  askEl.innerHTML = `<p><b>Klicka var som helst eller tryck på en tangent</b><br>så fyller storbilden hela skärmen</p>
+    <button class="sec" data-win>🪟 Visa i ett vanligt fönster i stället</button>
+    <p class="fsnote">Bra om du bara har en skärm. Du kan dra och ändra storlek på fönstret, och gå till helskärm senare med knappen i hörnet.</p>`
+  document.body.append(hint, askEl)
   const isFull = () => !!document.fullscreenElement
   let asking = false
   const goFull = () => {
@@ -55,15 +61,17 @@ export function bigScreenChrome() {
     document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}).finally(() => { asking = false })
   }
   const update = () => {
-    hint.hidden = isFull()
-    hint.classList.toggle('big', ask)
-    hint.innerHTML = ask ? '<b>Klicka här eller tryck på en tangent</b><br>så fyller storbilden hela skärmen' : '⛶ Helskärm'
+    askEl.hidden = !ask || isFull()
+    hint.hidden = ask || isFull()
   }
   hint.addEventListener('click', goFull)
-  // Ett klick var som helst i fönstret räcker
-  document.addEventListener('pointerdown', () => { if (ask) goFull() })
-  hint.title = 'Esc stänger helskärmen'
-  document.addEventListener('fullscreenchange', update)
+  // Ett klick var som helst i fönstret räcker, utom på "vanligt fönster"
+  document.addEventListener('pointerdown', e => {
+    if (e.target.closest('[data-win]')) { ask = false; update(); return }
+    if (ask) goFull()
+  })
+  // Efter helskärm och Esc: stanna i fönstret, fråga inte igen
+  document.addEventListener('fullscreenchange', () => { if (!isFull()) ask = false; update() })
   update()
 
   document.addEventListener('keydown', e => {
