@@ -54,6 +54,12 @@ export function segMatch(q, final, facit) {
 export function suggest(q, final, facit) {
   if (final == null) return { points: 0, note: 'Blankt' }
   if (q.kind === 'mc') return { points: final === facit ? 1 : 0, note: '' }
+  if (isSld(q)) {
+    // Reglage: inom grönt spann full poäng, inom gult halv
+    const v = Number(final[0]), [f, g, y] = (facit || []).map(Number), d = Math.abs(v - f)
+    if (!Number.isFinite(v) || !Number.isFinite(f)) return { points: 0, note: 'Blankt' }
+    return { points: d <= g ? 1 : d <= y ? 0.5 : 0, note: d ? `${sldFmt(q.layout, d, true)} ifrån` : '' }
+  }
   if (isOrd(q)) {
     // Ordning: 1 p per sak på rätt plats, eller allt eller inget
     const n = q.fields.length, right = q.fields.filter((_, i) => norm(final[i]) && norm(final[i]) === norm(facit?.[i])).length
@@ -81,7 +87,7 @@ export const fx = x => (x % 1 ? (Math.floor(x) || '') + '½' : String(x))
 export function show(q, final) {
   if (final == null) return 'Blankt'
   if (q.kind === 'mc') return String(final)
-  if (q.layout) return lines(q.layout, final).map((l, r) => `${r + 1}. ${l}`).join('  ')
+  if (q.layout) return linesTxt(q.layout, final, '  ')
   return q.fields.map((f, k) => `${f}: ${final[k] || '–'}`).join(' · ')
 }
 
@@ -92,5 +98,11 @@ export const segLines = (layout, vals) => Array.from({ length: layout.rows }, (_
 // Frågor med rutnät (segment) eller sortering (ordning). Båda sparas som fritext med layout.
 export const isSeg = q => !!q?.layout?.cols
 export const isOrd = q => !!q?.layout?.order
+export const isSld = q => !!q?.layout?.slider
+// Ett tal på reglaget, med decimalkomma och enhet: 1984, 2,5 km
+export const sldFmt = (layout, v, noUnit) => v == null || v === '' || !Number.isFinite(Number(v)) ? '–'
+  : String(Math.round(Number(v) * 1e6) / 1e6).replace('.', ',') + (!noUnit && layout?.slider?.unit ? ' ' + layout.slider.unit : '')
 // En textrad per rad (segment) eller per sak i ordningen
-export const lines = (layout, vals) => layout?.order ? (vals || []).map(v => v || '–') : segLines(layout, vals)
+export const lines = (layout, vals) => layout?.slider ? [sldFmt(layout, vals?.[0])] : layout?.order ? (vals || []).map(v => v || '–') : segLines(layout, vals)
+// Samma som text: numrerade rader, men reglagets tal utan nummer
+export const linesTxt = (layout, vals, sep = '\n') => layout?.slider ? sldFmt(layout, vals?.[0]) : lines(layout, vals).map((l, i) => `${i + 1}. ${l}`).join(sep)

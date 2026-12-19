@@ -542,3 +542,55 @@ body.big .segfacit.c2{columns:2;column-gap:4vw}
 .phone .orditem{font-size:14px;gap:5px;padding:4px 6px}
 .phone .ordbtns .ico{min-height:28px;min-width:28px;font-size:12px}
 .phone .ordh{font-size:18px;padding:2px}
+/* Reglage */
+.sldwrap{margin:6px 0 2px}
+.sldtrack{position:relative;height:84px;margin:0 18px;touch-action:none;user-select:none}
+.sldtrack.grab{cursor:grab}
+.sldbar{position:absolute;left:0;right:0;bottom:18px;height:10px;border-radius:5px;background:var(--line)}
+.sldmark{position:absolute;bottom:12px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;pointer-events:none;transition:left .12s}
+.sldmark::after{content:'';width:22px;height:22px;border-radius:50%;background:var(--c,var(--yel));border:3px solid var(--card);box-shadow:0 1px 4px #0005;margin-top:2px}
+.sldl{display:flex;flex-direction:column;align-items:center;line-height:1.1;background:var(--card);border-radius:6px;padding:1px 4px}
+.sldmark .sldv{font-weight:800;font-size:15px;white-space:nowrap}
+.sldmark .sldn{font-size:11px;color:var(--mut);white-space:nowrap}
+.sldmark.draft .sldl,.sldmark.draft::after{opacity:.55}
+.sldmark.draft::after{border-style:dashed;border-color:var(--ink)}
+.sldmark.mine{z-index:2;bottom:9px}
+.sldmark.mine::after{width:28px;height:28px}
+.sldmark.final{bottom:9px}
+.sldmark.final::after{background:var(--grn);width:28px;height:28px}
+.sldmark.final .sldv{font-size:18px;color:var(--grn)}
+.bsends{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin:0 6px}
+.sldprops{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-direction:column;gap:6px}
+.sldprops li{display:flex;align-items:center;gap:8px;background:var(--soft);border-radius:10px;padding:6px 8px}
+.sldprops li>span{flex:1}
+.sldprops i{width:14px;height:14px;border-radius:50%;background:var(--c);flex:none}
+.sldprops button{margin:0;padding:6px 10px;font-size:14px;width:auto}
+.sldset{display:flex;flex-wrap:wrap;gap:6px 10px;margin:4px 0}
+.sldset label{display:flex;align-items:center;gap:5px;font-size:13px;margin:0}
+.sldset input{width:80px}
+.sdot{display:inline-block;width:10px;height:10px;border-radius:50%}.sdot.g{background:#2fbf71}.sdot.y{background:#ffcf33}
+.bsld{position:relative;height:16px;border-radius:8px;background:#ffffff22;margin:70px 3% 6px}
+.bsld.mini{margin:10px 6px 4px;background:var(--line)}
+.bsband{position:absolute;top:0;bottom:0;border-radius:8px}
+.bsband.y{background:#ffcf33aa}.bsband.g{background:#2fbf71}
+.bsf{position:absolute;top:-8px;bottom:-8px;width:4px;margin-left:-2px;background:#fff;border-radius:2px;box-shadow:0 0 0 2px #2fbf71}
+.bsld.mini .bsf{background:var(--ink)}
+.bsm{position:absolute;bottom:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;opacity:0;animation:bsmpop .5s forwards}
+@keyframes bsmpop{from{transform:translateX(-50%) scale(.5);opacity:0}to{transform:translateX(-50%) scale(1);opacity:1}}
+.bsm span{font-size:1.6vw;font-weight:800;white-space:nowrap;margin-bottom:calc(var(--k) * 2.2vw + 14px);padding:.1em .5em;border-radius:.4em;background:#000a}
+.bsm::after{content:'';position:absolute;bottom:-9px;width:18px;height:18px;border-radius:50%;background:#fff;border:3px solid #000}
+.bsm.right span{color:#5fd39b}.bsm.half span{color:#ffcf33}.bsm.wrong span{color:#ff8a9a}
+.phone .sldtrack{margin:0 12px}
+.bsld:not(.mini)+.bsends{font-size:1.3vw;color:#fffa;margin:0 3%}
+/* Kör quiz i två spalter: storbilden till vänster, svar och rättning till höger */
+body.kor main{max-width:1680px}
+.colbtns{display:none;gap:6px;justify-content:flex-end;margin:4px 0}
+@media (min-width:1100px){
+  .colbtns{display:flex}
+  .hostcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+  .hostcols.noleft,.hostcols.noright{grid-template-columns:minmax(0,1fr)}
+  .hostcols.noleft .hleft,.hostcols.noright .hright{display:none}
+  .hleft{position:sticky;top:0;max-height:100vh;overflow:auto;padding-right:6px}
+  .hostcols:not(.noright) .hleft .stickybar{position:static;border-bottom:0}
+  .hright>.box:first-child{margin-top:0}
+}

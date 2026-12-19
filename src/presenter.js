@@ -7,7 +7,8 @@ import { snapshot, diffOps, applyOps } from './deckops.js'
 import { createCollab } from './collab.js'
 import { check, clean } from './editor.js'
 import { toSave } from './quizformat.js'
-import { cardHTML, optsHTML, ordHTML, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD } from './qcards.js'
+import { cardHTML, optsHTML, ordHTML, sldHTML, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD } from './qcards.js'
+import { sldFmt } from './grade.js'
 import { FONTS, TRANSITIONS, slideHTML, showSlideIn, blankSlide, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, textItem, setKind, applyBinds, quizFromDeck, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uploadVideo, parseVideoLink, videoItem, VIDEO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
@@ -185,7 +186,8 @@ export async function presenterView(app, quiz, user) {
     if (s) showSlideIn(el.querySelector('.mslide'), s, { animate: false, simple: true })
     if (card) {
       const q = s.q
-      if (q.kind === 'ord') { const z = deckToQuiz(structuredClone(q)); $('o-pv').innerHTML = ordHTML({ id: 'pv' }, z.options, false); $('s-pv').textContent = EMPTY_ORD }
+      if (q.kind === 'sld') { const z = { ...deckToQuiz(structuredClone(q)), id: 'pv' }; $('o-pv').innerHTML = sldHTML(z, [], { me: 'pv', nameOf: () => '', colorOf: () => '' }); $('s-pv').textContent = EMPTY_SLD; $('b-pv').innerHTML = '<button class="pri">➕ Lägg ett förslag</button>' }
+      else if (q.kind === 'ord') { const z = deckToQuiz(structuredClone(q)); $('o-pv').innerHTML = ordHTML({ id: 'pv' }, z.options, false); $('s-pv').textContent = EMPTY_ORD }
       else if (q.kind === 'text' || q.kind === 'seg') $('s-pv').textContent = EMPTY_TEXT
       else { $('o-pv').innerHTML = optsHTML({ kind: 'mc', options: q.kind === 'tf' ? [...TF] : q.options.filter(o => o.trim()), id: 'pv' }, [], null, () => ''); $('s-pv').textContent = EMPTY_MC }
     }
@@ -281,6 +283,18 @@ export async function presenterView(app, quiz, user) {
             <input class="facit" data-f="facit" data-k="${i}" value="${esc(q.facit[i] || '')}" placeholder="Rätt svar" aria-label="Rätt svar" ${dis}>
             ${q.fields.length > 1 && !dis ? `<button class="ico" data-a="fdel" data-k="${i}" aria-label="Ta bort fältet">✕</button>` : ''}</div>`).join('')}
           ${q.fields.length < 4 && !dis ? `<button class="link" data-a="fadd">+ Ett svarsfält till${q.fields.length === 1 ? ' (t.ex. låt och artist)' : ''}</button>` : ''}`
+        : q.kind === 'sld' ? `
+          <div class="sldset">
+            <label>Från <input data-f="sl" data-p="min" value="${esc(q.min)}" inputmode="decimal" ${dis}></label>
+            <label>Till <input data-f="sl" data-p="max" value="${esc(q.max)}" inputmode="decimal" ${dis}></label>
+            <label>Steg <input data-f="sl" data-p="step" value="${esc(q.step)}" inputmode="decimal" ${dis}></label>
+            <label>Enhet <input data-f="sl" data-p="unit" value="${esc(q.unit)}" placeholder="t.ex. km" maxlength="12" ${dis}></label></div>
+          <label>Rätt svar</label>
+          <input class="facit" data-f="sl" data-p="answer" value="${esc(q.answer)}" inputmode="decimal" placeholder="T.ex. 1984" ${dis}>
+          <div class="sldset">
+            <label><span class="sdot g"></span>Hel poäng inom ± <input data-f="sl" data-p="green" value="${esc(q.green)}" inputmode="decimal" ${dis}></label>
+            <label><span class="sdot y"></span>Halv poäng inom ± <input data-f="sl" data-p="yellow" value="${esc(q.yellow)}" inputmode="decimal" ${dis}></label></div>
+          <div id="sldhint"></div>`
         : q.kind === 'ord' ? `
           <label>Sakerna i rätt ordning <span class="mut">(lagen får dem blandade)</span></label>
           ${q.items.map((o, i) => `<div class="frow"><span class="mut ordnr">${i + 1}</span>
@@ -324,7 +338,7 @@ export async function presenterView(app, quiz, user) {
         ${s.audio?.length ? '' : `<p class="mut">Inget ljud än. Tryck på <b>+ Ljud</b> uppe till vänster eller dra in en ljudfil på slajden (högst ${AUDIO_MAX_MB} MB).</p>`}</div>
       <h3>${k === 'question' ? `Fråga ${s.ref?.q || ''} i runda ${s.ref?.r || ''}` : k === 'round' ? `Runda ${s.ref?.r || ''}` : 'Vanlig slajd'}</h3>
       ${body}<div id="qstatus"></div>`
-    drawStatus()
+    drawStatus(); drawSldHint()
   }
 
   // Hur det går med frågorna i quizet
@@ -471,6 +485,7 @@ export async function presenterView(app, quiz, user) {
     if (f === 'right') q.facit = q.options[k]
     if (f === 'scol') { q.cols[k] = v; drawPanelHead() }
     if (f === 'oitem') q.items[k] = v
+    if (f === 'sl') { q[e.target.dataset.p] = v; drawSldHint() }
     if (f === 'sfacit') q.facit[k][+e.target.dataset.j] = v
     if (f === 'srows' || f === 'sany' || f === 'oall') return   // sparas när rutan ändrats klart (change)
     changed(); drawStage(); drawThumb(cur)
@@ -483,6 +498,17 @@ export async function presenterView(app, quiz, user) {
     if (f === 'sany') edit(() => { q.any = e.target.checked })
     if (f === 'oall') edit(() => { q.all = e.target.checked })
   })
+  // Reglage: rita spannen på en linje så att man ser vad som ger poäng
+  function drawSldHint() {
+    const el = $('sldhint'), q = slide()?.q; if (!el || q?.kind !== 'sld') return
+    const z = deckToQuiz(structuredClone(q)), { min, max } = z.layout.slider, [v, g, y] = z.facit
+    if (!(min < max) || v == null || v < min || v > max) { el.innerHTML = '<p class="mut">Fyll i från, till och rätt svar så syns spannen här.</p>'; return }
+    const pc = x => Math.max(0, Math.min(100, (x - min) / (max - min) * 100)), F = x => sldFmt(z.layout, x)
+    const band = (lo, hi, c) => `<div class="bsband ${c}" style="left:${pc(lo)}%;width:${pc(hi) - pc(lo)}%"></div>`
+    el.innerHTML = `<div class="bsld mini">${band(v - y, v + y, 'y')}${band(v - g, v + g, 'g')}<div class="bsf" style="left:${pc(v)}%"></div></div>
+      <div class="bsends"><span>${esc(F(min))}</span><span>${esc(F(max))}</span></div>
+      <p class="mut">${g ? `${esc(F(v - g))} till ${esc(F(v + g))}` : `Exakt ${esc(F(v))}`} ger 1 p.${y > g ? ` ${esc(F(v - y))} till ${esc(F(v + y))} ger ½ p.` : ''} Lagen ser bara reglaget, aldrig spannen.</p>`
+  }
   // Kolumnnamnen syns som rubriker i facit-tabellen
   function drawPanelHead() {
     const q = slide()?.q; if (!q || q.kind !== 'seg') return
