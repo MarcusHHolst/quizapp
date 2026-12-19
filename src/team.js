@@ -4,6 +4,7 @@ import { sb, ensurePlayer } from './supabase.js'
 import { esc, nice, toast, call, qlabel } from './ui.js'
 import { fx, linesTxt, isOrd, isSld, isPin, sldFmt } from './grade.js'
 import { showSlideIn } from './slides.js'
+import { flagSVG, flagOf, sameFlag, FLAG_COLORS, FLAG_PATTERNS, FLAG_EMOJIS } from './flag.js'
 import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, sldSnap, MEMBER_COLORS, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, pinBoardHTML } from './qcards.js'
 
 export async function teamApp(app, quizCode, teamCode) {
@@ -76,8 +77,9 @@ function teamView(app, me) {
 
   app.innerHTML = `
     <p class="kick" id="kick"></p>
-    <h1 id="tname"></h1>
+    <h1 class="tnamerow"><span id="tflag"></span><span id="tname"></span></h1>
     <ul class="members" id="mem"></ul>
+    <div id="flagbox"></div>
     <div id="slide"></div>
     <div id="play"></div>
     <details id="qrbox" class="qrd"><summary>Visa lagets QR-kod</summary>
@@ -87,8 +89,9 @@ function teamView(app, me) {
 
   // --- Hämta data ---
   async function loadTeam() {
-    const { data } = await sb.from('teams').select('id, name, join_code, quiz_id').eq('id', me.team_id).single()
+    const { data } = await sb.from('teams').select('id, name, join_code, quiz_id, flag, flag_open').eq('id', me.team_id).single()
     S.team = data
+    await loadOthers()
     const { data: z } = await sb.from('quizzes').select('join_code').eq('id', data.quiz_id).single()
     S.code = z?.join_code
   }
@@ -96,6 +99,17 @@ function teamView(app, me) {
   async function loadDisplay() {
     const { data } = await sb.rpc('public_display', { p_quiz_code: S.code })
     S.display = data
+  }
+  // De andra lagens flaggor, så att kaptenen kan få en knuff om flaggan redan är tagen
+  async function loadOthers() {
+    const { data } = await sb.from('teams').select('id, name, flag').eq('quiz_id', S.team.quiz_id)
+    S.others = (data || []).filter(t => t.id !== me.team_id)
+  }
+  async function loadFlags() {
+    const { data } = await sb.from('teams').select('id, name, flag, flag_open').eq('quiz_id', S.team.quiz_id)
+    const mine = (data || []).find(t => t.id === me.team_id)
+    if (mine) S.team = { ...S.team, ...mine, flag: flagPending ? S.team.flag : mine.flag }
+    S.others = (data || []).filter(t => t.id !== me.team_id)
   }
   async function loadMembers() {
     const { data } = await sb.from('members').select('id, name, joined_at').eq('team_id', me.team_id).order('joined_at')
@@ -136,12 +150,58 @@ function teamView(app, me) {
     if (!S.team) return
     const act = active(), cap = captainId(), sty = act[1]?.id
     $('tname').textContent = S.team.name
+    $('tflag').innerHTML = flagSVG(S.team.flag, S.team.name, 'fsmall')
+    drawFlag()
     $('mem').innerHTML = S.members.map(m => `
       <li class="${isOn(m) ? '' : 'off'}"><span class="dot"></span><span>${esc(m.name)}</span>
         ${m.id === cap ? '<span class="role">Kapten</span>' : m.id === sty ? '<span class="role">Styrman</span>' : ''}
         ${m.id === me.member_id ? '<span class="me">(du)</span>' : ''}${isOn(m) ? '' : '<span class="me">borta</span>'}
       </li>`).join('')
     $('qrtext').textContent = `Lagkamrater scannar den här koden för att gå med. ${S.members.length} av 5 i laget.`
+  }
+
+  // --- Lagets flagga: kaptenen gör den, resten av laget ser den växa fram ---
+  let flagT = null, flagPending = false
+  const flagLocked = () => S.rounds.some(r => r.status !== 'draft') && !S.team?.flag_open
+  function drawFlag() {
+    const el = $('flagbox'); if (!el || !S.team) return
+    const isCap = captainId() === me.member_id, locked = flagLocked()
+    const key = `${isCap}:${locked}`
+    if (locked) { el.innerHTML = ''; el.dataset.k = key; return }
+    const f = flagOf(S.team.flag, S.team.name)
+    const dup = S.team.flag && (S.others || []).find(t => sameFlag(flagOf(t.flag, t.name), f))
+    if (!isCap) {
+      el.dataset.k = key
+      el.innerHTML = `<div class="card flagcard"><div class="flagbig">${flagSVG(S.team.flag, S.team.name, 'fbig')}</div>
+        <p class="mut">${S.team.flag ? 'Lagets flagga.' : 'Ingen flagga än.'} Kaptenen ${esc(nameOf(captainId()))} ${S.team.flag ? 'kan ändra den' : 'gör lagets flagga'} tills första rundan öppnas.</p></div>`
+      return
+    }
+    const open = el.querySelector('details')?.open ?? !S.team.flag
+    if (el.dataset.k !== key || !el.querySelector('.flagedit')) {
+      el.dataset.k = key
+      el.innerHTML = `<details class="card flagcard"${open ? ' open' : ''}><summary><b>🏴 Lagets flagga</b> <span class="mut">Du är kapten och gör flaggan</span></summary>
+        <div class="flagedit"><div class="flagbig" id="fprev"></div>
+          <label>Färg 1</label><div class="swatches" data-k="c1">${FLAG_COLORS.map(c => `<button class="sw" data-act="flag" data-k="c1" data-v="${c}" style="--c:${c}" aria-label="Färg ${c}"></button>`).join('')}</div>
+          <label>Färg 2</label><div class="swatches" data-k="c2">${FLAG_COLORS.map(c => `<button class="sw" data-act="flag" data-k="c2" data-v="${c}" style="--c:${c}" aria-label="Färg ${c}"></button>`).join('')}</div>
+          <label>Mönster</label><div class="fpats"></div>
+          <label>Symbol</label><div class="femojis">${FLAG_EMOJIS.map(x => `<button class="emo" data-act="flag" data-k="e" data-v="${x}" aria-label="${x || 'Ingen symbol'}">${x || '∅'}</button>`).join('')}</div>
+          <p class="fdup msg" hidden></p>
+          <p class="mut">Laget ser flaggan direkt. Den låses när första rundan öppnas.</p></div></details>`
+    }
+    el.querySelector('#fprev').innerHTML = flagSVG(f, S.team.name, 'fbig')
+    el.querySelector('.fpats').innerHTML = FLAG_PATTERNS.map(([v, l]) => `<button class="fpat${f.p === v ? ' on' : ''}" data-act="flag" data-k="p" data-v="${v}" aria-label="${l}" title="${l}">${flagSVG({ ...f, p: v, e: '' }, '', 'fmini')}</button>`).join('')
+    el.querySelectorAll('.sw').forEach(b => b.classList.toggle('on', f[b.dataset.k] === b.dataset.v))
+    el.querySelectorAll('.emo').forEach(b => b.classList.toggle('on', (f.e || '') === b.dataset.v))
+    const d = el.querySelector('.fdup'); d.hidden = !dup; d.style.display = dup ? '' : 'none'
+    if (dup) d.textContent = `Laget ${dup.name} har redan precis den här flaggan. Ändra gärna lite, till exempel en färg eller symbolen.`
+  }
+  function setFlag(k, v) {
+    if (flagLocked() || captainId() !== me.member_id) return
+    S.team.flag = { ...flagOf(S.team.flag, S.team.name), [k]: v }
+    flagPending = true
+    $('tflag').innerHTML = flagSVG(S.team.flag, S.team.name, 'fsmall'); drawFlag()
+    clearTimeout(flagT)
+    flagT = setTimeout(async () => { try { await call('set_flag', { p_team: me.team_id, p_flag: S.team.flag }) } catch {} flagPending = false }, 300)
   }
 
   // --- Rita rundan ---
@@ -474,6 +534,7 @@ function teamView(app, me) {
     const b = e.target.closest('[data-act]')
     if (!b) return
     const qid = b.dataset.q, q = S.questions.find(x => x.id === qid)
+    if (b.dataset.act === 'flag') { setFlag(b.dataset.k, b.dataset.v); return }
     if (b.dataset.act === 'sstep') { const p = sldProps(q).find(x => x.member_id === me.member_id); if (p) sldSet(q, [Number(p.vals[0]) + q.layout.slider.step * +b.dataset.d]); return }
     if (b.dataset.act === 'up' || b.dataset.act === 'down') { const i = +b.dataset.i; ordSet(q, move(ordCur(q), i, i + (b.dataset.act === 'up' ? -1 : 1))); return }
     b.disabled = true
@@ -530,7 +591,7 @@ function teamView(app, me) {
 
   // --- Live-uppdateringar ---
   async function refreshAll() {
-    await Promise.all([loadMembers(), loadRounds(), loadDisplay()])
+    await Promise.all([loadMembers(), loadRounds(), loadDisplay(), loadFlags()])
     await loadPlay()
     drawHeader(); drawPlay()
   }
@@ -545,7 +606,13 @@ function teamView(app, me) {
     ch.on('broadcast', { event: 'typing' }, ({ payload }) => onTyping(payload))
       .on('presence', { event: 'sync' }, () => { S.online = new Set(Object.keys(ch.presenceState())); S.synced = true; drawHeader(); updateAll() })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'members', filter: `team_id=eq.${me.team_id}` }, async () => { await loadMembers(); drawHeader(); updateAll() })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rounds', filter: `quiz_id=eq.${S.team.quiz_id}` }, async () => { await loadRounds(); await loadPlay(); drawPlay() })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rounds', filter: `quiz_id=eq.${S.team.quiz_id}` }, async () => { await loadRounds(); await loadPlay(); drawPlay(); drawFlag() })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'teams', filter: `quiz_id=eq.${S.team.quiz_id}` }, p => {
+        const row = p.new; if (!row?.id) return
+        if (row.id === me.team_id) { S.team = { ...S.team, ...row, flag: flagPending ? S.team.flag : row.flag } }
+        else { S.others = (S.others || []).filter(t => t.id !== row.id); S.others.push(row) }
+        drawHeader()
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'answers', filter: `team_id=eq.${me.team_id}` }, p => {
         const row = p.new; if (!row?.question_id) return
         S.answers[row.question_id] = ordPending[row.question_id] ? { ...row, vals: ordPending[row.question_id] } : row

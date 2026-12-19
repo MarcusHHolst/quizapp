@@ -158,3 +158,11 @@ Kör quiz har två spalter på en bred skärm: till vänster allt som styr storb
 `supabase/migrations/021_fast_svar.sql` ska köras. 📍 **Fäst svar** låter laget sätta en nål på en bild, t.ex. en karta eller ett skivomslag. I redigeraren laddar du upp bilden och klickar där rätt svar är. Du väljer hur stora den gröna (hel poäng) och den gula (halv poäng) ringen ska vara, i procent av bildens bredd. Lagen ser bara bilden.
 
 I telefonen fungerar det precis som reglaget: var och en kan lägga en egen färgad nål, dra den, låsa den och rösta. Kaptenen kan alltid välja. På storbilden visas bilden med ringarna och lagens nålar, och i rättningen ser du alla lags nålar på samma bild.
+
+## Lagens flaggor och unika lagnamn (bit 21)
+
+`supabase/migrations/022_flaggor.sql` ska köras. Kaptenen gör lagets flagga i mobilen: två färger, ett mönster och en symbol. Resten av laget ser flaggan växa fram men kan inte ändra den. Har ett annat lag redan precis samma flagga får kaptenen en knuff att ändra lite. Lag utan egen flagga får en automatiskt utifrån lagnamnet.
+
+Flaggan låses när första rundan öppnas. I Kör quiz kan värdarna trycka 🔓 för att låta ett lag ändra sin flagga igen (🔒 låser den) och ↺ för att ta bort den. Flaggorna syns på storbilden i lobbyn, rundstatus, ställningen, avslöjandet och på prispallen.
+
+Två lag i samma quiz kan aldrig heta likadant, inte heller med olika stora bokstäver (ett unikt index i databasen).
