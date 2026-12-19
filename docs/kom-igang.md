@@ -152,3 +152,9 @@ Förslagen ligger i tabellen `proposals` (byggd så att Fäst svar kan använda 
 `supabase/migrations/020_presentation_prio.sql` ska köras. När en runda öppnas eller stängs byter storbilden inte längre bort från presentationen (eller kameran) av sig själv. Rundstatus och ställning klickar du fram när du vill. Visar storbilden något annat, till exempel QR och lag, byter den som förut.
 
 Kör quiz har två spalter på en bred skärm: till vänster allt som styr storbilden (lägen, slajdbläddring, ljud, video, kamera och lagen med QR-koden) och till höger rundorna med svar, rättning och ställning. Knapparna ◧ Storbilden och Svar och rättning ◨ fäller ihop en spalt i taget, och valet sparas i webbläsaren. På en smal skärm ligger allt under varandra som förut.
+
+## Fäst svar (bit 20)
+
+`supabase/migrations/021_fast_svar.sql` ska köras. 📍 **Fäst svar** låter laget sätta en nål på en bild, t.ex. en karta eller ett skivomslag. I redigeraren laddar du upp bilden och klickar där rätt svar är. Du väljer hur stora den gröna (hel poäng) och den gula (halv poäng) ringen ska vara, i procent av bildens bredd. Lagen ser bara bilden.
+
+I telefonen fungerar det precis som reglaget: var och en kan lägga en egen färgad nål, dra den, låsa den och rösta. Kaptenen kan alltid välja. På storbilden visas bilden med ringarna och lagens nålar, och i rättningen ser du alla lags nålar på samma bild.

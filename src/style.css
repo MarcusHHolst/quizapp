@@ -594,3 +594,26 @@ body.kor main{max-width:1680px}
   .hostcols:not(.noright) .hleft .stickybar{position:static;border-bottom:0}
   .hright>.box:first-child{margin-top:0}
 }
+/* Fäst svar */
+.pinbox{position:relative;width:100%;border-radius:10px;overflow:hidden;background:var(--soft);touch-action:none;user-select:none;margin:4px 0}
+.pinbox.grab{cursor:crosshair}
+.pinbox img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none}
+.pinmark{position:absolute;width:0;height:0;pointer-events:none;z-index:1;transition:left .1s,top .1s}
+.pinmark::before{content:'';position:absolute;left:-11px;top:-30px;width:22px;height:22px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--c,var(--yel));border:3px solid #fff;box-shadow:0 2px 5px #0007}
+.pinmark .pinl{position:absolute;left:0;top:-52px;transform:translateX(-50%);font-size:12px;font-weight:700;white-space:nowrap;background:#000b;color:#fff;border-radius:6px;padding:1px 5px}
+.pinmark.draft::before,.pinmark.draft .pinl{opacity:.6}
+.pinmark.draft::before{border-style:dashed}
+.pinmark.mine{z-index:2}
+.pinmark.final::before{background:var(--grn)}
+.pinmark.team{animation:pinpop .5s both}
+.pinmark.team.right::before{background:#2fbf71}.pinmark.team.half::before{background:#ffcf33}.pinmark.team.wrong::before{background:#ff6b81}
+@keyframes pinpop{from{opacity:0;transform:translateY(-20px)}to{opacity:1;transform:none}}
+.pinring{position:absolute;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none}
+.pinring.g{background:#2fbf7166;border:2px solid #2fbf71}.pinring.y{background:#ffcf3340;border:2px dashed #ffcf33}
+.pinfacit{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px #2fbf71;pointer-events:none}
+.pinedit.on .pinbox{cursor:crosshair}
+.pingrade{max-width:520px}
+.bpin{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:3vw;align-items:start}
+.bpin .pinbox{width:100%;max-width:calc(72vh / var(--ar,1));margin:0 auto}
+.bpin .pinmark .pinl{font-size:1.4vw;top:-3.6vw}
+.reveal .pinbox{margin:8px 0}

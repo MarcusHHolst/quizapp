@@ -4,6 +4,7 @@ import QRCode from 'qrcode'
 import { sb } from './supabase.js'
 import { esc } from './ui.js'
 import { fx, lines, sldFmt } from './grade.js'
+import { pinBoardHTML } from './qcards.js'
 import { showSlideIn, activateVideos, controlVideo } from './slides.js'
 import { bigScreenChrome } from './screen.js'
 import { cameraReceiver } from './camera.js'
@@ -94,6 +95,14 @@ export async function bigScreen(app, quizCode) {
     if (d.mode === 'grading') return `<div class="bl"><div><h1>Värdarna rättar</h1><p class="sub">Snart avslöjas svaren</p></div></div>`
     if (d.mode === 'reveal') {
       const max = d.kind === 'mc' ? 1 : (d.fields || []).length || 1
+      // Fäst svar: bilden med ringarna och lagens nålar
+      if (d.layout?.pin) {
+        const pts = r => r.points == null ? null : Number(r.points), cls = p => p == null ? '' : p >= 1 ? 'right' : p > 0 ? 'half' : 'wrong'
+        return `<p class="sub">${esc(d.label.replace(/^Fråga \d+ · /, ''))}</p>
+          <div class="bpin">${pinBoardHTML(d.layout, d.facit, d.rows.map((r, i) => ({ label: r.team, x: r.final?.[0], y: r.final?.[1], cls: cls(pts(r)), delay: 0.8 + i * 0.6 })))}
+          <div>${d.rows.map((r, i) => { const p = pts(r)
+            return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${esc(r.team)}</b><span>${r.final?.length ? '' : 'Blankt'}</span><b>${p == null ? '' : (p >= 1 ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}</div></div>`
+      }
       // Reglage: facit på en linje med det gröna och gula spannet, och lagens svar som markörer
       if (d.layout?.slider) {
         const sl = d.layout.slider, [f, g, y] = (d.facit || []).map(Number)

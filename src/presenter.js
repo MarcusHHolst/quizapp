@@ -7,7 +7,7 @@ import { snapshot, diffOps, applyOps } from './deckops.js'
 import { createCollab } from './collab.js'
 import { check, clean } from './editor.js'
 import { toSave } from './quizformat.js'
-import { cardHTML, optsHTML, ordHTML, sldHTML, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD } from './qcards.js'
+import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, pinBoardHTML, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN } from './qcards.js'
 import { sldFmt } from './grade.js'
 import { FONTS, TRANSITIONS, slideHTML, showSlideIn, blankSlide, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, textItem, setKind, applyBinds, quizFromDeck, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uploadVideo, parseVideoLink, videoItem, VIDEO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
 
@@ -186,7 +186,8 @@ export async function presenterView(app, quiz, user) {
     if (s) showSlideIn(el.querySelector('.mslide'), s, { animate: false, simple: true })
     if (card) {
       const q = s.q
-      if (q.kind === 'sld') { const z = { ...deckToQuiz(structuredClone(q)), id: 'pv' }; $('o-pv').innerHTML = sldHTML(z, [], { me: 'pv', nameOf: () => '', colorOf: () => '' }); $('s-pv').textContent = EMPTY_SLD; $('b-pv').innerHTML = '<button class="pri">➕ Lägg ett förslag</button>' }
+      if (q.kind === 'pin') { const z = { ...deckToQuiz(structuredClone(q)), id: 'pv' }; $('o-pv').innerHTML = q.img ? pinHTML(z, [], { me: 'pv', nameOf: () => '', colorOf: () => '' }) : ''; $('s-pv').textContent = EMPTY_PIN; $('b-pv').innerHTML = '<button class="pri">➕ Lägg ett förslag</button>' }
+      else if (q.kind === 'sld') { const z = { ...deckToQuiz(structuredClone(q)), id: 'pv' }; $('o-pv').innerHTML = sldHTML(z, [], { me: 'pv', nameOf: () => '', colorOf: () => '' }); $('s-pv').textContent = EMPTY_SLD; $('b-pv').innerHTML = '<button class="pri">➕ Lägg ett förslag</button>' }
       else if (q.kind === 'ord') { const z = deckToQuiz(structuredClone(q)); $('o-pv').innerHTML = ordHTML({ id: 'pv' }, z.options, false); $('s-pv').textContent = EMPTY_ORD }
       else if (q.kind === 'text' || q.kind === 'seg') $('s-pv').textContent = EMPTY_TEXT
       else { $('o-pv').innerHTML = optsHTML({ kind: 'mc', options: q.kind === 'tf' ? [...TF] : q.options.filter(o => o.trim()), id: 'pv' }, [], null, () => ''); $('s-pv').textContent = EMPTY_MC }
@@ -283,6 +284,15 @@ export async function presenterView(app, quiz, user) {
             <input class="facit" data-f="facit" data-k="${i}" value="${esc(q.facit[i] || '')}" placeholder="Rätt svar" aria-label="Rätt svar" ${dis}>
             ${q.fields.length > 1 && !dis ? `<button class="ico" data-a="fdel" data-k="${i}" aria-label="Ta bort fältet">✕</button>` : ''}</div>`).join('')}
           ${q.fields.length < 4 && !dis ? `<button class="link" data-a="fadd">+ Ett svarsfält till${q.fields.length === 1 ? ' (t.ex. låt och artist)' : ''}</button>` : ''}`
+        : q.kind === 'pin' ? `
+          <label>Bilden <span class="mut">(t.ex. en karta eller ett skivomslag)</span></label>
+          ${q.img ? `<div class="pinedit${dis ? '' : ' on'}">${pinBoardHTML({ pin: { img: q.img, ar: q.ar } }, q.x == null ? [] : [q.x, q.y, ...deckToQuiz(structuredClone(q)).facit.slice(2)], [])}</div>
+            <p class="mut">${q.x == null ? '<b>Klicka på bilden där rätt svar är.</b>' : 'Klicka på bilden för att flytta rätt punkt.'}</p>` : ''}
+          ${dis ? '' : `<button class="sec small" data-a="pinimg">${q.img ? 'Byt bild' : '⬆️ Ladda upp en bild'}</button><input type="file" id="fpin" accept="image/*" hidden>`}
+          <div class="sldset">
+            <label><span class="sdot g"></span>Hel poäng inom <input data-f="pn" data-p="green" value="${esc(q.green)}" inputmode="decimal" ${dis}> %</label>
+            <label><span class="sdot y"></span>Halv poäng inom <input data-f="pn" data-p="yellow" value="${esc(q.yellow)}" inputmode="decimal" ${dis}> %</label></div>
+          <p class="mut">Ringarnas radie räknas i procent av bildens bredd. Lagen ser bara bilden, aldrig ringarna.</p>`
         : q.kind === 'sld' ? `
           <div class="sldset">
             <label>Från <input data-f="sl" data-p="min" value="${esc(q.min)}" inputmode="decimal" ${dis}></label>
@@ -417,6 +427,7 @@ export async function presenterView(app, quiz, user) {
     if (a === 'iup' || a === 'idown') return edit(() => { const i = +b.dataset.k, j = i + (a === 'iup' ? -1 : 1); [q.items[i], q.items[j]] = [q.items[j], q.items[i]] })
     if (a === 'scoladd') return edit(() => { q.cols.push(''); segFix(q) })
     if (a === 'scoldel') return edit(() => { const j = +b.dataset.k; q.cols.splice(j, 1); q.facit.forEach(r => r.splice(j, 1)); segFix(q) })
+    if (a === 'pinimg') { $('fpin')?.click(); return }
     if (a === 'tfright') return edit(() => { q.facit = b.dataset.v })
     if (a === 'oadd') return edit(() => { q.options.push('') })
     if (a === 'odel') return edit(() => { if (q.facit === q.options[+b.dataset.k]) q.facit = ''; q.options.splice(+b.dataset.k, 1) })
@@ -486,13 +497,32 @@ export async function presenterView(app, quiz, user) {
     if (f === 'scol') { q.cols[k] = v; drawPanelHead() }
     if (f === 'oitem') q.items[k] = v
     if (f === 'sl') { q[e.target.dataset.p] = v; drawSldHint() }
+    if (f === 'pn') q[e.target.dataset.p] = v
     if (f === 'sfacit') q.facit[k][+e.target.dataset.j] = v
     if (f === 'srows' || f === 'sany' || f === 'oall') return   // sparas när rutan ändrats klart (change)
     changed(); drawStage(); drawThumb(cur)
   })
 
   // Antal rader och valfri ordning: rita om panelen när värdet är klart
+  // Fäst svar: ladda upp bilden och klicka ut rätt punkt
+  $('panel').addEventListener('change', async e => {
+    if (e.target.id !== 'fpin') return
+    const file = e.target.files?.[0], s = slide(); e.target.value = ''
+    if (!file || s?.q?.kind !== 'pin') return
+    $('saved').textContent = 'Laddar upp bilden…'
+    try {
+      const { url, ratio, kb } = await uploadImage(file, quiz.id)
+      edit(() => { s.q.img = url; s.q.ar = Math.round(1000 / ratio) / 1000; s.q.x = null; s.q.y = null })
+      toast(`Bilden är uppladdad (${kb} kB)`)
+    } catch (err) { toast(nice(err)); $('saved').textContent = 'Bilden kom inte upp' }
+  })
+  $('panel').addEventListener('click', e => {
+    const box = e.target.closest('.pinedit.on .pinbox'), q = slide()?.q; if (!box || q?.kind !== 'pin') return
+    const b = box.getBoundingClientRect(), r = v => Math.round(Math.max(0, Math.min(100, v)) * 10) / 10
+    edit(() => { q.x = r((e.clientX - b.left) / b.width * 100); q.y = r((e.clientY - b.top) / b.height * 100) })
+  })
   $('panel').addEventListener('change', e => {
+    if (e.target.dataset.f === 'pn') { drawPanel(); return }
     const f = e.target.dataset.f, q = slide()?.q; if (!q) return
     if (f === 'srows') edit(() => { q.rows = e.target.value; segFix(q) })
     if (f === 'sany') edit(() => { q.any = e.target.checked })

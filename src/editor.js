@@ -18,7 +18,12 @@ export function check(rounds) {
     r.questions.forEach((q, j) => {
       const Q = `${R}, fråga ${j + 1}`
       if (!q.label.trim()) errs.push(`${Q}: frågetexten saknas`)
-      if (q.layout?.slider) {
+      if (q.layout?.pin) {
+        const [x, y, g, yl] = q.facit
+        if (!q.layout.pin.img) errs.push(`${Q}: ladda upp en bild`)
+        else if (x == null || y == null) errs.push(`${Q}: klicka på bilden där rätt svar är`)
+        else if (!(g >= 0) || !(yl >= g)) errs.push(`${Q}: den gula ringen måste vara minst lika stor som den gröna`)
+      } else if (q.layout?.slider) {
         const { min, max, step } = q.layout.slider, [v, g, y] = q.facit
         if (!(min < max)) errs.push(`${Q}: reglagets min måste vara mindre än max`)
         else if (!(step > 0) || (max - min) / step > 100000) errs.push(`${Q}: reglagets steg är för litet`)
@@ -52,7 +57,7 @@ export const clean = rounds => rounds.map(r => ({
   title: r.title.trim(),
   questions: r.questions.map(q => q.kind === 'mc'
     ? { ...q, label: q.label.trim(), options: q.options.map(o => o.trim()).filter(Boolean), facit: q.facit.trim() }
-    : { ...q, label: q.label.trim(), fields: q.fields.map(f => f.trim()), facit: q.layout?.slider ? [...q.facit] : q.facit.map(f => f.trim()) })
+    : { ...q, label: q.label.trim(), fields: q.fields.map(f => f.trim()), facit: q.layout?.slider || q.layout?.pin ? [...q.facit] : q.facit.map(f => f.trim()) })
 }))
 
 export async function editorView(app, quiz) {

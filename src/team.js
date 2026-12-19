@@ -2,9 +2,9 @@
 import QRCode from 'qrcode'
 import { sb, ensurePlayer } from './supabase.js'
 import { esc, nice, toast, call, qlabel } from './ui.js'
-import { fx, linesTxt, isOrd, isSld, sldFmt } from './grade.js'
+import { fx, linesTxt, isOrd, isSld, isPin, sldFmt } from './grade.js'
 import { showSlideIn } from './slides.js'
-import { cardHTML, optsHTML, ordHTML, sldHTML, sldSnap, MEMBER_COLORS, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD } from './qcards.js'
+import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, sldSnap, MEMBER_COLORS, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, pinBoardHTML } from './qcards.js'
 
 export async function teamApp(app, quizCode, teamCode) {
   await ensurePlayer()
@@ -233,7 +233,7 @@ function teamView(app, me) {
       if (d?.mode === 'reveal') {
         const q = S.questions.find(x => x.label === d.label)
         const row = (d.rows || []).find(r => r.team === S.team.name)
-        const max = d.kind === 'mc' ? 1 : (d.fields || []).length || 1
+        const max = d.kind === 'mc' || d.layout?.pin ? 1 : (d.fields || []).length || 1
         const pts = row?.points == null ? null : Number(row.points)
         if (q && pts != null) { revealed[q.id] = { points: pts, max }; sessionStorage.setItem(`avslojat-${me.team_id}`, JSON.stringify(revealed)) }
         const f = row?.final
@@ -244,8 +244,8 @@ function teamView(app, me) {
         const msg = pts == null ? 'Värdarna rättar fortfarande' : pts >= max ? `Rätt! +${fx(pts)} p` : pts > 0 ? `Delvis rätt, +${fx(pts)} p` : 'Tyvärr, 0 p'
         top = `<div class="reveal ${cls}" data-k="${esc(d.label)}:${pts}">
           <div class="ql">${esc(q ? qlabel(q) : d.label)}</div>
-          <p class="rl">Rätt svar</p><div class="rfacit">${esc(facit)}</div>
-          <p class="rl">Ert svar</p><div class="rans">${esc(ans)}</div>
+          ${d.layout?.pin ? pinBoardHTML(d.layout, d.facit, f?.length ? [{ label: 'Ert svar', x: f[0], y: f[1], cls }] : []) : `<p class="rl">Rätt svar</p><div class="rfacit">${esc(facit)}</div>`}
+          ${d.layout?.pin ? '' : `<p class="rl">Ert svar</p><div class="rans">${esc(ans)}</div>`}
           <div class="rres">${msg}</div></div>`
       }
       // Rita bara om avslöjandet när det är nytt, så animationen inte spelas om i onödan
@@ -253,7 +253,7 @@ function teamView(app, me) {
       if (oldKey && oldKey === newKey) top = el.querySelector('.reveal').outerHTML
       el.innerHTML = top + S.questions.map(q => {
         let txt = 'Blankt'
-        if (isSld(q)) { const v = sldFinal(q); if (v != null) txt = sldFmt(q.layout, v) }
+        if (isSld(q) || isPin(q)) { const v = sldFinal(q); if (v != null) txt = isPin(q) ? '📍 Nålen är satt' : sldFmt(q.layout, v[0]) }
         else if (q.kind === 'text') { const v = S.answers[q.id]?.vals || []; if (v.some(x => x.trim())) txt = q.layout ? linesTxt(q.layout, v, ' · ') : q.fields.map((f, k) => `${f}: ${v[k] || '–'}`).join(' · ') }
         else { const res = mcResult(q); if (res.ans) txt = res.ans }
         const rv = revealed[q.id]
@@ -268,19 +268,20 @@ function teamView(app, me) {
     if (!st) return
     const isCap = captainId() === me.member_id
     const a = S.answers[q.id] || { vals: [], approved_by: [], locked_at: null }
-    if (isSld(q)) {
+    if (isSld(q) || isPin(q)) {
+      const pin = isPin(q)
       const locked = !!a.locked_at, props = sldProps(q), mine = props.find(p => p.member_id === me.member_id)
       const vs = S.votes.filter(v => v.question_id === q.id)
-      if (sldDrag !== q.id) $(`o-${q.id}`).innerHTML = sldHTML(q, props, { me: me.member_id, nameOf, colorOf, votes: vs, isCap, final: locked ? Number(a.vals?.[0]) : null })
-      if (locked) { st.innerHTML = `<span class="ok">Låst: ${esc(sldFmt(q.layout, a.vals?.[0]))} (${esc(a.locked_reason)}).</span>`; bt.innerHTML = ''; return }
+      if (sldDrag !== q.id) $(`o-${q.id}`).innerHTML = (pin ? pinHTML : sldHTML)(q, props, { me: me.member_id, nameOf, colorOf, votes: vs, isCap, final: locked ? (a.vals || []).map(Number) : null })
+      if (locked) { st.innerHTML = `<span class="ok">Låst: ${pin ? 'nålen är satt' : esc(sldFmt(q.layout, a.vals?.[0]))} (${esc(a.locked_reason)}).</span>`; bt.innerHTML = ''; return }
       const act = active(), need = Math.floor(act.length / 2) + 1, nl = props.filter(p => p.locked_at).length
       const voted = act.filter(m => vs.some(v => v.member_id === m.id)).length
-      st.innerHTML = !props.length ? esc(EMPTY_SLD)
+      st.innerHTML = !props.length ? esc(pin ? EMPTY_PIN : EMPTY_SLD)
         : !nl ? 'Lås ett förslag så att laget kan rösta på det.'
         : voted >= act.length && act.length > 1 ? `<span class="msg">Ingen har majoritet. ${isCap ? 'Du är kapten och väljer med Välj.' : `Kaptenen ${esc(nameOf(captainId()))} väljer.`}</span>`
         : `${need} ${need === 1 ? 'röst' : 'röster'} låser lagets svar. ${voted} av ${act.length} har röstat.`
       bt.innerHTML = !mine ? `<button class="pri" data-act="sadd" data-q="${q.id}">➕ Lägg ett förslag</button>`
-        : !mine.locked_at ? `<button class="sec" data-act="sstep" data-d="-1" data-q="${q.id}" aria-label="Minska">−</button><button class="sec" data-act="sstep" data-d="1" data-q="${q.id}" aria-label="Öka">+</button>
+        : !mine.locked_at ? `${pin ? '' : `<button class="sec" data-act="sstep" data-d="-1" data-q="${q.id}" aria-label="Minska">−</button><button class="sec" data-act="sstep" data-d="1" data-q="${q.id}" aria-label="Öka">+</button>`}
             <button class="pri" data-act="slock" data-q="${q.id}">🔒 Lås mitt förslag</button><button class="link" data-act="sdel" data-q="${q.id}">Ta bort</button>`
         : `<button class="link" data-act="sdel" data-q="${q.id}">Ta bort mitt förslag och lägg ett nytt</button>`
       return
@@ -377,42 +378,45 @@ function teamView(app, me) {
   const sldPending = {}, sldTimers = {}
   let sldDrag = null
   const colorOf = id => MEMBER_COLORS[Math.max(0, S.members.findIndex(m => m.id === id)) % MEMBER_COLORS.length]
-  const sldProps = q => S.props.filter(p => p.question_id === q.id).map(p => p.member_id === me.member_id && sldPending[q.id] != null ? { ...p, vals: [sldPending[q.id]] } : p)
+  const sldProps = q => S.props.filter(p => p.question_id === q.id).map(p => p.member_id === me.member_id && sldPending[q.id] != null ? { ...p, vals: sldPending[q.id] } : p)
     .sort((a, b) => (a.created_at < b.created_at ? -1 : 1))
   // Lagets svar om rundan stängs nu: det låsta, annars kaptenens förslag, annars det låsta med flest röster
   function sldFinal(q) {
     const a = S.answers[q.id]
-    if (a?.locked_at && a.vals?.length) return Number(a.vals[0])
+    if (a?.locked_at && a.vals?.length) return a.vals.map(Number)
     const n = p => S.votes.filter(v => v.question_id === q.id && v.choice === p.member_id).length
     const ps = sldProps(q).sort((x, y) => (y.member_id === captainId()) - (x.member_id === captainId()) || !!y.locked_at - !!x.locked_at || n(y) - n(x))
-    return ps.length ? Number(ps[0].vals[0]) : null
+    return ps.length ? ps[0].vals.map(Number) : null
   }
+  // v = [värde] för reglage, [x, y] i procent för fäst svar
   function sldSet(q, v) {
-    v = sldSnap(q.layout, v)
+    v = isPin(q) ? v.map(x => Math.round(Math.max(0, Math.min(100, x)) * 100) / 100) : [sldSnap(q.layout, v[0])]
     const p = S.props.find(x => x.question_id === q.id && x.member_id === me.member_id)
     if (!p || p.locked_at) return
     sldPending[q.id] = v
-    const el = document.querySelector(`#o-${q.id} .sldmark.mine`)
+    const el = document.querySelector(`#o-${q.id} .mine`)
     if (sldDrag === q.id && el) {   // under dragningen flyttas bara markören, så fingret behåller greppet
-      const sl = q.layout.slider; el.style.left = `${(v - sl.min) / (sl.max - sl.min) * 100}%`; el.querySelector('.sldv').textContent = sldFmt(q.layout, v)
+      if (isPin(q)) { el.style.left = `${v[0]}%`; el.style.top = `${v[1]}%` }
+      else { const sl = q.layout.slider; el.style.left = `${(v[0] - sl.min) / (sl.max - sl.min) * 100}%`; el.querySelector('.sldv').textContent = sldFmt(q.layout, v[0]) }
     } else updateCard(q)
     if (!sldTimers[q.id]) sldTimers[q.id] = setTimeout(sldSend, 250, q)
   }
   async function sldSend(q) {
     sldTimers[q.id] = null
     const v = sldPending[q.id]; if (v == null) return
-    try { await call('propose', { p_question: q.id, p_vals: [v] }) } catch {}
+    try { await call('propose', { p_question: q.id, p_vals: v }) } catch {}
     const p = S.props.find(x => x.question_id === q.id && x.member_id === me.member_id)
-    if (sldPending[q.id] === v && !sldTimers[q.id]) { if (p) p.vals = [v]; delete sldPending[q.id] }
+    if (sldPending[q.id] === v && !sldTimers[q.id]) { if (p) p.vals = v; delete sldPending[q.id] }
   }
   async function sldFlush(q) { clearTimeout(sldTimers[q.id]); await sldSend(q) }
   app.addEventListener('pointerdown', e => {
-    const tr = e.target.closest('.sldtrack.grab'); if (!tr) return
+    const tr = e.target.closest('.sldtrack.grab, .pinbox.grab'); if (!tr) return
     const q = S.questions.find(x => x.id === tr.dataset.q); if (!q) return
     e.preventDefault()
     sldDrag = q.id
     const sl = q.layout.slider
-    const at = ev => { const b = tr.getBoundingClientRect(); return sl.min + (ev.clientX - b.left) / b.width * (sl.max - sl.min) }
+    const at = ev => { const b = tr.getBoundingClientRect()
+      return isPin(q) ? [(ev.clientX - b.left) / b.width * 100, (ev.clientY - b.top) / b.height * 100] : [sl.min + (ev.clientX - b.left) / b.width * (sl.max - sl.min)] }
     sldSet(q, at(e))
     const onMove = ev => sldSet(q, at(ev))
     const onUp = () => {
@@ -470,7 +474,7 @@ function teamView(app, me) {
     const b = e.target.closest('[data-act]')
     if (!b) return
     const qid = b.dataset.q, q = S.questions.find(x => x.id === qid)
-    if (b.dataset.act === 'sstep') { const p = sldProps(q).find(x => x.member_id === me.member_id); if (p) sldSet(q, Number(p.vals[0]) + q.layout.slider.step * +b.dataset.d); return }
+    if (b.dataset.act === 'sstep') { const p = sldProps(q).find(x => x.member_id === me.member_id); if (p) sldSet(q, [Number(p.vals[0]) + q.layout.slider.step * +b.dataset.d]); return }
     if (b.dataset.act === 'up' || b.dataset.act === 'down') { const i = +b.dataset.i; ordSet(q, move(ordCur(q), i, i + (b.dataset.act === 'up' ? -1 : 1))); return }
     b.disabled = true
     try {
@@ -480,10 +484,10 @@ function teamView(app, me) {
         else if (!S.answers[qid]?.vals?.length) await call('set_answer_order', { p_question: qid, p_vals: ordCur(q) })
       }
       if (b.dataset.act === 'sadd') {
-        const sl = q.layout.slider, v = sldSnap(q.layout, (sl.min + sl.max) / 2)
-        S.props.push({ question_id: qid, member_id: me.member_id, team_id: me.team_id, vals: [v], locked_at: null, created_at: new Date().toISOString() })
+        const sl = q.layout.slider, v = isPin(q) ? [50, 50] : [sldSnap(q.layout, (sl.min + sl.max) / 2)]
+        S.props.push({ question_id: qid, member_id: me.member_id, team_id: me.team_id, vals: v, locked_at: null, created_at: new Date().toISOString() })
         updateCard(q)
-        await call('propose', { p_question: qid, p_vals: [v] })
+        await call('propose', { p_question: qid, p_vals: v })
       }
       if (b.dataset.act === 'slock') {
         await sldFlush(q)
