@@ -7,7 +7,8 @@ import { snapshot, diffOps, applyOps } from './deckops.js'
 import { createCollab } from './collab.js'
 import { check, clean } from './editor.js'
 import { toSave } from './quizformat.js'
-import { FONTS, TRANSITIONS, slideHTML, blankSlide, blankQ, textItem, setKind, applyBinds, quizFromDeck, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uploadVideo, parseVideoLink, videoItem, VIDEO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
+import { cardHTML, optsHTML, EMPTY_TEXT, EMPTY_MC } from './qcards.js'
+import { FONTS, TRANSITIONS, slideHTML, showSlideIn, blankSlide, blankQ, QTYPES, TF, textItem, setKind, applyBinds, quizFromDeck, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uploadVideo, parseVideoLink, videoItem, VIDEO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const round = v => Math.round(v * 100) / 100
@@ -40,7 +41,7 @@ export async function presenterView(app, quiz, user) {
     <div class="ptools" id="tools"></div>
     <div class="pz">
       <aside class="thumbs" id="thumbs"></aside>
-      <div class="pmain"><div class="ed-stage" id="stage"></div>
+      <div class="pmain"><div class="stagerow"><div class="ed-stage" id="stage"></div><div class="phone" id="phone" hidden></div></div>
         <p class="mut hint">Dra för att flytta, och i det gula hörnet för att ändra storlek. Dubbelklicka på en text för att skriva. Högerklicka för fler val. Dra in eller klistra in bilder direkt. Ctrl+Z ångrar.</p>
         <label for="notes" class="noteslbl">🗒️ Anteckningar till värden <span class="mut">(syns bara i värdvyn under kvällen)</span></label>
         <textarea id="notes" rows="4" placeholder="Pratmanus, ledtrådar, roliga fakta…"></textarea></div>
@@ -155,14 +156,43 @@ export async function presenterView(app, quiz, user) {
         <p>Lägg till slajdar till vänster. Börja gärna med en rundstart och sedan frågorna. ${oldCount && !deck.quizInSlides ? `Du kan också hämta in de ${oldCount} frågor som redan finns i quizet.` : ''}</p>
         <div class="row">${oldCount && !deck.quizInSlides ? `<button class="pri small" data-a="import">Hämta in quizets ${oldCount} frågor</button>` : `<button class="pri small" data-a="add" data-v="round">+ Rundstart</button>`}
           <button class="sec" data-a="add" data-v="slide">+ Vanlig slajd</button></div></div>`
-      return
+      drawPhone(); return
     }
     $('stage').innerHTML = slideHTML(s)
     const el = $('stage').querySelector(`.si[data-i="${sel}"]`)
     if (el) { el.classList.add('sel'); el.insertAdjacentHTML('beforeend', '<span class="hdl" data-h="1"></span>') }
     $('stage').append(peerLayer)
-    markPeers(); announce()
+    markPeers(); announce(); drawPhone()
   }
+
+  // 📱 Mobilvy: slajden och frågan som lagen ser dem i telefonen, ritade med samma kod som i telefonerna
+  let mobile = localStorage.getItem('mobilvy') === '1'
+  function drawPhone() {
+    const el = $('phone'), s = slide()
+    el.hidden = !mobile
+    $('stage').closest('.stagerow').classList.toggle('mob', mobile)
+    if (!mobile) return
+    let card = ''
+    if (s && kindOf(s) === 'question' && s.q) {
+      const d = s.q, q = { id: 'pv', kind: d.kind === 'text' ? 'text' : 'mc', fields: d.fields, options: d.kind === 'tf' ? [...TF] : d.options.filter(o => o.trim()) }
+      card = cardHTML(q, `Fråga ${s.ref?.q || ''} · ${d.label || 'Frågan'}`).replace('class="card"', 'class="card now"')
+    }
+    el.innerHTML = `<div class="phtop">Quizappen</div><div class="phbody">
+        <p class="kick">Ditt lag</p><div class="mslide"></div>${card ||
+        `<p class="mut phnote">${s ? (kindOf(s) === 'round' ? 'Rundstarten visas bara som bild. Frågorna dyker upp under bilden när ni öppnar rundan i Kör quiz.' : 'En vanlig slajd visas bara som bild i telefonen.') : ''}</p>`}
+        ${card ? '<p class="mut phnote">I telefonen ligger rundans alla frågor under varandra. Frågan som visas på storbilden får en gul ram.</p>' : ''}</div>`
+    if (s) showSlideIn(el.querySelector('.mslide'), s, { animate: false, simple: true })
+    if (card) {
+      const q = s.q
+      if (q.kind === 'text') $('s-pv').textContent = EMPTY_TEXT
+      else { $('o-pv').innerHTML = optsHTML({ kind: 'mc', options: q.kind === 'tf' ? [...TF] : q.options.filter(o => o.trim()), id: 'pv' }, [], null, () => ''); $('s-pv').textContent = EMPTY_MC }
+    }
+  }
+  // Testa knapparna i mobilvyn: bara här, inget sparas
+  $('phone').addEventListener('click', e => {
+    const b = e.target.closest('.opt'); if (!b) return
+    b.parentElement.querySelectorAll('.opt').forEach(o => o.classList.toggle('sel', o === b))
+  })
 
   // Små ikoner för justeringen. Klick på ikonen fäller ut de andra valen.
   const ICON = {
@@ -188,7 +218,8 @@ export async function presenterView(app, quiz, user) {
             <span class="mut" id="usage">${usage == null ? '' : usageText()}</span></span>` : ''}</span></div>
       <div class="pgroup"><label class="pcol">Bakgrund <input type="color" data-f="bg" value="${esc(s.bg || DEFAULT_BG)}"></label>
         <button class="sec" data-a="bgimg">${s.bgImage ? 'Byt bakgrundsbild' : 'Bakgrundsbild'}</button>
-        ${s.bgImage ? '<button class="ico" data-a="bgoff" aria-label="Ta bort bakgrundsbilden">✕</button>' : ''}</div></div>
+        ${s.bgImage ? '<button class="ico" data-a="bgoff" aria-label="Ta bort bakgrundsbilden">✕</button>' : ''}</div>
+      <div class="pgroup"><button class="${mobile ? 'veto' : 'sec'}" data-a="mob" aria-pressed="${mobile}" title="Se hur slajden och frågan blir i lagens telefoner">📱 Mobilvy</button></div></div>
       <div class="prow">${it ? `<div class="pgroup sel">
         ${it.type === 'text' ? `
           <select data-f="font" class="fontsel" aria-label="Typsnitt">${FONTS.map(f => `<option value="${f}" ${(it.font || 'Rubik') === f ? 'selected' : ''}>${f}</option>`).join('')}</select>
@@ -229,7 +260,8 @@ export async function presenterView(app, quiz, user) {
     else {
       const q = s.q
       body = `
-        <div class="seg">${[['text', 'Fritext'], ['mc', 'Flerval']].map(([v, l]) => `<button class="${q.kind === v ? 'on' : ''}" data-a="qkind" data-v="${v}" ${dis}>${l}</button>`).join('')}</div>
+        <label>Typ av fråga</label>
+        <div class="qtypes">${QTYPES.map(([v, ic, l, d]) => `<button class="${q.kind === v ? 'on' : ''}" data-a="qkind" data-v="${v}" title="${d}" aria-pressed="${q.kind === v}" ${dis}><span class="qic">${ic}</span>${l}</button>`).join('')}</div>
         <label for="pl">Frågan <span class="mut">(syns också i mobilen)</span></label>
         <textarea id="pl" data-f="label" rows="2" placeholder="Vem sjöng Euphoria?" ${dis}>${esc(q.label)}</textarea>
         ${q.kind === 'text' ? `
@@ -239,6 +271,10 @@ export async function presenterView(app, quiz, user) {
             <input class="facit" data-f="facit" data-k="${i}" value="${esc(q.facit[i] || '')}" placeholder="Rätt svar" aria-label="Rätt svar" ${dis}>
             ${q.fields.length > 1 && !dis ? `<button class="ico" data-a="fdel" data-k="${i}" aria-label="Ta bort fältet">✕</button>` : ''}</div>`).join('')}
           ${q.fields.length < 4 && !dis ? `<button class="link" data-a="fadd">+ Ett svarsfält till${q.fields.length === 1 ? ' (t.ex. låt och artist)' : ''}</button>` : ''}`
+        : q.kind === 'tf' ? `
+          <label>Rätt svar</label>
+          <div class="tfpick">${TF.map((o, i) => `<button class="${q.facit === o ? 'on' : ''} ${i ? 'no' : 'yes'}" data-a="tfright" data-v="${o}" aria-pressed="${q.facit === o}" ${dis}>${i ? '✗' : '✓'} ${o}</button>`).join('')}</div>
+          ${q.facit ? '' : '<p class="mut">Välj om påståendet är sant eller falskt.</p>'}`
         : `
           <label>Alternativ <span class="mut">(klicka i rundeln vid rätt svar)</span></label>
           ${q.options.map((o, i) => `<div class="frow">
@@ -333,6 +369,8 @@ export async function presenterView(app, quiz, user) {
     if (a === 'qkind' && q && q.kind !== b.dataset.v) return edit(() => { s.q = blankQ(b.dataset.v, q.label); setKind(s, 'question') })
     if (a === 'fadd') return edit(() => { if (q.fields.length === 1 && q.fields[0] === 'Svar') q.fields[0] = 'Låt'; q.fields.push(q.fields.length === 1 ? 'Artist' : ''); q.facit.push('') })
     if (a === 'fdel') return edit(() => { q.fields.splice(+b.dataset.k, 1); q.facit.splice(+b.dataset.k, 1); if (q.fields.length === 1) q.fields[0] = 'Svar' })
+    if (a === 'mob') { mobile = !mobile; localStorage.setItem('mobilvy', mobile ? '1' : '0'); drawTools(); drawPhone(); return }
+    if (a === 'tfright') return edit(() => { q.facit = b.dataset.v })
     if (a === 'oadd') return edit(() => { q.options.push('') })
     if (a === 'odel') return edit(() => { if (q.facit === q.options[+b.dataset.k]) q.facit = ''; q.options.splice(+b.dataset.k, 1) })
     // Texter och bilder på slajden

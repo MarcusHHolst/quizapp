@@ -86,9 +86,19 @@ export function slideHTML(s) {
 
 export const textItem = (text, o = {}) => ({ type: 'text', x: 10, y: 38, w: 80, h: 24, text, size: 5, color: '#ffffff', align: 'center', bold: true, ...o })
 export const blankSlide = (kind = 'slide') => ({ id: uid(), kind, bg: DEFAULT_BG, bgImage: null, items: [] })
+// Frågetyperna i redigeraren: [typ, ikon, namn, förklaring]
+export const QTYPES = [
+  ['text', '✏️', 'Fritext', 'Laget skriver svaret i ett eller flera fält'],
+  ['mc', '☑️', 'Flerval', 'Laget röstar, majoriteten vinner'],
+  ['tf', '⚖️', 'Sant/falskt', 'Två stora knappar, majoriteten vinner']]
+// Sant/falskt är ett flerval med två fasta alternativ, så lagen och rättningen behandlar det som flerval
+export const TF = ['Sant', 'Falskt']
+export const isChoice = q => q?.kind === 'mc' || q?.kind === 'tf'
 export const blankQ = (kind = 'text', label = '') => kind === 'mc'
   ? { kind: 'mc', label, fields: [], facit: '', options: ['', '', ''] }
+  : kind === 'tf' ? { kind: 'tf', label, fields: [], facit: '', options: [...TF] }
   : { kind: 'text', label, fields: ['Svar'], facit: [''], options: [] }
+const deckQ = q => q.kind === 'mc' && q.options.length === 2 && q.options[0] === TF[0] && q.options[1] === TF[1] ? 'tf' : q.kind
 
 // Texter som hänger ihop med frågan: ändras frågan i panelen ändras texten på slajden
 const nrItem = () => textItem('Fråga', { x: 5, y: 5, w: 40, h: 10, size: 2.6, align: 'left', color: '#ffcf33', bind: 'nr' })
@@ -102,8 +112,8 @@ export function setKind(s, kind) {
   const empty = !s.items.length
   if (kind === 'question') {
     s.q ||= blankQ()
-    if (empty) s.items.push(nrItem(), labelItem(s.q.kind === 'mc'))
-    if (s.q.kind === 'mc' && !s.items.some(i => i.bind === 'options') && s.items.some(i => i.bind === 'label')) s.items.push(optItem())
+    if (empty) s.items.push(nrItem(), labelItem(isChoice(s.q)))
+    if (isChoice(s.q) && !s.items.some(i => i.bind === 'options') && s.items.some(i => i.bind === 'label')) s.items.push(optItem())
   }
   if (kind === 'round' && empty) s.items.push(titleItem())
 }
@@ -113,7 +123,7 @@ export function applyBinds(deck) {
   for (const s of deck.slides) for (const it of s.items) {
     if (!it.bind) continue
     if (it.bind === 'label' && s.q) it.text = s.q.label || 'Skriv frågan i panelen till höger'
-    if (it.bind === 'options' && s.q) it.text = s.q.kind === 'mc' ? s.q.options.filter(o => o.trim()).map((o, k) => `${'ABCDEF'[k]}. ${o}`).join('\n') : ''
+    if (it.bind === 'options' && s.q) it.text = s.q.kind === 'tf' ? 'Sant eller falskt?' : s.q.kind === 'mc' ? s.q.options.filter(o => o.trim()).map((o, k) => `${'ABCDEF'[k]}. ${o}`).join('\n') : ''
     if (it.bind === 'nr') it.text = s.kind === 'question' && s.ref?.q ? `Fråga ${s.ref.q}` : 'Fråga'
     if (it.bind === 'title') it.text = s.kind === 'round' ? (s.title || 'Rundans namn') : it.text
   }
@@ -130,8 +140,8 @@ export function quizFromDeck(deck) {
     else if (s.kind === 'question') {
       if (!r) { r = { title: 'Runda 1', questions: [] }; rounds.push(r) }
       const q = s.q || blankQ()
-      r.questions.push(q.kind === 'mc'
-        ? { kind: 'mc', label: q.label, fields: [], facit: q.facit || '', options: [...q.options] }
+      r.questions.push(isChoice(q)
+        ? { kind: 'mc', label: q.label, fields: [], facit: q.facit || '', options: q.kind === 'tf' ? [...TF] : [...q.options] }
         : { kind: 'text', label: q.label, fields: [...q.fields], facit: [...q.facit], options: [] })
       s.ref = { r: rounds.length, q: r.questions.length }
     } else if (r) s.ref = { r: rounds.length }
@@ -147,7 +157,7 @@ export function slidesFromQuiz(rounds) {
     r.questions.forEach(q => {
       const s = blankSlide('question')
       s.q = q.kind === 'mc'
-        ? { kind: 'mc', label: q.label.replace(/^Fråga \d+ · /, ''), fields: [], facit: q.facit, options: [...q.options] }
+        ? { kind: deckQ(q), label: q.label.replace(/^Fråga \d+ · /, ''), fields: [], facit: q.facit, options: [...q.options] }
         : { kind: 'text', label: q.label.replace(/^Fråga \d+ · /, ''), fields: [...q.fields], facit: [...q.facit], options: [] }
       setKind(s, 'question'); out.push(s)
     })

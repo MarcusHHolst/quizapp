@@ -4,6 +4,7 @@ import { sb, ensurePlayer } from './supabase.js'
 import { esc, nice, toast, call, qlabel } from './ui.js'
 import { fx } from './grade.js'
 import { showSlideIn } from './slides.js'
+import { cardHTML, optsHTML, EMPTY_TEXT, EMPTY_MC } from './qcards.js'
 
 export async function teamApp(app, quizCode, teamCode) {
   await ensurePlayer()
@@ -163,18 +164,7 @@ function teamView(app, me) {
     updateAll()
   }
 
-  function buildCard(q) {
-    if (q.kind === 'text') return `
-      <div class="card" id="c-${q.id}"><div class="ql">${esc(qlabel(q))}</div>
-        ${q.fields.map((f, k) => `<label for="f-${q.id}-${k}">${esc(f)}</label>
-          <input id="f-${q.id}-${k}" data-q="${q.id}" data-k="${k}" maxlength="100" autocomplete="off" autocapitalize="sentences">
-          <div class="typing" id="t-${q.id}-${k}"></div>`).join('')}
-        <p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div>`
-    return `
-      <div class="card" id="c-${q.id}"><div class="ql">${esc(qlabel(q))}</div>
-        <div class="opts" id="o-${q.id}"></div>
-        <p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div>`
-  }
+  const buildCard = q => cardHTML(q, qlabel(q))
 
   // Räkna ut lagets flervalssvar på samma sätt som databasen gör när rundan stängs
   function mcResult(q) {
@@ -283,7 +273,7 @@ function teamView(app, me) {
       })
       const has = (a.vals || []).some(v => v.trim())
       if (locked) { st.innerHTML = `<span class="ok">Låst: ${esc(a.locked_reason)}.</span>`; bt.innerHTML = ''; return }
-      if (!has) { st.textContent = 'Skriv svaret här. Alla i laget ser det direkt.'; bt.innerHTML = ''; return }
+      if (!has) { st.textContent = EMPTY_TEXT; bt.innerHTML = ''; return }
       const act = active(), ok = act.filter(m => a.approved_by.includes(m.id))
       st.textContent = `${a.updated_by ? `Senast skrivet av ${a.updated_by === me.member_id ? 'dig' : nameOf(a.updated_by)} · ` : ''}Godkänt av ${ok.length} av ${act.length}${ok.length ? ': ' + ok.map(m => m.name).join(', ') : ''}`
       bt.innerHTML = (a.approved_by.includes(me.member_id)
@@ -295,12 +285,9 @@ function teamView(app, me) {
     // Flerval
     const res = mcResult(q)
     const mine = res.vs.find(v => v.member_id === me.member_id)?.choice
-    $(`o-${q.id}`).innerHTML = q.options.map((o, i) => {
-      const who = res.vs.filter(v => v.choice === o).map(v => esc(nameOf(v.member_id)))
-      return `<button class="opt${mine === o ? ' sel' : ''}" data-act="vote" data-q="${q.id}" data-i="${i}">${esc(o)}<span>${who.length ? who.join(', ') : '&nbsp;'}</span></button>`
-    }).join('')
+    $(`o-${q.id}`).innerHTML = optsHTML(q, res.vs, mine, nameOf)
     const cap = esc(nameOf(captainId()))
-    if (!res.ans) { st.textContent = 'Alla markerar det de tror på. Majoriteten vinner.'; bt.innerHTML = ''; return }
+    if (!res.ans) { st.textContent = EMPTY_MC; bt.innerHTML = ''; return }
     if (!res.tied) { st.innerHTML = `<span class="ok">Lagets svar just nu: ${esc(res.ans)} (majoritet)</span>`; bt.innerHTML = ''; return }
     st.innerHTML = res.open
       ? `<span class="msg">Ni står lika mellan ${res.tied.map(esc).join(' och ')}. ${isCap ? 'Du är kapten och avgör:' : `Kaptenen ${cap} avgör.`}</span>`

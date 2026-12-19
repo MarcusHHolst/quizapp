@@ -118,3 +118,9 @@ Redigeraren sparar bara det som ändrats, slajd för slajd (`patch_presentation`
 `supabase/migrations/016_kamera.sql` ska köras. I Kör quiz finns **📷 Kamera** bredvid Öppna storbilden. Den visar en QR-kod som valfri telefon (Android eller iPhone) skannar. Tryck på Starta på telefonen och tillåt kameran. **Byt kamera** växlar mellan fram- och bakkameran. Inget ljud skickas.
 
 Bilden går direkt från telefonen till storbildsfönstret med WebRTC, samma teknik som videosamtal. Supabase används bara för att de ska hitta varandra. Storbildsfönstret måste vara öppet i samma webbläsare som Kör quiz, eftersom QR-koden innehåller en hemlig kod som bara den datorn har. **Visa kameran på storbilden** växlar dit, och **Tillbaka** hamnar där ni var innan. Det fungerar bäst när telefonen och datorn är på samma wifi.
+
+## Frågetyper med ikoner, Sant/falskt och mobilvy (bit 15)
+
+Ingen ny migration. I panelen till höger väljer du frågetyp med ikonknappar: ✏️ Fritext, ☑️ Flerval och ⚖️ Sant/falskt. Fler typer kommer (Segment, Ordning, Reglage, Fäst svar). Sant/falskt är ett flerval med två fasta alternativ, så lagen röstar och majoriteten vinner, och kaptenen avgör vid lika. I telefonen blir det två stora knappar, grön och röd.
+
+**📱 Mobilvy** i verktygsraden visar en telefon bredvid slajden, med bilden och frågekortet som lagen ser dem. Korten ritas med samma kod som i telefonerna (`src/qcards.js`). Du kan trycka på knapparna i mobilvyn för att prova, men inget sparas.
