@@ -424,3 +424,15 @@ body.big.nocursor,body.big.nocursor *{cursor:none}
 .aclip.playing .aplay.paus{background:var(--card);border-color:var(--line)}
 .vlinkrow input{flex:1;min-width:0}
 .vlinkrow button{flex:none;min-height:40px;padding:6px 14px}
+
+/* Tillsammans: andra värdar i redigeraren */
+.peerlayer{position:absolute;inset:0;pointer-events:none;z-index:30;overflow:visible}
+.pcursor{position:absolute;transform:translate(-2px,-2px);transition:left .08s linear,top .08s linear;display:flex;align-items:flex-start}
+.pcursor span{margin:14px 0 0 -4px;color:#fff;font-size:12px;font-weight:700;padding:1px 7px;border-radius:6px;white-space:nowrap;box-shadow:0 1px 4px #0005}
+.ed-stage .si.peersel{outline:2px solid var(--pc);outline-offset:1px;cursor:not-allowed}
+.peertag{position:absolute;left:-2px;top:0;transform:translateY(-100%);color:#fff;font:700 12px/1.6 Rubik,system-ui,sans-serif;padding:0 7px;border-radius:5px 5px 5px 0;white-space:nowrap;pointer-events:none;z-index:5}
+.tpeers{position:absolute;left:4px;bottom:4px;z-index:3;display:flex;gap:3px}
+.tpeers span{width:20px;height:20px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 1px 3px #0006}
+.who{display:inline}
+.wchip{display:inline-flex;align-items:center;gap:5px;margin-right:8px;font-weight:600;color:var(--ink)}
+.wchip i{width:10px;height:10px;border-radius:50%;display:inline-block}
