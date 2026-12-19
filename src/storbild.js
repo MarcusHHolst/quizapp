@@ -5,6 +5,7 @@ import { sb } from './supabase.js'
 import { esc } from './ui.js'
 import { fx, lines, sldFmt } from './grade.js'
 import { pinBoardHTML } from './qcards.js'
+import { flagSVG } from './flag.js'
 import { showSlideIn, activateVideos, controlVideo } from './slides.js'
 import { bigScreenChrome } from './screen.js'
 import { cameraReceiver } from './camera.js'
@@ -17,7 +18,8 @@ export async function bigScreen(app, quizCode) {
   async function refresh() {
     const { data, error } = await sb.rpc('public_display', { p_quiz_code: quizCode })
     if (error || !data) return
-    const key = JSON.stringify(data)
+    if (data.quiz_id && data.mode !== 'slide' && data.mode !== 'camera') await loadFlags(data.quiz_id)
+    const key = JSON.stringify(data) + JSON.stringify(flags)
     if (key === last) return
     last = key
     if (!quizId) { quizId = data.quiz_id; listen(); cameraReceiver(quizId, camVideo, s => camView.classList.toggle('live', s === 'connected')) }
@@ -59,6 +61,14 @@ export async function bigScreen(app, quizCode) {
     app.innerHTML = `<div class="${fresh ? 'anim' : ''}">${draw(data)}</div>`
   }
 
+  // Lagens flaggor (lag utan egen flagga får en utifrån namnet)
+  let flags = {}
+  async function loadFlags(id) {
+    const { data } = await sb.from('teams').select('name, flag').eq('quiz_id', id)
+    if (data) flags = Object.fromEntries(data.map(t => [t.name, t.flag]))
+  }
+  const tf = (name, cls = 'frow') => flagSVG(flags[name], name, cls)
+
   // Kamerabilden från telefonen. Ligger utanför resten så att anslutningen överlever omritningar.
   const camView = document.createElement('div'); camView.id = 'camview'
   camView.innerHTML = '<video playsinline muted autoplay></video><p class="camwait">Väntar på kameran… Skanna QR-koden under 📷 Kamera i Kör quiz.</p>'
@@ -87,11 +97,11 @@ export async function bigScreen(app, quizCode) {
   function draw(d) {
     if (d.mode === 'lobby') return `
       <div class="bl"><div><h1>${esc(d.title)}</h1><p class="sub">Skanna koden med mobilkameran och skapa ert lag</p>
-        <div class="tchips">${d.teams.map(t => `<span>${esc(t)}</span>`).join('')}</div></div>
+        <div class="tchips">${d.teams.map(t => `<span>${tf(t, 'fchip wave')}${esc(t)}</span>`).join('')}</div></div>
         <img class="bqr" src="${qr}" alt="QR-kod för att gå med"></div>`
     if (d.mode === 'status') return `
       <h1>${esc(d.round || 'Rundan')} pågår</h1><p class="sub">Fylld prick betyder låst svar</p>
-      ${d.rows.map(r => `<div class="brow"><span>${esc(r.team)}</span><span class="dots">${(r.states || []).map(s => `<i class="${s}"></i>`).join('')}</span></div>`).join('')}`
+      ${d.rows.map(r => `<div class="brow"><span>${tf(r.team)}${esc(r.team)}</span><span class="dots">${(r.states || []).map(s => `<i class="${s}"></i>`).join('')}</span></div>`).join('')}`
     if (d.mode === 'grading') return `<div class="bl"><div><h1>Värdarna rättar</h1><p class="sub">Snart avslöjas svaren</p></div></div>`
     if (d.mode === 'reveal') {
       const max = d.kind === 'mc' ? 1 : (d.fields || []).length || 1
@@ -101,7 +111,7 @@ export async function bigScreen(app, quizCode) {
         return `<p class="sub">${esc(d.label.replace(/^Fråga \d+ · /, ''))}</p>
           <div class="bpin">${pinBoardHTML(d.layout, d.facit, d.rows.map((r, i) => ({ label: r.team, x: r.final?.[0], y: r.final?.[1], cls: cls(pts(r)), delay: 0.8 + i * 0.6 })))}
           <div>${d.rows.map((r, i) => { const p = pts(r)
-            return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${esc(r.team)}</b><span>${r.final?.length ? '' : 'Blankt'}</span><b>${p == null ? '' : (p >= 1 ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}</div></div>`
+            return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${tf(r.team)}${esc(r.team)}</b><span>${r.final?.length ? '' : 'Blankt'}</span><b>${p == null ? '' : (p >= 1 ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}</div></div>`
       }
       // Reglage: facit på en linje med det gröna och gula spannet, och lagens svar som markörer
       if (d.layout?.slider) {
@@ -115,7 +125,7 @@ export async function bigScreen(app, quizCode) {
             ${d.rows.filter(has).map((r, i) => `<div class="bsm ${cls(pts(r))}" style="left:${pc(r.final[0])}%;--k:${i % 3};animation-delay:${0.8 + i * 0.6}s"><span>${esc(r.team)}</span></div>`).join('')}</div>
           <div class="bsends"><span>${esc(sldFmt(d.layout, sl.min))}</span><span>${esc(sldFmt(d.layout, sl.max))}</span></div>
           ${d.rows.map((r, i) => { const p = pts(r)
-            return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${esc(r.team)}</b><span>${has(r) ? esc(sldFmt(d.layout, r.final[0])) : 'Blankt'}</span><b>${p == null ? '' : (p >= 1 ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}`
+            return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${tf(r.team)}${esc(r.team)}</b><span>${has(r) ? esc(sldFmt(d.layout, r.final[0])) : 'Blankt'}</span><b>${p == null ? '' : (p >= 1 ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}`
       }
       // Segment: facit som en numrerad lista, och för lagen bara hur många rutor de fick rätt
       if (d.layout) {
@@ -124,20 +134,20 @@ export async function bigScreen(app, quizCode) {
         return `<p class="sub">${esc(d.label.replace(/^Fråga \d+ · /, ''))}</p>
           <ol class="segfacit c${(d.facit || []).length > (d.layout.order ? 5 : 10) ? 2 : 1}">${lines(d.layout, d.facit).map(l => `<li>${esc(l)}</li>`).join('')}</ol>
           ${d.rows.map((r, i) => { const p = pts(r)
-            return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${esc(r.team)}</b><span>${r.final == null || !r.final.some(Boolean) ? 'Blankt' : p == null ? '' : `${fx(p)} av ${max} ${d.layout.order ? 'på rätt plats' : 'rätt'}`}</span><b>${p == null ? '' : (p >= max ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}`
+            return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${tf(r.team)}${esc(r.team)}</b><span>${r.final == null || !r.final.some(Boolean) ? 'Blankt' : p == null ? '' : `${fx(p)} av ${max} ${d.layout.order ? 'på rätt plats' : 'rätt'}`}</span><b>${p == null ? '' : (p >= max ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}`
       }
       const facit = d.kind === 'mc' ? d.facit : (d.facit || []).join(' · ')
       const ans = f => f == null ? 'Blankt' : d.kind === 'mc' ? f : f.filter(Boolean).join(' · ') || 'Blankt'
       const cls = p => p == null ? '' : p >= max ? 'right' : p > 0 ? 'half' : 'wrong'
       return `<p class="sub">${esc(d.label.replace(/^Fråga \d+ · /, ''))}</p><div class="facit">${esc(facit)}</div>
         ${d.rows.map((r, i) => { const p = r.points == null ? null : Number(r.points)
-          return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${esc(r.team)}</b><span>${esc(ans(r.final))}</span><b>${p == null ? '' : (p >= max ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}`
+          return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${tf(r.team)}${esc(r.team)}</b><span>${esc(ans(r.final))}</span><b>${p == null ? '' : (p >= max ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}`
     }
     if (d.mode === 'podium') return podium(d.rows || [])
     if (d.mode === 'scores') {
       const mx = Math.max(1, ...d.rows.map(r => Number(r.points)))
       return `<h1>Ställning</h1>${d.rows.map((r, i) => `
-        <div class="bar${i === 0 ? ' first' : ''}"><span>${esc(r.team)}</span><div style="width:${Math.max(2, Number(r.points) / mx * 100)}%"></div><b>${fx(Number(r.points))}</b></div>`).join('')}`
+        <div class="bar${i === 0 ? ' first' : ''}"><span>${tf(r.team)}${esc(r.team)}</span><div style="width:${Math.max(2, Number(r.points) / mx * 100)}%"></div><b>${fx(Number(r.points))}</b></div>`).join('')}`
     }
     return ''
   }
@@ -147,7 +157,7 @@ export async function bigScreen(app, quizCode) {
     const place = r => 1 + rows.filter(x => Number(x.points) > Number(r.points)).length
     const slot = (r, cls, delay) => r ? `
       <div class="pl ${cls}" style="--d:${delay}s">
-        <div class="pname"><span class="medal">${['🥇', '🥈', '🥉'][place(r) - 1] || ''}</span>${esc(r.team)}<small>${fx(Number(r.points))} poäng</small></div>
+        <div class="pname">${tf(r.team, 'fpod wave')}<span class="medal">${['🥇', '🥈', '🥉'][place(r) - 1] || ''}</span>${esc(r.team)}<small>${fx(Number(r.points))} poäng</small></div>
         <div class="block"><span>${place(r)}</span></div></div>` : '<div class="pl empty"></div>'
     const confetti = Array.from({ length: 90 }, (_, i) => {
       const c = ['#ffcf33', '#ffffff', '#ff5c7a', '#5fd39b', '#7ab8ff'][i % 5]

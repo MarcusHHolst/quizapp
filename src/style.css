@@ -617,3 +617,24 @@ body.kor main{max-width:1680px}
 .bpin .pinbox{width:100%;max-width:calc(72vh / var(--ar,1));margin:0 auto}
 .bpin .pinmark .pinl{font-size:1.4vw;top:-3.6vw}
 .reveal .pinbox{margin:8px 0}
+/* Lagens flaggor */
+.flag{display:inline-block;vertical-align:middle;border-radius:3px;flex:none;aspect-ratio:3/2}
+.flag.fsmall{height:.9em;margin-right:.35em}
+.tnamerow{display:flex;align-items:center}
+.flag.fbig{width:min(240px,70%);height:auto;border-radius:6px;box-shadow:0 3px 10px #0003}
+.flagbig{text-align:center;margin:6px 0 10px}
+.flag.fmini{width:42px;height:auto}
+.flag.fchip{height:1.1em;margin-right:.4em}
+.flag.frow{height:1em;margin-right:.45em}
+.flag.fpod{display:block;height:5vw;margin:0 auto .6vw}
+.flagcard summary{cursor:pointer}
+.swatches,.fpats,.femojis{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.sw{width:34px;height:34px;min-height:0;padding:0;border-radius:50%;background:var(--c);border:3px solid var(--line);margin:0}
+.sw.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--yel)}
+.fpat{padding:4px;min-height:0;border:2px solid var(--line);border-radius:8px;background:var(--card);margin:0;width:auto}
+.fpat.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--yel)}
+.emo{width:40px;height:40px;min-height:0;padding:0;font-size:22px;border:2px solid var(--line);border-radius:8px;background:var(--card);margin:0}
+.emo.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--yel)}
+.tchips .link{margin:0 0 0 4px;padding:0;min-height:0;font-size:15px;text-decoration:none}
+.flag.wave{animation:wave 2.4s ease-in-out infinite;transform-origin:left center}
+@keyframes wave{0%,100%{transform:perspective(200px) rotateY(0) skewY(0)}50%{transform:perspective(200px) rotateY(-14deg) skewY(2deg)}}

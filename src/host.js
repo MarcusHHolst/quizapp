@@ -4,6 +4,7 @@ import { sb } from './supabase.js'
 import { esc, nice, toast, call } from './ui.js'
 import { suggest, fx, show, lines, linesTxt, isSeg, isSld, isPin, sldFmt } from './grade.js'
 import { pinBoardHTML } from './qcards.js'
+import { flagSVG } from './flag.js'
 import { listQuizzes } from './editor.js'
 import { slideHTML, imageUrls, preload } from './slides.js'
 import { createMixer } from './audio.js'
@@ -92,7 +93,7 @@ async function hostView(app, quizCode, user) {
     quiz.display = z?.display || { mode: 'lobby' }
     const [r, t] = await Promise.all([
       sb.from('rounds').select('id, position, title, status').eq('quiz_id', quiz.id).order('position'),
-      sb.from('teams').select('id, name, created_at').eq('quiz_id', quiz.id).order('created_at')
+      sb.from('teams').select('id, name, created_at, flag, flag_open').eq('quiz_id', quiz.id).order('created_at')
     ])
     S.rounds = r.data || []; S.teams = t.data || []
     const rids = S.rounds.map(x => x.id), tids = S.teams.map(x => x.id)
@@ -272,7 +273,10 @@ async function hostView(app, quizCode, user) {
       </div>
       <section class="box">
         <h2>Lag (${S.teams.length})</h2>
-        <div class="tchips">${S.teams.map(t => `<span>${esc(t.name)} <small>${S.members.filter(m => m.team_id === t.id).length} pers</small></span>`).join('') || '<span class="mut">Inga lag än</span>'}</div>
+        <div class="tchips">${S.teams.map(t => `<span>${flagSVG(t.flag, t.name, 'fchip')}${esc(t.name)} <small>${S.members.filter(m => m.team_id === t.id).length} pers</small>
+          ${S.rounds.some(r => r.status !== 'draft') ? `<button class="link" data-act="hflag" data-t="${t.id}" data-v="${t.flag_open ? 'lock' : 'unlock'}" title="${t.flag_open ? 'Lås flaggan igen' : 'Låt kaptenen ändra flaggan'}">${t.flag_open ? '🔒' : '🔓'}</button>` : ''}
+          ${t.flag ? `<button class="link" data-act="hflag" data-t="${t.id}" data-v="reset" title="Ta bort flaggan så att kaptenen gör en ny">↺</button>` : ''}</span>`).join('') || '<span class="mut">Inga lag än</span>'}</div>
+        ${S.teams.length ? '<p class="mut small">Kaptenerna gör lagens flaggor tills första rundan öppnas. 🔓 låter ett lag ändra sin flagga igen och ↺ tar bort den.</p>' : ''}
         <details class="qrd" id="d-qr"><summary>Visa QR-kod för att gå med i quizet</summary>
           <div class="qr"><img id="qq" alt="QR-kod till quizet"><p>${esc(location.origin)}/?quiz=${esc(quiz.join_code)}</p></div></details>
       </section></div><div class="hright">
@@ -374,6 +378,13 @@ async function hostView(app, quizCode, user) {
       const v = Math.max(0, Math.min(mx, Number(b.dataset.cur) + (good ? -1 : 1)))
       b.disabled = true
       try { await call('set_points', { p_team: t.id, p_question: q.id, p_points: v }) } catch {}
+      await load(); render(); return
+    }
+    if (act === 'hflag') {
+      if (b.dataset.v === 'reset' && !armed['f' + b.dataset.t]) { armed['f' + b.dataset.t] = true; b.textContent = 'Säker? ↺'; setTimeout(() => { armed['f' + b.dataset.t] = false; render() }, 3000); return }
+      armed['f' + b.dataset.t] = false
+      b.disabled = true
+      try { await call('host_flag', { p_team: b.dataset.t, p_action: b.dataset.v }) } catch {}
       await load(); render(); return
     }
     if (act === 'unlock') { unlocked[b.dataset.q] = true; render(); return }
