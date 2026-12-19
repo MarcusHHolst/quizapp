@@ -582,3 +582,15 @@ body.big .segfacit.c2{columns:2;column-gap:4vw}
 .bsm.right span{color:#5fd39b}.bsm.half span{color:#ffcf33}.bsm.wrong span{color:#ff8a9a}
 .phone .sldtrack{margin:0 12px}
 .bsld:not(.mini)+.bsends{font-size:1.3vw;color:#fffa;margin:0 3%}
+/* Kör quiz i två spalter: storbilden till vänster, svar och rättning till höger */
+body.kor main{max-width:1680px}
+.colbtns{display:none;gap:6px;justify-content:flex-end;margin:4px 0}
+@media (min-width:1100px){
+  .colbtns{display:flex}
+  .hostcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+  .hostcols.noleft,.hostcols.noright{grid-template-columns:minmax(0,1fr)}
+  .hostcols.noleft .hleft,.hostcols.noright .hright{display:none}
+  .hleft{position:sticky;top:0;max-height:100vh;overflow:auto;padding-right:6px}
+  .hostcols:not(.noright) .hleft .stickybar{position:static;border-bottom:0}
+  .hright>.box:first-child{margin-top:0}
+}

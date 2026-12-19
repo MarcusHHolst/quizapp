@@ -146,3 +146,9 @@ I telefonen drar laget i ≡ eller använder pilarna, och alla ser ändringarna 
 I telefonen trycker var och en som vill på **➕ Lägg ett förslag** och får en egen färgad markör att dra i (eller justera med − och +). Utkast syns blekt för de andra. När man är nöjd trycker man **🔒 Lås mitt förslag**, och då går det att rösta på. Den som låser röstar själv på sitt förslag. Vill man ändra tar man bort förslaget och lägger ett nytt, och rösterna på det gamla försvinner. När ett låst förslag har röster från mer än hälften av de aktiva låses lagets svar. Kaptenen kan alltid trycka **Välj** på ett låst förslag, både vid oavgjort och som veto. Stängs rundan utan låst svar gäller kaptenens förslag, annars det låsta med flest röster.
 
 Förslagen ligger i tabellen `proposals` (byggd så att Fäst svar kan använda den senare). Rättningen föreslår 1 p inom grönt, ½ p inom gult, annars 0. På storbilden visas facit på en linje med spannen och lagens svar som markörer.
+
+## Presentationen först och två spalter i Kör quiz (bit 19)
+
+`supabase/migrations/020_presentation_prio.sql` ska köras. När en runda öppnas eller stängs byter storbilden inte längre bort från presentationen (eller kameran) av sig själv. Rundstatus och ställning klickar du fram när du vill. Visar storbilden något annat, till exempel QR och lag, byter den som förut.
+
+Kör quiz har två spalter på en bred skärm: till vänster allt som styr storbilden (lägen, slajdbläddring, ljud, video, kamera och lagen med QR-koden) och till höger rundorna med svar, rättning och ställning. Knapparna ◧ Storbilden och Svar och rättning ◨ fäller ihop en spalt i taget, och valet sparas i webbläsaren. På en smal skärm ligger allt under varandra som förut.

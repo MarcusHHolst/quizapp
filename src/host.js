@@ -65,6 +65,9 @@ function loginView(app) {
 async function hostView(app, quizCode, user) {
   const S = { quiz: null, rounds: [], teams: [], members: [], questions: [], answers: [], votes: [], grades: [], facit: {}, deck: { slides: [] } }
   const armed = {}   // "Säker?"-läge på stäng-knappen
+  // Två spalter: vänster styr storbilden, höger är svar och rättning. Var och en går att fälla ihop.
+  const hide = JSON.parse(localStorage.getItem('korspalter') || '{}')
+  document.body.classList.add('kor')
   const unlocked = {}  // frågor som värden har låst upp för att ändra rättningen
   const quizzes = await listQuizzes()
   // Video-knapparna skickar play/paus/börja om till storbilden via samma läge som slajden
@@ -248,6 +251,8 @@ async function hostView(app, quizCode, user) {
         <select id="pick">${quizzes.map(z => `<option value="${esc(z.join_code)}" ${z.id === quiz.id ? 'selected' : ''}>${esc(z.title)}${z.quiz_date ? ' · ' + esc(z.quiz_date) : ''}</option>`).join('')}</select>
         <a class="link" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}&presentation">Presentation och frågor</a>
       </div>
+      <div class="colbtns"><button class="${hide.left ? 'sec' : 'veto'} small" data-act="col" data-v="left" aria-pressed="${!hide.left}">◧ Storbilden</button><button class="${hide.right ? 'sec' : 'veto'} small" data-act="col" data-v="right" aria-pressed="${!hide.right}">Svar och rättning ◨</button></div>
+      <div class="hostcols${hide.left ? ' noleft' : ''}${hide.right ? ' noright' : ''}"><div class="hleft">
       <div class="stickybar">
         <div class="sbtop"><span><b>Storbilden</b> <span class="mut">visar nu ${esc({ lobby: 'QR och lag', slide: 'presentationen', status: 'rundstatus', grading: 'att värdarna rättar', reveal: 'ett avslöjande', scores: 'ställningen', podium: 'prispallen', camera: 'kameran' }[quiz.display?.mode] || '')}</span></span>
           <span class="row"><button class="${quiz.display?.mode === 'camera' ? 'veto' : 'sec'} small" data-act="camera">📷 Kamera</button>
@@ -267,7 +272,7 @@ async function hostView(app, quizCode, user) {
         <div class="tchips">${S.teams.map(t => `<span>${esc(t.name)} <small>${S.members.filter(m => m.team_id === t.id).length} pers</small></span>`).join('') || '<span class="mut">Inga lag än</span>'}</div>
         <details class="qrd" id="d-qr"><summary>Visa QR-kod för att gå med i quizet</summary>
           <div class="qr"><img id="qq" alt="QR-kod till quizet"><p>${esc(location.origin)}/?quiz=${esc(quiz.join_code)}</p></div></details>
-      </section>
+      </section></div><div class="hright">
       ${S.grades.some(g => g.graded) ? `<section class="box"><h2>Ställning just nu</h2><table><thead><tr><th>Lag</th><th>Poäng</th></tr></thead><tbody>${[...S.teams].sort((a, b) => total(b) - total(a)).map(t => `<tr><td>${esc(t.name)}</td><td>${fx(total(t))}</td></tr>`).join('')}</tbody></table></section>` : ''}
       ${S.rounds.map(r => {
         const qs = S.questions.filter(q => q.round_id === r.id)
@@ -290,7 +295,7 @@ async function hostView(app, quizCode, user) {
         <div class="row">
           <button class="${armed.reset ? 'veto' : 'sec'}" data-act="reset" data-v="0">${armed.reset ? 'Säker? Tryck igen' : 'Nollställ svar och poäng'}</button>
           <button class="${armed.resetall ? 'veto' : 'sec'}" data-act="resetall" data-v="1">${armed.resetall ? 'Säker? Tryck igen' : 'Nollställ och ta bort alla lag'}</button>
-        </div></details>`
+        </div></details></div></div>`
     mixer.setSlide(quiz.display?.mode === 'slide' ? quiz.display.slide : null, quiz.display?.mode === 'slide' ? S.deck.slides[slideIdx()] : null)
     document.getElementById('audioslot').append(mixer.panel)
     document.getElementById('camslot').append(cam.panel); cam.update()
@@ -345,6 +350,11 @@ async function hostView(app, quizCode, user) {
     const id = b.dataset.r, act = b.dataset.act
     if (act === 'bigscreen') { openBigScreen(`/?storbild${quizCode !== 'test' ? '&quiz=' + encodeURIComponent(quizCode) : ''}`, document.getElementById('screenpick')); return }
     if (act === 'camera') { cam.toggle(); return }
+    if (act === 'col') {
+      const v = b.dataset.v, o = v === 'left' ? 'right' : 'left'
+      hide[v] = !hide[v]; if (hide[v]) hide[o] = false   // aldrig båda ihopfällda
+      localStorage.setItem('korspalter', JSON.stringify(hide)); render(); return
+    }
     if (act === 'camshow' || act === 'camback') {
       b.disabled = true
       const cur = quiz.display || { mode: 'lobby' }
