@@ -1,4 +1,4 @@
-// Quizappen. Adresserna:
+// Quizahoy. Adresserna:
 //   /                 -> skapa ett lag i testquizet
 //   /?quiz=KOD        -> skapa ett lag i quizet med den koden
 //   /?lag=KOD         -> gå med i ett lag (dit lagets QR-kod pekar)

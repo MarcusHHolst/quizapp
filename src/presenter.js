@@ -179,7 +179,7 @@ export async function presenterView(app, quiz, user) {
       q.options = q.options.filter(o => o.trim())
       card = cardHTML(q, `Fråga ${s.ref?.q || ''} · ${d.label || 'Frågan'}`).replace('class="card"', 'class="card now"')
     }
-    el.innerHTML = `<div class="phtop">Quizappen</div><div class="phbody">
+    el.innerHTML = `<div class="phtop">Quiz<span>ahoy</span></div><div class="phbody">
         <p class="kick">Ditt lag</p><div class="mslide"></div>${card ||
         `<p class="mut phnote">${s ? (kindOf(s) === 'round' ? 'Rundstarten visas bara som bild. Frågorna dyker upp under bilden när ni öppnar rundan i Kör quiz.' : 'En vanlig slajd visas bara som bild i telefonen.') : ''}</p>`}
         ${card ? '<p class="mut phnote">I telefonen ligger rundans alla frågor under varandra. Frågan som visas på storbilden får en gul ram.</p>' : ''}</div>`
