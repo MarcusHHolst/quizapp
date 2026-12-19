@@ -2,9 +2,9 @@
 import QRCode from 'qrcode'
 import { sb, ensurePlayer } from './supabase.js'
 import { esc, nice, toast, call, qlabel } from './ui.js'
-import { fx, segLines } from './grade.js'
+import { fx, lines, isOrd } from './grade.js'
 import { showSlideIn } from './slides.js'
-import { cardHTML, optsHTML, EMPTY_TEXT, EMPTY_MC } from './qcards.js'
+import { cardHTML, optsHTML, ordHTML, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD } from './qcards.js'
 
 export async function teamApp(app, quizCode, teamCode) {
   await ensurePlayer()
@@ -235,7 +235,7 @@ function teamView(app, me) {
         const pts = row?.points == null ? null : Number(row.points)
         if (q && pts != null) { revealed[q.id] = { points: pts, max }; sessionStorage.setItem(`avslojat-${me.team_id}`, JSON.stringify(revealed)) }
         const f = row?.final
-        const segL = v => segLines(d.layout, v).map((l, i) => `${i + 1}. ${l}`).join('\n')
+        const segL = v => lines(d.layout, v).map((l, i) => `${i + 1}. ${l}`).join('\n')
         const ans = f == null ? 'Blankt' : d.kind === 'mc' ? f : d.layout ? (f.some(Boolean) ? segL(f) : 'Blankt') : (f.filter(Boolean).join(' · ') || 'Blankt')
         const facit = d.kind === 'mc' ? d.facit : d.layout ? segL(d.facit) : (d.facit || []).join(' · ')
         const cls = pts == null ? 'wait' : pts >= max ? 'right' : pts > 0 ? 'half' : 'wrong'
@@ -251,7 +251,7 @@ function teamView(app, me) {
       if (oldKey && oldKey === newKey) top = el.querySelector('.reveal').outerHTML
       el.innerHTML = top + S.questions.map(q => {
         let txt = 'Blankt'
-        if (q.kind === 'text') { const v = S.answers[q.id]?.vals || []; if (v.some(x => x.trim())) txt = q.layout ? segLines(q.layout, v).map((l, i) => `${i + 1}. ${l}`).join(' · ') : q.fields.map((f, k) => `${f}: ${v[k] || '–'}`).join(' · ') }
+        if (q.kind === 'text') { const v = S.answers[q.id]?.vals || []; if (v.some(x => x.trim())) txt = q.layout ? lines(q.layout, v).map((l, i) => `${i + 1}. ${l}`).join(' · ') : q.fields.map((f, k) => `${f}: ${v[k] || '–'}`).join(' · ') }
         else { const res = mcResult(q); if (res.ans) txt = res.ans }
         const rv = revealed[q.id]
         const cls = !rv ? '' : rv.points >= rv.max ? ' c-right' : rv.points > 0 ? ' c-half' : ' c-wrong'
@@ -265,6 +265,20 @@ function teamView(app, me) {
     if (!st) return
     const isCap = captainId() === me.member_id
     const a = S.answers[q.id] || { vals: [], approved_by: [], locked_at: null }
+    if (isOrd(q)) {
+      const locked = !!a.locked_at, items = ordCur(q)
+      if (dragging !== q.id) $(`o-${q.id}`).innerHTML = ordHTML(q, items, locked)
+      if (locked) { st.innerHTML = `<span class="ok">Låst: ${esc(a.locked_reason)}.</span>`; bt.innerHTML = ''; return }
+      const act = active(), ok = act.filter(m => (a.approved_by || []).includes(m.id))
+      st.textContent = a.updated_by
+        ? `Senast flyttat av ${a.updated_by === me.member_id ? 'dig' : nameOf(a.updated_by)} · Godkänt av ${ok.length} av ${act.length}${ok.length ? ': ' + ok.map(m => m.name).join(', ') : ''}`
+        : EMPTY_ORD
+      bt.innerHTML = ((a.approved_by || []).includes(me.member_id)
+        ? `<button class="sec" disabled>Du har godkänt</button>`
+        : `<button class="pri" data-act="ok" data-q="${q.id}">Godkänn ordningen</button>`)
+        + (isCap ? `<button class="veto" data-act="veto" data-q="${q.id}">Veto: lås som det står</button>` : '')
+      return
+    }
     if (q.kind === 'text') {
       const locked = !!a.locked_at
       q.fields.forEach((f, k) => {
@@ -339,13 +353,62 @@ function teamView(app, me) {
     tag.innerHTML = who ? `<span class="pen">✏️</span> ${esc(nameOf(who.m))} skriver${document.activeElement === el ? ' här också' : ''}…` : ''
   }
 
+  // --- Ordning: flytta saker i listan ---
+  const ordPending = {}, ordTimers = {}
+  let dragging = null
+  const ordCur = q => ordPending[q.id] || (S.answers[q.id]?.vals?.length === q.options.length ? S.answers[q.id].vals : q.options)
+  function ordSet(q, items) {
+    ordPending[q.id] = items
+    const a = S.answers[q.id] ??= { question_id: q.id, vals: [], approved_by: [], locked_at: null }
+    a.vals = items; a.approved_by = []; a.updated_by = me.member_id
+    updateCard(q)
+    clearTimeout(ordTimers[q.id])
+    ordTimers[q.id] = setTimeout(ordSend, 250, q)
+  }
+  async function ordSend(q) {
+    const items = ordPending[q.id]; if (!items) return
+    try { await call('set_answer_order', { p_question: q.id, p_vals: items }) } catch {}
+    if (ordPending[q.id] === items) delete ordPending[q.id]
+  }
+  const move = (arr, from, to) => { const a = [...arr]; a.splice(to, 0, a.splice(from, 1)[0]); return a }
+  // Dra i ≡: raden följer fingret och byter plats med de andra när den passerar dem
+  app.addEventListener('pointerdown', e => {
+    const h = e.target.closest('.ordh'); if (!h) return
+    const li = h.closest('.orditem'), list = li.parentElement, q = S.questions.find(x => x.id === li.dataset.q)
+    if (!q || S.answers[q.id]?.locked_at) return
+    e.preventDefault()
+    dragging = q.id; li.classList.add('drag')
+    let from = +li.dataset.i, items = ordCur(q), moved = false
+    const onMove = ev => {
+      const rows = [...list.children], to = rows.findIndex(r => { const b = r.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2 })
+      const idx = to < 0 ? rows.length - 1 : to > from ? to - 1 : to
+      if (idx !== from) {
+        // Flytta själva raden (inte rita om), så att fingret behåller greppet
+        list.insertBefore(li, idx > from ? rows[idx].nextSibling : rows[idx])
+        items = move(items, from, idx); from = idx; moved = true
+        ;[...list.children].forEach((r, k) => { r.querySelector('.ordn').textContent = k + 1 })
+      }
+    }
+    const onUp = () => {
+      removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp); dragging = null
+      if (moved) ordSet(q, items); else updateCard(q)
+    }
+    addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp)
+  })
+
   // --- Knappar ---
   app.addEventListener('click', async e => {
     const b = e.target.closest('[data-act]')
     if (!b) return
     const qid = b.dataset.q, q = S.questions.find(x => x.id === qid)
+    if (b.dataset.act === 'up' || b.dataset.act === 'down') { const i = +b.dataset.i; ordSet(q, move(ordCur(q), i, i + (b.dataset.act === 'up' ? -1 : 1))); return }
     b.disabled = true
     try {
+      // Ordning som ingen har rört än: spara listan som den står innan den godkänns
+      if (q && isOrd(q) && (b.dataset.act === 'ok' || b.dataset.act === 'veto')) {
+        if (ordPending[qid]) { clearTimeout(ordTimers[qid]); await ordSend(q) }
+        else if (!S.answers[qid]?.vals?.length) await call('set_answer_order', { p_question: qid, p_vals: ordCur(q) })
+      }
       if (b.dataset.act === 'ok') await call('approve_answer', { p_question: qid })
       if (b.dataset.act === 'veto') await call('veto_answer', { p_question: qid })
       if (b.dataset.act === 'vote') {
@@ -382,7 +445,7 @@ function teamView(app, me) {
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rounds', filter: `quiz_id=eq.${S.team.quiz_id}` }, async () => { await loadRounds(); await loadPlay(); drawPlay() })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'answers', filter: `team_id=eq.${me.team_id}` }, p => {
         const row = p.new; if (!row?.question_id) return
-        S.answers[row.question_id] = row
+        S.answers[row.question_id] = ordPending[row.question_id] ? { ...row, vals: ordPending[row.question_id] } : row
         const q = S.questions.find(x => x.id === row.question_id); if (q) { updateCard(q); updateAll() }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'votes', filter: `team_id=eq.${me.team_id}` }, p => {

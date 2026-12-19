@@ -54,7 +54,12 @@ export function segMatch(q, final, facit) {
 export function suggest(q, final, facit) {
   if (final == null) return { points: 0, note: 'Blankt' }
   if (q.kind === 'mc') return { points: final === facit ? 1 : 0, note: '' }
-  if (q.layout) {
+  if (isOrd(q)) {
+    // Ordning: 1 p per sak på rätt plats, eller allt eller inget
+    const n = q.fields.length, right = q.fields.filter((_, i) => norm(final[i]) && norm(final[i]) === norm(facit?.[i])).length
+    return { points: right === n ? n : q.layout.all ? 0 : right, note: right === n ? '' : `${right} av ${n} på rätt plats${q.layout.all && right ? ' (hela ordningen måste vara rätt)' : ''}` }
+  }
+  if (isSeg(q)) {
     const rows = segMatch(q, final, facit), nc = q.layout.cols.length
     let points = 0; const typos = []
     rows.forEach((row, r) => row.cells.forEach((c, j) => { if (c.ok) { points++; if (!c.exact) typos.push(final[r * nc + j]) } }))
@@ -76,10 +81,16 @@ export const fx = x => (x % 1 ? (Math.floor(x) || '') + '½' : String(x))
 export function show(q, final) {
   if (final == null) return 'Blankt'
   if (q.kind === 'mc') return String(final)
-  if (q.layout) return segLines(q.layout, final).map((l, r) => `${r + 1}. ${l}`).join('  ')
+  if (q.layout) return lines(q.layout, final).map((l, r) => `${r + 1}. ${l}`).join('  ')
   return q.fields.map((f, k) => `${f}: ${final[k] || '–'}`).join(' · ')
 }
 
 // Segment: en textrad per rad i rutnätet, t.ex. "ABBA – Waterloo"
 export const segLines = (layout, vals) => Array.from({ length: layout.rows }, (_, r) =>
   layout.cols.map((_, j) => vals?.[r * layout.cols.length + j] || '–').join(' – '))
+
+// Frågor med rutnät (segment) eller sortering (ordning). Båda sparas som fritext med layout.
+export const isSeg = q => !!q?.layout?.cols
+export const isOrd = q => !!q?.layout?.order
+// En textrad per rad (segment) eller per sak i ordningen
+export const lines = (layout, vals) => layout?.order ? (vals || []).map(v => v || '–') : segLines(layout, vals)

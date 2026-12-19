@@ -91,7 +91,9 @@ export const QTYPES = [
   ['text', '✏️', 'Fritext', 'Laget skriver svaret i ett eller flera fält'],
   ['mc', '☑️', 'Flerval', 'Laget röstar, majoriteten vinner'],
   ['tf', '⚖️', 'Sant/falskt', 'Två stora knappar, majoriteten vinner'],
-  ['seg', '▦', 'Segment', 'Ett rutnät av rutor, t.ex. 8 låtar med artist och låt']]
+  ['seg', '▦', 'Segment', 'Ett rutnät av rutor, t.ex. 8 låtar med artist och låt'],
+  ['ord', '↕️', 'Ordning', 'Laget sorterar saker i rätt ordning']]
+export const ORD_MAX = 10
 export const SEG_MAX_ROWS = 10, SEG_MAX_COLS = 4
 // Sant/falskt är ett flerval med två fasta alternativ, så lagen och rättningen behandlar det som flerval
 export const TF = ['Sant', 'Falskt']
@@ -99,6 +101,7 @@ export const isChoice = q => q?.kind === 'mc' || q?.kind === 'tf'
 export const blankQ = (kind = 'text', label = '') => kind === 'mc'
   ? { kind: 'mc', label, fields: [], facit: '', options: ['', '', ''] }
   : kind === 'tf' ? { kind: 'tf', label, fields: [], facit: '', options: [...TF] }
+  : kind === 'ord' ? { kind: 'ord', label, fields: [], options: [], facit: '', items: ['', '', ''], all: false }
   : kind === 'seg' ? segFix({ kind: 'seg', label, fields: [], options: [], cols: ['Artist', 'Låt'], rows: 8, any: true, facit: [] })
   : { kind: 'text', label, fields: ['Svar'], facit: [''], options: [] }
 // Segment: se till att facit är ett rutnät med rätt antal rader och kolumner
@@ -115,8 +118,21 @@ export function deckToQuiz(q) {
     return { kind: 'text', label: q.label, options: [], facit: q.facit.flat(),
       fields: q.facit.flatMap((_, r) => q.cols.map(c => `${r + 1}. ${c}`)), layout: { cols: [...q.cols], rows: q.rows, any: !!q.any } }
   }
+  if (q.kind === 'ord') {
+    const items = (q.items || []).map(x => String(x).trim()).filter(Boolean)
+    return { kind: 'text', label: q.label, fields: items.map((_, i) => String(i + 1)), facit: items, options: shuffled(items), layout: { order: true, all: !!q.all } }
+  }
   if (isChoice(q)) return { kind: 'mc', label: q.label, fields: [], facit: q.facit || '', options: q.kind === 'tf' ? [...TF] : [...q.options] }
   return { kind: 'text', label: q.label, fields: [...q.fields], facit: [...q.facit], options: [] }
+}
+// Blanda sakerna likadant varje gång (samma saker ger samma ordning), och aldrig i rätt ordning
+function shuffled(items) {
+  let h = 2166136261
+  for (const c of items.join('|')) h = Math.imul(h ^ c.charCodeAt(0), 16777619)
+  const a = [...items], rnd = () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0) / 4294967296)
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]] }
+  if (a.length > 1 && a.every((x, i) => x === items[i])) a.push(a.shift())
+  return a
 }
 const deckQ = q => q.kind === 'mc' && q.options.length === 2 && q.options[0] === TF[0] && q.options[1] === TF[1] ? 'tf' : q.kind
 
@@ -176,7 +192,8 @@ export function slidesFromQuiz(rounds) {
       const s = blankSlide('question')
       const label = q.label.replace(/^Fråga \d+ · /, '')
       const nc = q.layout?.cols?.length || 1
-      s.q = q.layout ? segFix({ kind: 'seg', label, fields: [], options: [], cols: [...q.layout.cols], rows: q.layout.rows, any: !!q.layout.any,
+      s.q = q.layout?.order ? { kind: 'ord', label, fields: [], options: [], facit: '', items: [...q.facit], all: !!q.layout.all }
+        : q.layout ? segFix({ kind: 'seg', label, fields: [], options: [], cols: [...q.layout.cols], rows: q.layout.rows, any: !!q.layout.any,
             facit: Array.from({ length: q.layout.rows }, (_, r) => q.facit.slice(r * nc, r * nc + nc)) })
         : q.kind === 'mc' ? { kind: deckQ(q), label, fields: [], facit: q.facit, options: [...q.options] }
         : { kind: 'text', label, fields: [...q.fields], facit: [...q.facit], options: [] }

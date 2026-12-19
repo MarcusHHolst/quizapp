@@ -18,7 +18,10 @@ export function check(rounds) {
     r.questions.forEach((q, j) => {
       const Q = `${R}, fråga ${j + 1}`
       if (!q.label.trim()) errs.push(`${Q}: frågetexten saknas`)
-      if (q.layout) {
+      if (q.layout?.order) {
+        if (q.facit.length < 2) errs.push(`${Q}: minst 2 saker att sortera`)
+        if (new Set(q.facit.map(o => o.toLowerCase())).size !== q.facit.length) errs.push(`${Q}: två saker är likadana`)
+      } else if (q.layout?.cols) {
         if (q.layout.cols.some(c => !String(c).trim())) errs.push(`${Q}: en kolumn saknar namn`)
         const n = q.facit.filter(f => !String(f).trim()).length
         if (n) errs.push(`${Q}: ${n} ${n === 1 ? 'ruta saknar' : 'rutor saknar'} rätt svar`)

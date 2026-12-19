@@ -132,3 +132,9 @@ Ingen ny migration. I panelen till höger väljer du frågetyp med ikonknappar: 
 I telefonen blir det numrerade rader med en ruta per kolumn, och laget delar hela rutnätet live och godkänner som vanligt. I rättningen ser du varje lags rutnät i grönt (rätt), gult (stavfel godkänt) och rött (fel). Klicka på en ruta för att ge eller ta bort dess poäng, och använd −½ och +½ för halva poäng. På storbilden visas facit som en lista och hur många rätt varje lag fick.
 
 Rutorna sparas som vanliga fält rad för rad, så låsning, veto och poäng fungerar som för fritext. Kolumnen `questions.layout` beskriver rutnätet.
+
+## Ordning (bit 17)
+
+`supabase/migrations/018_ordning.sql` ska köras. ↕️ **Ordning** låter laget sortera 2–10 saker, t.ex. låtar efter utgivningsår. I redigeraren skriver du sakerna i rätt ordning, och lagen får dem blandade (alltid samma blandning för samma saker, aldrig i rätt ordning). Rättningen ger 1 p per sak på rätt plats. Kryssa i **Hela ordningen måste vara rätt** om bara en helt rätt ordning ska ge poäng (då full pott, annars 0).
+
+I telefonen drar laget i ≡ eller använder pilarna, och alla ser ändringarna live. Sedan godkänner man och kaptenen kan lägga veto, precis som för fritext. Har ingen flyttat något sparas listan som den står när någon godkänner. Hela ordningen sparas med `set_answer_order`, som kontrollerar att det är precis samma saker.

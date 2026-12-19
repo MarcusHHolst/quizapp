@@ -7,8 +7,8 @@ import { snapshot, diffOps, applyOps } from './deckops.js'
 import { createCollab } from './collab.js'
 import { check, clean } from './editor.js'
 import { toSave } from './quizformat.js'
-import { cardHTML, optsHTML, EMPTY_TEXT, EMPTY_MC } from './qcards.js'
-import { FONTS, TRANSITIONS, slideHTML, showSlideIn, blankSlide, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, textItem, setKind, applyBinds, quizFromDeck, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uploadVideo, parseVideoLink, videoItem, VIDEO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
+import { cardHTML, optsHTML, ordHTML, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD } from './qcards.js'
+import { FONTS, TRANSITIONS, slideHTML, showSlideIn, blankSlide, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, textItem, setKind, applyBinds, quizFromDeck, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uploadVideo, parseVideoLink, videoItem, VIDEO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const round = v => Math.round(v * 100) / 100
@@ -185,12 +185,21 @@ export async function presenterView(app, quiz, user) {
     if (s) showSlideIn(el.querySelector('.mslide'), s, { animate: false, simple: true })
     if (card) {
       const q = s.q
-      if (q.kind === 'text' || q.kind === 'seg') $('s-pv').textContent = EMPTY_TEXT
+      if (q.kind === 'ord') { const z = deckToQuiz(structuredClone(q)); $('o-pv').innerHTML = ordHTML({ id: 'pv' }, z.options, false); $('s-pv').textContent = EMPTY_ORD }
+      else if (q.kind === 'text' || q.kind === 'seg') $('s-pv').textContent = EMPTY_TEXT
       else { $('o-pv').innerHTML = optsHTML({ kind: 'mc', options: q.kind === 'tf' ? [...TF] : q.options.filter(o => o.trim()), id: 'pv' }, [], null, () => ''); $('s-pv').textContent = EMPTY_MC }
     }
   }
   // Testa knapparna i mobilvyn: bara här, inget sparas
   $('phone').addEventListener('click', e => {
+    const m = e.target.closest('[data-act=up],[data-act=down]')
+    if (m) {   // prova att sortera i mobilvyn
+      const li = m.closest('.orditem'), list = li.parentElement
+      if (m.dataset.act === 'up' && li.previousElementSibling) list.insertBefore(li, li.previousElementSibling)
+      if (m.dataset.act === 'down' && li.nextElementSibling) list.insertBefore(li.nextElementSibling, li)
+      ;[...list.children].forEach((r, k) => { r.querySelector('.ordn').textContent = k + 1; r.querySelectorAll('button').forEach(x => { x.disabled = x.dataset.act === 'up' ? !k : k === list.children.length - 1 }) })
+      return
+    }
     const b = e.target.closest('.opt'); if (!b) return
     b.parentElement.querySelectorAll('.opt').forEach(o => o.classList.toggle('sel', o === b))
   })
@@ -272,6 +281,14 @@ export async function presenterView(app, quiz, user) {
             <input class="facit" data-f="facit" data-k="${i}" value="${esc(q.facit[i] || '')}" placeholder="Rätt svar" aria-label="Rätt svar" ${dis}>
             ${q.fields.length > 1 && !dis ? `<button class="ico" data-a="fdel" data-k="${i}" aria-label="Ta bort fältet">✕</button>` : ''}</div>`).join('')}
           ${q.fields.length < 4 && !dis ? `<button class="link" data-a="fadd">+ Ett svarsfält till${q.fields.length === 1 ? ' (t.ex. låt och artist)' : ''}</button>` : ''}`
+        : q.kind === 'ord' ? `
+          <label>Sakerna i rätt ordning <span class="mut">(lagen får dem blandade)</span></label>
+          ${q.items.map((o, i) => `<div class="frow"><span class="mut ordnr">${i + 1}</span>
+            <input data-f="oitem" data-k="${i}" value="${esc(o)}" placeholder="${['Först', 'Sedan', 'Sedan'][i] || 'Sedan'}" aria-label="Plats ${i + 1}" ${dis}>
+            ${!dis ? `<button class="ico" data-a="iup" data-k="${i}" aria-label="Flytta upp" ${i ? '' : 'disabled'}>↑</button><button class="ico" data-a="idown" data-k="${i}" aria-label="Flytta ner" ${i < q.items.length - 1 ? '' : 'disabled'}>↓</button>${q.items.length > 2 ? `<button class="ico" data-a="idel" data-k="${i}" aria-label="Ta bort">✕</button>` : ''}` : ''}</div>`).join('')}
+          ${q.items.length < ORD_MAX && !dis ? '<button class="link" data-a="iadd">+ En sak till</button>' : ''}
+          <div class="segopts"><label class="chk"><input type="checkbox" data-f="oall" ${q.all ? 'checked' : ''} ${dis}> Hela ordningen måste vara rätt</label></div>
+          <p class="mut">${q.all ? `Bara helt rätt ordning ger poäng (${q.items.filter(x => x.trim()).length} p).` : `1 p per sak på rätt plats, totalt ${q.items.filter(x => x.trim()).length} p.`}</p>`
         : q.kind === 'seg' ? `
           <label>Kolumner <span class="mut">(t.ex. Artist och Låt)</span></label>
           <div class="segcols">${q.cols.map((c, j) => `<span class="frow"><input data-f="scol" data-k="${j}" value="${esc(c)}" placeholder="Kolumnens namn" aria-label="Kolumn ${j + 1}" ${dis}>${q.cols.length > 1 && !dis ? `<button class="ico" data-a="scoldel" data-k="${j}" aria-label="Ta bort kolumnen">✕</button>` : ''}</span>`).join('')}
@@ -381,6 +398,9 @@ export async function presenterView(app, quiz, user) {
     if (a === 'fadd') return edit(() => { if (q.fields.length === 1 && q.fields[0] === 'Svar') q.fields[0] = 'Låt'; q.fields.push(q.fields.length === 1 ? 'Artist' : ''); q.facit.push('') })
     if (a === 'fdel') return edit(() => { q.fields.splice(+b.dataset.k, 1); q.facit.splice(+b.dataset.k, 1); if (q.fields.length === 1) q.fields[0] = 'Svar' })
     if (a === 'mob') { mobile = !mobile; localStorage.setItem('mobilvy', mobile ? '1' : '0'); drawTools(); drawPhone(); return }
+    if (a === 'iadd') return edit(() => { q.items.push('') })
+    if (a === 'idel') return edit(() => { q.items.splice(+b.dataset.k, 1) })
+    if (a === 'iup' || a === 'idown') return edit(() => { const i = +b.dataset.k, j = i + (a === 'iup' ? -1 : 1); [q.items[i], q.items[j]] = [q.items[j], q.items[i]] })
     if (a === 'scoladd') return edit(() => { q.cols.push(''); segFix(q) })
     if (a === 'scoldel') return edit(() => { const j = +b.dataset.k; q.cols.splice(j, 1); q.facit.forEach(r => r.splice(j, 1)); segFix(q) })
     if (a === 'tfright') return edit(() => { q.facit = b.dataset.v })
@@ -450,8 +470,9 @@ export async function presenterView(app, quiz, user) {
     if (f === 'opt') { if (q.facit && q.facit.trim() === q.options[k].trim()) q.facit = v; q.options[k] = v }
     if (f === 'right') q.facit = q.options[k]
     if (f === 'scol') { q.cols[k] = v; drawPanelHead() }
+    if (f === 'oitem') q.items[k] = v
     if (f === 'sfacit') q.facit[k][+e.target.dataset.j] = v
-    if (f === 'srows' || f === 'sany') return   // sparas när rutan ändrats klart (change)
+    if (f === 'srows' || f === 'sany' || f === 'oall') return   // sparas när rutan ändrats klart (change)
     changed(); drawStage(); drawThumb(cur)
   })
 
@@ -460,6 +481,7 @@ export async function presenterView(app, quiz, user) {
     const f = e.target.dataset.f, q = slide()?.q; if (!q) return
     if (f === 'srows') edit(() => { q.rows = e.target.value; segFix(q) })
     if (f === 'sany') edit(() => { q.any = e.target.checked })
+    if (f === 'oall') edit(() => { q.all = e.target.checked })
   })
   // Kolumnnamnen syns som rubriker i facit-tabellen
   function drawPanelHead() {
