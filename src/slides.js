@@ -90,14 +90,34 @@ export const blankSlide = (kind = 'slide') => ({ id: uid(), kind, bg: DEFAULT_BG
 export const QTYPES = [
   ['text', '✏️', 'Fritext', 'Laget skriver svaret i ett eller flera fält'],
   ['mc', '☑️', 'Flerval', 'Laget röstar, majoriteten vinner'],
-  ['tf', '⚖️', 'Sant/falskt', 'Två stora knappar, majoriteten vinner']]
+  ['tf', '⚖️', 'Sant/falskt', 'Två stora knappar, majoriteten vinner'],
+  ['seg', '▦', 'Segment', 'Ett rutnät av rutor, t.ex. 8 låtar med artist och låt']]
+export const SEG_MAX_ROWS = 10, SEG_MAX_COLS = 4
 // Sant/falskt är ett flerval med två fasta alternativ, så lagen och rättningen behandlar det som flerval
 export const TF = ['Sant', 'Falskt']
 export const isChoice = q => q?.kind === 'mc' || q?.kind === 'tf'
 export const blankQ = (kind = 'text', label = '') => kind === 'mc'
   ? { kind: 'mc', label, fields: [], facit: '', options: ['', '', ''] }
   : kind === 'tf' ? { kind: 'tf', label, fields: [], facit: '', options: [...TF] }
+  : kind === 'seg' ? segFix({ kind: 'seg', label, fields: [], options: [], cols: ['Artist', 'Låt'], rows: 8, any: true, facit: [] })
   : { kind: 'text', label, fields: ['Svar'], facit: [''], options: [] }
+// Segment: se till att facit är ett rutnät med rätt antal rader och kolumner
+export function segFix(q) {
+  q.cols = (q.cols || ['Svar']).slice(0, SEG_MAX_COLS); if (!q.cols.length) q.cols = ['Svar']
+  q.rows = Math.max(1, Math.min(SEG_MAX_ROWS, Math.round(Number(q.rows) || 1)))
+  q.facit = Array.from({ length: q.rows }, (_, r) => q.cols.map((_, j) => String(q.facit?.[r]?.[j] ?? '')))
+  return q
+}
+// En fråga i presentationen -> som den sparas i quizet (och som lagen ser den)
+export function deckToQuiz(q) {
+  if (q.kind === 'seg') {
+    segFix(q)
+    return { kind: 'text', label: q.label, options: [], facit: q.facit.flat(),
+      fields: q.facit.flatMap((_, r) => q.cols.map(c => `${r + 1}. ${c}`)), layout: { cols: [...q.cols], rows: q.rows, any: !!q.any } }
+  }
+  if (isChoice(q)) return { kind: 'mc', label: q.label, fields: [], facit: q.facit || '', options: q.kind === 'tf' ? [...TF] : [...q.options] }
+  return { kind: 'text', label: q.label, fields: [...q.fields], facit: [...q.facit], options: [] }
+}
 const deckQ = q => q.kind === 'mc' && q.options.length === 2 && q.options[0] === TF[0] && q.options[1] === TF[1] ? 'tf' : q.kind
 
 // Texter som hänger ihop med frågan: ändras frågan i panelen ändras texten på slajden
@@ -140,9 +160,7 @@ export function quizFromDeck(deck) {
     else if (s.kind === 'question') {
       if (!r) { r = { title: 'Runda 1', questions: [] }; rounds.push(r) }
       const q = s.q || blankQ()
-      r.questions.push(isChoice(q)
-        ? { kind: 'mc', label: q.label, fields: [], facit: q.facit || '', options: q.kind === 'tf' ? [...TF] : [...q.options] }
-        : { kind: 'text', label: q.label, fields: [...q.fields], facit: [...q.facit], options: [] })
+      r.questions.push(deckToQuiz(q))
       s.ref = { r: rounds.length, q: r.questions.length }
     } else if (r) s.ref = { r: rounds.length }
   }
@@ -156,9 +174,12 @@ export function slidesFromQuiz(rounds) {
     const rs = blankSlide('round'); rs.title = r.title; setKind(rs, 'round'); out.push(rs)
     r.questions.forEach(q => {
       const s = blankSlide('question')
-      s.q = q.kind === 'mc'
-        ? { kind: deckQ(q), label: q.label.replace(/^Fråga \d+ · /, ''), fields: [], facit: q.facit, options: [...q.options] }
-        : { kind: 'text', label: q.label.replace(/^Fråga \d+ · /, ''), fields: [...q.fields], facit: [...q.facit], options: [] }
+      const label = q.label.replace(/^Fråga \d+ · /, '')
+      const nc = q.layout?.cols?.length || 1
+      s.q = q.layout ? segFix({ kind: 'seg', label, fields: [], options: [], cols: [...q.layout.cols], rows: q.layout.rows, any: !!q.layout.any,
+            facit: Array.from({ length: q.layout.rows }, (_, r) => q.facit.slice(r * nc, r * nc + nc)) })
+        : q.kind === 'mc' ? { kind: deckQ(q), label, fields: [], facit: q.facit, options: [...q.options] }
+        : { kind: 'text', label, fields: [...q.fields], facit: [...q.facit], options: [] }
       setKind(s, 'question'); out.push(s)
     })
   })

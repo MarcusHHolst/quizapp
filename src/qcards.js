@@ -6,6 +6,18 @@ import { esc } from './ui.js'
 export const isTF = q => q.kind === 'mc' && q.options?.length === 2 && q.options[0] === 'Sant' && q.options[1] === 'Falskt'
 
 export function cardHTML(q, label) {
+  if (q.layout) {
+    // Segment: en numrerad rad per låt (eller vad det nu är), med en ruta per kolumn
+    const { cols, rows } = q.layout, nc = cols.length
+    return `
+    <div class="card" id="c-${q.id}"><div class="ql">${esc(label)}</div>
+      ${q.layout.any ? '<p class="mut segnote">Ordningen spelar ingen roll.</p>' : ''}
+      <div class="segg c${nc}">${Array.from({ length: rows }, (_, r) => `
+        <div class="segrow"><span class="segn">${r + 1}</span>${cols.map((c, j) => { const k = r * nc + j
+          return `<div class="segcell"><input id="f-${q.id}-${k}" data-q="${q.id}" data-k="${k}" maxlength="100" autocomplete="off" autocapitalize="sentences" placeholder="${esc(c)}" aria-label="Rad ${r + 1}, ${esc(c)}">
+            <div class="typing" id="t-${q.id}-${k}"></div></div>` }).join('')}</div>`).join('')}</div>
+      <p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div>`
+  }
   if (q.kind === 'text') return `
     <div class="card" id="c-${q.id}"><div class="ql">${esc(label)}</div>
       ${q.fields.map((f, k) => `<label for="f-${q.id}-${k}">${esc(f)}</label>

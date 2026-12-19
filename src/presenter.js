@@ -8,7 +8,7 @@ import { createCollab } from './collab.js'
 import { check, clean } from './editor.js'
 import { toSave } from './quizformat.js'
 import { cardHTML, optsHTML, EMPTY_TEXT, EMPTY_MC } from './qcards.js'
-import { FONTS, TRANSITIONS, slideHTML, showSlideIn, blankSlide, blankQ, QTYPES, TF, textItem, setKind, applyBinds, quizFromDeck, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uploadVideo, parseVideoLink, videoItem, VIDEO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
+import { FONTS, TRANSITIONS, slideHTML, showSlideIn, blankSlide, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, textItem, setKind, applyBinds, quizFromDeck, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uploadVideo, parseVideoLink, videoItem, VIDEO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const round = v => Math.round(v * 100) / 100
@@ -174,7 +174,8 @@ export async function presenterView(app, quiz, user) {
     if (!mobile) return
     let card = ''
     if (s && kindOf(s) === 'question' && s.q) {
-      const d = s.q, q = { id: 'pv', kind: d.kind === 'text' ? 'text' : 'mc', fields: d.fields, options: d.kind === 'tf' ? [...TF] : d.options.filter(o => o.trim()) }
+      const d = s.q, q = { ...deckToQuiz(structuredClone(d)), id: 'pv' }
+      q.options = q.options.filter(o => o.trim())
       card = cardHTML(q, `Fråga ${s.ref?.q || ''} · ${d.label || 'Frågan'}`).replace('class="card"', 'class="card now"')
     }
     el.innerHTML = `<div class="phtop">Quizappen</div><div class="phbody">
@@ -184,7 +185,7 @@ export async function presenterView(app, quiz, user) {
     if (s) showSlideIn(el.querySelector('.mslide'), s, { animate: false, simple: true })
     if (card) {
       const q = s.q
-      if (q.kind === 'text') $('s-pv').textContent = EMPTY_TEXT
+      if (q.kind === 'text' || q.kind === 'seg') $('s-pv').textContent = EMPTY_TEXT
       else { $('o-pv').innerHTML = optsHTML({ kind: 'mc', options: q.kind === 'tf' ? [...TF] : q.options.filter(o => o.trim()), id: 'pv' }, [], null, () => ''); $('s-pv').textContent = EMPTY_MC }
     }
   }
@@ -271,6 +272,16 @@ export async function presenterView(app, quiz, user) {
             <input class="facit" data-f="facit" data-k="${i}" value="${esc(q.facit[i] || '')}" placeholder="Rätt svar" aria-label="Rätt svar" ${dis}>
             ${q.fields.length > 1 && !dis ? `<button class="ico" data-a="fdel" data-k="${i}" aria-label="Ta bort fältet">✕</button>` : ''}</div>`).join('')}
           ${q.fields.length < 4 && !dis ? `<button class="link" data-a="fadd">+ Ett svarsfält till${q.fields.length === 1 ? ' (t.ex. låt och artist)' : ''}</button>` : ''}`
+        : q.kind === 'seg' ? `
+          <label>Kolumner <span class="mut">(t.ex. Artist och Låt)</span></label>
+          <div class="segcols">${q.cols.map((c, j) => `<span class="frow"><input data-f="scol" data-k="${j}" value="${esc(c)}" placeholder="Kolumnens namn" aria-label="Kolumn ${j + 1}" ${dis}>${q.cols.length > 1 && !dis ? `<button class="ico" data-a="scoldel" data-k="${j}" aria-label="Ta bort kolumnen">✕</button>` : ''}</span>`).join('')}
+            ${q.cols.length < SEG_MAX_COLS && !dis ? '<button class="link" data-a="scoladd">+ Kolumn</button>' : ''}</div>
+          <div class="segopts"><label>Rader <input type="number" min="1" max="${SEG_MAX_ROWS}" data-f="srows" value="${q.rows}" ${dis}></label>
+            <label class="chk"><input type="checkbox" data-f="sany" ${q.any ? 'checked' : ''} ${dis}> Valfri ordning</label></div>
+          <p class="mut">${q.any ? 'Raderna får stå i vilken ordning som helst. Appen parar ihop varje rad med rätt facit.' : 'Varje rad måste stå på rätt plats.'} 1 p per ruta, totalt ${q.rows * q.cols.length} p.</p>
+          <label>Rätt svar</label>
+          <table class="segtab"><thead><tr><th></th>${q.cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>
+            ${q.facit.map((row, r) => `<tr><td class="mut">${r + 1}</td>${row.map((v, j) => `<td><input data-f="sfacit" data-k="${r}" data-j="${j}" value="${esc(v)}" aria-label="Rad ${r + 1}, ${esc(q.cols[j])}" ${dis}></td>`).join('')}</tr>`).join('')}</tbody></table>`
         : q.kind === 'tf' ? `
           <label>Rätt svar</label>
           <div class="tfpick">${TF.map((o, i) => `<button class="${q.facit === o ? 'on' : ''} ${i ? 'no' : 'yes'}" data-a="tfright" data-v="${o}" aria-pressed="${q.facit === o}" ${dis}>${i ? '✗' : '✓'} ${o}</button>`).join('')}</div>
@@ -370,6 +381,8 @@ export async function presenterView(app, quiz, user) {
     if (a === 'fadd') return edit(() => { if (q.fields.length === 1 && q.fields[0] === 'Svar') q.fields[0] = 'Låt'; q.fields.push(q.fields.length === 1 ? 'Artist' : ''); q.facit.push('') })
     if (a === 'fdel') return edit(() => { q.fields.splice(+b.dataset.k, 1); q.facit.splice(+b.dataset.k, 1); if (q.fields.length === 1) q.fields[0] = 'Svar' })
     if (a === 'mob') { mobile = !mobile; localStorage.setItem('mobilvy', mobile ? '1' : '0'); drawTools(); drawPhone(); return }
+    if (a === 'scoladd') return edit(() => { q.cols.push(''); segFix(q) })
+    if (a === 'scoldel') return edit(() => { const j = +b.dataset.k; q.cols.splice(j, 1); q.facit.forEach(r => r.splice(j, 1)); segFix(q) })
     if (a === 'tfright') return edit(() => { q.facit = b.dataset.v })
     if (a === 'oadd') return edit(() => { q.options.push('') })
     if (a === 'odel') return edit(() => { if (q.facit === q.options[+b.dataset.k]) q.facit = ''; q.options.splice(+b.dataset.k, 1) })
@@ -436,8 +449,23 @@ export async function presenterView(app, quiz, user) {
     if (f === 'facit') q.facit[k] = v
     if (f === 'opt') { if (q.facit && q.facit.trim() === q.options[k].trim()) q.facit = v; q.options[k] = v }
     if (f === 'right') q.facit = q.options[k]
+    if (f === 'scol') { q.cols[k] = v; drawPanelHead() }
+    if (f === 'sfacit') q.facit[k][+e.target.dataset.j] = v
+    if (f === 'srows' || f === 'sany') return   // sparas när rutan ändrats klart (change)
     changed(); drawStage(); drawThumb(cur)
   })
+
+  // Antal rader och valfri ordning: rita om panelen när värdet är klart
+  $('panel').addEventListener('change', e => {
+    const f = e.target.dataset.f, q = slide()?.q; if (!q) return
+    if (f === 'srows') edit(() => { q.rows = e.target.value; segFix(q) })
+    if (f === 'sany') edit(() => { q.any = e.target.checked })
+  })
+  // Kolumnnamnen syns som rubriker i facit-tabellen
+  function drawPanelHead() {
+    const q = slide()?.q; if (!q || q.kind !== 'seg') return
+    $('panel').querySelectorAll('.segtab th:not(:first-child)').forEach((th, j) => { th.textContent = q.cols[j] || '' })
+  }
 
   // Anteckningarna: sparas medan man skriver
   $('notes').addEventListener('focus', () => snap())

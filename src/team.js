@@ -2,7 +2,7 @@
 import QRCode from 'qrcode'
 import { sb, ensurePlayer } from './supabase.js'
 import { esc, nice, toast, call, qlabel } from './ui.js'
-import { fx } from './grade.js'
+import { fx, segLines } from './grade.js'
 import { showSlideIn } from './slides.js'
 import { cardHTML, optsHTML, EMPTY_TEXT, EMPTY_MC } from './qcards.js'
 
@@ -111,7 +111,7 @@ function teamView(app, me) {
   async function loadPlay() {
     const r = current()
     if (!r) { S.questions = []; return }
-    const { data: qs } = await sb.from('questions').select('id, round_id, position, kind, label, fields, options').eq('round_id', r.id).order('position')
+    const { data: qs } = await sb.from('questions').select('id, round_id, position, kind, label, fields, options, layout').eq('round_id', r.id).order('position')
     S.questions = qs || []
     const ids = S.questions.map(q => q.id)
     if (!ids.length) return
@@ -235,8 +235,9 @@ function teamView(app, me) {
         const pts = row?.points == null ? null : Number(row.points)
         if (q && pts != null) { revealed[q.id] = { points: pts, max }; sessionStorage.setItem(`avslojat-${me.team_id}`, JSON.stringify(revealed)) }
         const f = row?.final
-        const ans = f == null ? 'Blankt' : d.kind === 'mc' ? f : (f.filter(Boolean).join(' · ') || 'Blankt')
-        const facit = d.kind === 'mc' ? d.facit : (d.facit || []).join(' · ')
+        const segL = v => segLines(d.layout, v).map((l, i) => `${i + 1}. ${l}`).join('\n')
+        const ans = f == null ? 'Blankt' : d.kind === 'mc' ? f : d.layout ? (f.some(Boolean) ? segL(f) : 'Blankt') : (f.filter(Boolean).join(' · ') || 'Blankt')
+        const facit = d.kind === 'mc' ? d.facit : d.layout ? segL(d.facit) : (d.facit || []).join(' · ')
         const cls = pts == null ? 'wait' : pts >= max ? 'right' : pts > 0 ? 'half' : 'wrong'
         const msg = pts == null ? 'Värdarna rättar fortfarande' : pts >= max ? `Rätt! +${fx(pts)} p` : pts > 0 ? `Delvis rätt, +${fx(pts)} p` : 'Tyvärr, 0 p'
         top = `<div class="reveal ${cls}" data-k="${esc(d.label)}:${pts}">
@@ -250,7 +251,7 @@ function teamView(app, me) {
       if (oldKey && oldKey === newKey) top = el.querySelector('.reveal').outerHTML
       el.innerHTML = top + S.questions.map(q => {
         let txt = 'Blankt'
-        if (q.kind === 'text') { const v = S.answers[q.id]?.vals || []; if (v.some(x => x.trim())) txt = q.fields.map((f, k) => `${f}: ${v[k] || '–'}`).join(' · ') }
+        if (q.kind === 'text') { const v = S.answers[q.id]?.vals || []; if (v.some(x => x.trim())) txt = q.layout ? segLines(q.layout, v).map((l, i) => `${i + 1}. ${l}`).join(' · ') : q.fields.map((f, k) => `${f}: ${v[k] || '–'}`).join(' · ') }
         else { const res = mcResult(q); if (res.ans) txt = res.ans }
         const rv = revealed[q.id]
         const cls = !rv ? '' : rv.points >= rv.max ? ' c-right' : rv.points > 0 ? ' c-half' : ' c-wrong'

@@ -25,10 +25,41 @@ export function close(answer, facit) {
   return { ok: d <= Math.max(1, Math.floor(b.length / 5)), exact: d === 0 }
 }
 
+// Segment: para ihop lagets rader med facits rader. Med valfri ordning letar appen upp
+// den ihopparning som ger flest rätt (alla kombinationer prövas, högst 10 rader).
+// Svarar med en rad per lagets rad: { to: facitrad, cells: [{ ok, exact }] }
+export function segMatch(q, final, facit) {
+  const { cols, rows, any } = q.layout, nc = cols.length
+  const cell = (r, fr) => cols.map((_, j) => close(final?.[r * nc + j], facit?.[fr * nc + j]))
+  if (!any) return Array.from({ length: rows }, (_, r) => ({ to: r, cells: cell(r, r) }))
+  const score = Array.from({ length: rows }, (_, r) => Array.from({ length: rows }, (_, f) => cell(r, f).reduce((a, c) => a + (c.ok ? 10 : 0) + (c.exact ? 1 : 0), 0)))
+  // best[mask] = högsta poäng när lagets första rader är parade med facitraderna i mask
+  const N = 1 << rows, best = new Array(N).fill(-1), from = new Array(N).fill(-1)
+  best[0] = 0
+  for (let m = 0; m < N; m++) {
+    if (best[m] < 0) continue
+    let r = 0; for (let x = m; x; x &= x - 1) r++
+    if (r >= rows) continue
+    for (let f = 0; f < rows; f++) if (!(m & (1 << f))) {
+      const n = m | (1 << f), v = best[m] + score[r][f]
+      if (v > best[n]) { best[n] = v; from[n] = f }
+    }
+  }
+  const to = new Array(rows); let m = N - 1
+  for (let r = rows - 1; r >= 0; r--) { const f = from[m]; to[r] = f; m &= ~(1 << f) }
+  return to.map((f, r) => ({ to: f, cells: cell(r, f) }))
+}
+
 // Förslag för ett lags slutliga svar: { points, note }
 export function suggest(q, final, facit) {
   if (final == null) return { points: 0, note: 'Blankt' }
   if (q.kind === 'mc') return { points: final === facit ? 1 : 0, note: '' }
+  if (q.layout) {
+    const rows = segMatch(q, final, facit), nc = q.layout.cols.length
+    let points = 0; const typos = []
+    rows.forEach((row, r) => row.cells.forEach((c, j) => { if (c.ok) { points++; if (!c.exact) typos.push(final[r * nc + j]) } }))
+    return { points, note: typos.length ? `Stavfel godkänt: ${typos.join(', ')}` : '', rows }
+  }
   let points = 0
   const typos = []
   q.fields.forEach((f, k) => {
@@ -45,5 +76,10 @@ export const fx = x => (x % 1 ? (Math.floor(x) || '') + '½' : String(x))
 export function show(q, final) {
   if (final == null) return 'Blankt'
   if (q.kind === 'mc') return String(final)
+  if (q.layout) return segLines(q.layout, final).map((l, r) => `${r + 1}. ${l}`).join('  ')
   return q.fields.map((f, k) => `${f}: ${final[k] || '–'}`).join(' · ')
 }
+
+// Segment: en textrad per rad i rutnätet, t.ex. "ABBA – Waterloo"
+export const segLines = (layout, vals) => Array.from({ length: layout.rows }, (_, r) =>
+  layout.cols.map((_, j) => vals?.[r * layout.cols.length + j] || '–').join(' – '))
