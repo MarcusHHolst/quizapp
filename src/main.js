@@ -4,6 +4,7 @@
 //   /?lag=KOD         -> gå med i ett lag (dit lagets QR-kod pekar)
 //   /?vard            -> värdvyn för Marcus och Simon
 //   /?storbild        -> storbilden som publiken ser
+//   /?kamera=KOD      -> en telefon skickar sin kamerabild till storbilden
 import { configured } from './supabase.js'
 import { esc, nice } from './ui.js'
 import './style.css'
@@ -18,7 +19,10 @@ async function start() {
     return
   }
   try {
-    if (params.has('storbild')) {
+    if (params.has('kamera')) {
+      const { cameraPage } = await import('./camera.js')
+      await cameraPage(app, quizCode, params.get('kamera'))
+    } else if (params.has('storbild')) {
       const { bigScreen } = await import('./storbild.js')
       await bigScreen(app, quizCode)
     } else if (params.has('vard')) {

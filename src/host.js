@@ -7,6 +7,7 @@ import { listQuizzes } from './editor.js'
 import { slideHTML, imageUrls, preload } from './slides.js'
 import { createMixer } from './audio.js'
 import { openBigScreen, keepAwake } from './screen.js'
+import { cameraWatch, cameraUrl } from './camera.js'
 
 export async function hostApp(app, quizCode) {
   const { data: { session } } = await sb.auth.getSession()
@@ -78,6 +79,7 @@ async function hostView(app, quizCode, user) {
 
   const { data: quiz } = await sb.from('quizzes').select('id, title, join_code, display').eq('join_code', quizCode).maybeSingle()
   if (!quiz) { app.innerHTML = `${hostTabs('kor')}<h1>Hittar inget quiz med koden ${esc(quizCode)}</h1><a class="link" href="/?vard">Till Mina quiz</a>`; return }
+  const cam = cameraPanel()
   S.quiz = quiz
   localStorage.setItem('senaste-quiz', quiz.join_code)
 
@@ -229,9 +231,11 @@ async function hostView(app, quizCode, user) {
         <a class="link" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}&presentation">Presentation och frågor</a>
       </div>
       <div class="stickybar">
-        <div class="sbtop"><span><b>Storbilden</b> <span class="mut">visar nu ${esc({ lobby: 'QR och lag', slide: 'presentationen', status: 'rundstatus', grading: 'att värdarna rättar', reveal: 'ett avslöjande', scores: 'ställningen', podium: 'prispallen' }[quiz.display?.mode] || '')}</span></span>
-          <button class="sec small" data-act="bigscreen">🖥️ Öppna storbilden</button></div>
+        <div class="sbtop"><span><b>Storbilden</b> <span class="mut">visar nu ${esc({ lobby: 'QR och lag', slide: 'presentationen', status: 'rundstatus', grading: 'att värdarna rättar', reveal: 'ett avslöjande', scores: 'ställningen', podium: 'prispallen', camera: 'kameran' }[quiz.display?.mode] || '')}</span></span>
+          <span class="row"><button class="${quiz.display?.mode === 'camera' ? 'veto' : 'sec'} small" data-act="camera">📷 Kamera</button>
+          <button class="sec small" data-act="bigscreen">🖥️ Öppna storbilden</button></span></div>
         <div id="screenpick"></div>
+        <div id="camslot"></div>
         <div class="row">${[['lobby', 'QR och lag'], ['slide', 'Presentation'], ['status', 'Rundstatus'], ['scores', 'Ställning']].map(([m, l]) =>
           `<button class="${quiz.display?.mode === m ? 'veto' : 'sec'}" data-act="display" data-m="${m}">${l}</button>`).join('')}</div>
         ${S.rounds.length && S.rounds.every(r => r.status === 'closed') ? `<div class="row revnav">
@@ -271,10 +275,42 @@ async function hostView(app, quizCode, user) {
         </div></details>`
     mixer.setSlide(quiz.display?.mode === 'slide' ? quiz.display.slide : null, quiz.display?.mode === 'slide' ? S.deck.slides[slideIdx()] : null)
     document.getElementById('audioslot').append(mixer.panel)
+    document.getElementById('camslot').append(cam.panel); cam.update()
     openD.forEach(id => { const d = document.getElementById(id); if (d) d.open = true })
     document.getElementById('pick').onchange = e => { location.href = `/?vard&quiz=${encodeURIComponent(e.target.value)}` }
     document.getElementById('out').onclick = logout
     QRCode.toDataURL(`${location.origin}/?quiz=${quiz.join_code}`, { margin: 1, width: 280 }).then(u => { const i = document.getElementById('qq'); if (i) i.src = u })
+  }
+
+  // Kameran: QR-kod som en telefon skannar, och knappar för att växla storbilden dit och tillbaka.
+  // Panelen byggs en gång och flyttas in vid varje omritning, så QR-koden inte ritas om.
+  function cameraPanel() {
+    const panel = document.createElement('div'); panel.className = 'campanel'; panel.hidden = true
+    let connected = false, watching = false
+    panel.innerHTML = `<img class="camqr" alt="QR-kod för kameran">
+      <div><p><b>Skanna med telefonen</b> (Android eller iPhone) och tryck på Starta. Bilden går direkt till storbildsfönstret, utan ljud.</p>
+        <p class="camstatus mut">Ingen telefon ansluten än</p>
+        <div class="row camact"></div>
+        <p class="mut small">Storbildsfönstret måste vara öppet i den här webbläsaren.</p></div>`
+    const status = () => {
+      const el = panel.querySelector('.camstatus')
+      el.textContent = connected ? 'Telefon ansluten ✓' : 'Ingen telefon ansluten än'
+      el.classList.toggle('ok', connected); el.classList.toggle('mut', !connected)
+    }
+    const update = () => {
+      const on = quiz.display?.mode === 'camera'
+      if (on) panel.hidden = false
+      const back = { lobby: 'QR och lag', slide: 'presentationen', status: 'rundstatus', grading: 'rättningen', reveal: 'avslöjandet', scores: 'ställningen', podium: 'prispallen' }[quiz.display?.back?.mode] || 'QR och lag'
+      panel.querySelector('.camact').innerHTML = on
+        ? `<button class="pri" data-act="camback">← Tillbaka till ${back}</button><span class="ok">Kameran visas på storbilden</span>`
+        : `<button class="pri" data-act="camshow">📷 Visa kameran på storbilden</button>`
+      if (!panel.hidden && !watching) {
+        watching = true
+        QRCode.toDataURL(cameraUrl(quiz.id, quiz.join_code), { margin: 1, width: 280 }).then(u => { panel.querySelector('.camqr').src = u })
+        cameraWatch(quiz.id, c => { connected = c; status() })
+      }
+    }
+    return { panel, update, toggle() { panel.hidden = !panel.hidden; update() } }
   }
 
   // Godkänn appens poängförslag för de svar på en fråga som inte är rättade än
@@ -290,6 +326,16 @@ async function hostView(app, quizCode, user) {
     const b = e.target.closest('[data-act]'); if (!b) return
     const id = b.dataset.r, act = b.dataset.act
     if (act === 'bigscreen') { openBigScreen(`/?storbild${quizCode !== 'test' ? '&quiz=' + encodeURIComponent(quizCode) : ''}`, document.getElementById('screenpick')); return }
+    if (act === 'camera') { cam.toggle(); return }
+    if (act === 'camshow' || act === 'camback') {
+      b.disabled = true
+      const cur = quiz.display || { mode: 'lobby' }
+      const d = act === 'camshow' ? { mode: 'camera', back: cur.mode === 'camera' ? cur.back : cur } : (cur.back || { mode: 'lobby' })
+      if (d.media) delete d.media   // en gammal video ska inte starta igen när vi kommer tillbaka
+      quiz.display = d; render()
+      try { await call('set_display', { p_quiz: quiz.id, p_display: d }) } catch {}
+      await load(); render(); return
+    }
     if (act === 'unlock') { unlocked[b.dataset.q] = true; render(); return }
     if (act === 'relock') { delete unlocked[b.dataset.q]; render(); return }
     if (act === 'slide') { b.disabled = true; try { await showSlide(+b.dataset.n) } catch {} ; return }

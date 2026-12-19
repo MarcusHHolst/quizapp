@@ -6,6 +6,7 @@ import { esc } from './ui.js'
 import { fx } from './grade.js'
 import { showSlideIn, activateVideos, controlVideo } from './slides.js'
 import { bigScreenChrome } from './screen.js'
+import { cameraReceiver } from './camera.js'
 
 export async function bigScreen(app, quizCode) {
   document.body.classList.add('big')
@@ -18,11 +19,18 @@ export async function bigScreen(app, quizCode) {
     const key = JSON.stringify(data)
     if (key === last) return
     last = key
-    if (!quizId) { quizId = data.quiz_id; listen() }
+    if (!quizId) { quizId = data.quiz_id; listen(); cameraReceiver(quizId, camVideo, s => camView.classList.toggle('live', s === 'connected')) }
     if (!qr) qr = await QRCode.toDataURL(`${location.origin}/${quizCode !== 'test' ? '?quiz=' + quizCode : ''}`, { margin: 1, width: 600 })
     // Animera bara när en ny fråga avslöjas, inte varje gång en poäng ändras
     const fresh = data.mode === 'reveal' && data.label !== lastQ
     lastQ = data.mode === 'reveal' ? data.label : null
+    // Kameran ligger ovanpå allt. Slajden töms så att en video under inte spelar vidare.
+    document.body.classList.toggle('cammode', data.mode === 'camera')
+    if (data.mode === 'camera') {
+      document.body.classList.remove('slidemode')
+      app.innerHTML = ''; lastSlide = null; lastSlideKey = null
+      return
+    }
     // Presentationen fyller hela skärmen, med svarta kanter om formatet inte är 16:9
     document.body.classList.toggle('slidemode', data.mode === 'slide')
     if (data.mode === 'slide') {
@@ -49,6 +57,12 @@ export async function bigScreen(app, quizCode) {
     lastSlide = null; lastSlideKey = null
     app.innerHTML = `<div class="${fresh ? 'anim' : ''}">${draw(data)}</div>`
   }
+
+  // Kamerabilden från telefonen. Ligger utanför resten så att anslutningen överlever omritningar.
+  const camView = document.createElement('div'); camView.id = 'camview'
+  camView.innerHTML = '<video playsinline muted autoplay></video><p class="camwait">Väntar på kameran… Skanna QR-koden under 📷 Kamera i Kör quiz.</p>'
+  document.body.append(camView)
+  const camVideo = camView.querySelector('video')
 
   const stage = () => app.querySelector('.slidewrap .stage:not(.leaving)')
 
