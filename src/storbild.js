@@ -3,7 +3,7 @@
 import QRCode from 'qrcode'
 import { sb } from './supabase.js'
 import { esc } from './ui.js'
-import { fx, lines } from './grade.js'
+import { fx, lines, sldFmt } from './grade.js'
 import { showSlideIn, activateVideos, controlVideo } from './slides.js'
 import { bigScreenChrome } from './screen.js'
 import { cameraReceiver } from './camera.js'
@@ -94,6 +94,20 @@ export async function bigScreen(app, quizCode) {
     if (d.mode === 'grading') return `<div class="bl"><div><h1>Värdarna rättar</h1><p class="sub">Snart avslöjas svaren</p></div></div>`
     if (d.mode === 'reveal') {
       const max = d.kind === 'mc' ? 1 : (d.fields || []).length || 1
+      // Reglage: facit på en linje med det gröna och gula spannet, och lagens svar som markörer
+      if (d.layout?.slider) {
+        const sl = d.layout.slider, [f, g, y] = (d.facit || []).map(Number)
+        const pc = v => Math.max(0, Math.min(100, (Number(v) - sl.min) / (sl.max - sl.min) * 100))
+        const band = (lo, hi, c) => `<div class="bsband ${c}" style="left:${pc(lo)}%;width:${pc(hi) - pc(lo)}%"></div>`
+        const pts = r => r.points == null ? null : Number(r.points), cls = p => p == null ? '' : p >= 1 ? 'right' : p > 0 ? 'half' : 'wrong'
+        const has = r => r.final != null && r.final[0] != null && r.final[0] !== ''
+        return `<p class="sub">${esc(d.label.replace(/^Fråga \d+ · /, ''))}</p><div class="facit">${esc(sldFmt(d.layout, f))}</div>
+          <div class="bsld">${band(f - y, f + y, 'y')}${band(f - g, f + g, 'g')}<div class="bsf" style="left:${pc(f)}%"></div>
+            ${d.rows.filter(has).map((r, i) => `<div class="bsm ${cls(pts(r))}" style="left:${pc(r.final[0])}%;--k:${i % 3};animation-delay:${0.8 + i * 0.6}s"><span>${esc(r.team)}</span></div>`).join('')}</div>
+          <div class="bsends"><span>${esc(sldFmt(d.layout, sl.min))}</span><span>${esc(sldFmt(d.layout, sl.max))}</span></div>
+          ${d.rows.map((r, i) => { const p = pts(r)
+            return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${esc(r.team)}</b><span>${has(r) ? esc(sldFmt(d.layout, r.final[0])) : 'Blankt'}</span><b>${p == null ? '' : (p >= 1 ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}`
+      }
       // Segment: facit som en numrerad lista, och för lagen bara hur många rutor de fick rätt
       if (d.layout) {
         const pts = r => r.points == null ? null : Number(r.points)
