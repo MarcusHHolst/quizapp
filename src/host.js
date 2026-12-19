@@ -2,7 +2,7 @@
 import QRCode from 'qrcode'
 import { sb } from './supabase.js'
 import { esc, nice, toast, call } from './ui.js'
-import { suggest, fx, show, segLines } from './grade.js'
+import { suggest, fx, show, lines, isSeg } from './grade.js'
 import { listQuizzes } from './editor.js'
 import { slideHTML, imageUrls, preload } from './slides.js'
 import { createMixer } from './audio.js'
@@ -172,14 +172,14 @@ async function hostView(app, quizCode, user) {
       for (let x = 0; x <= mx; x += 0.5) steps.push(x)
       const shown = disp.mode === 'reveal' && disp.question === q.id
       const locked = done(q) && !unlocked[q.id]
-      const facitTxt = facit == null ? '?' : q.kind === 'mc' ? facit : q.layout ? segLines(q.layout, facit).map((l, i) => `${i + 1}. ${l}`).join('  ') : facit.join(' · ')
+      const facitTxt = facit == null ? '?' : q.kind === 'mc' ? facit : q.layout ? lines(q.layout, facit).map((l, i) => `${i + 1}. ${l}`).join('  ') : facit.join(' · ')
       const title = `F${i + 1}. ${esc(q.label.replace(/^Fråga \d+ · /, ''))}`
       const body = `
         <p>Facit: <b>${esc(facitTxt)}</b></p>
         ${S.teams.map(t => {
           const g = grade(t, q), s = suggest(q, g?.final ?? null, facit)
           const cur = g?.graded ? Number(g.points) : null
-          if (q.layout) return segGrade(q, t, g, s, cur, mx, locked)
+          if (isSeg(q)) return segGrade(q, t, g, s, cur, mx, locked)
           return `<div class="gr"><div><b>${esc(t.name)}</b><div>${esc(show(q, g?.final ?? null))}</div>
               <small>${g?.graded ? 'Rättat' : `Förslag: ${fx(s.points)} p`}${s.note && s.note !== 'Blankt' ? ' · ' + esc(s.note) : ''}</small></div>
             <div class="pts">${steps.map(x => `<button class="${x === cur ? 'on' : ''}${!g?.graded && x === s.points ? ' sug' : ''}" data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${x}" aria-label="${fx(x)} poäng" ${locked ? 'disabled' : ''}>${fx(x)}</button>`).join('')}</div></div>`

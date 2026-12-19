@@ -6,7 +6,12 @@ import { esc } from './ui.js'
 export const isTF = q => q.kind === 'mc' && q.options?.length === 2 && q.options[0] === 'Sant' && q.options[1] === 'Falskt'
 
 export function cardHTML(q, label) {
-  if (q.layout) {
+  if (q.layout?.order) return `
+    <div class="card" id="c-${q.id}"><div class="ql">${esc(label)}</div>
+      <p class="mut segnote">Dra i ≡ eller använd pilarna. Överst = först.</p>
+      <ol class="ordlist" id="o-${q.id}"></ol>
+      <p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div>`
+  if (q.layout?.cols) {
     // Segment: en numrerad rad per låt (eller vad det nu är), med en ruta per kolumn
     const { cols, rows } = q.layout, nc = cols.length
     return `
@@ -38,3 +43,9 @@ export const optsHTML = (q, votes, mine, nameOf) => q.options.map((o, i) => {
 
 export const EMPTY_TEXT = 'Skriv svaret här. Alla i laget ser det direkt.'
 export const EMPTY_MC = 'Alla markerar det de tror på. Majoriteten vinner.'
+
+// Ordning: listan som laget sorterar
+export const ordHTML = (q, items, locked) => items.map((t, i) => `
+  <li class="orditem" data-q="${q.id}" data-i="${i}"><span class="ordh" aria-hidden="true">${locked ? '' : '≡'}</span><span class="ordn">${i + 1}</span><span class="ordt">${esc(t)}</span>
+    ${locked ? '' : `<span class="ordbtns"><button class="ico" data-act="up" data-q="${q.id}" data-i="${i}" aria-label="Flytta upp ${esc(t)}" ${i ? '' : 'disabled'}>▲</button><button class="ico" data-act="down" data-q="${q.id}" data-i="${i}" aria-label="Flytta ner ${esc(t)}" ${i < items.length - 1 ? '' : 'disabled'}>▼</button></span>`}</li>`).join('')
+export const EMPTY_ORD = 'Sortera tillsammans. Alla i laget ser när någon flyttar något.'

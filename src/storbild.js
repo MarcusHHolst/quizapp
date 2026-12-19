@@ -3,7 +3,7 @@
 import QRCode from 'qrcode'
 import { sb } from './supabase.js'
 import { esc } from './ui.js'
-import { fx, segLines } from './grade.js'
+import { fx, lines } from './grade.js'
 import { showSlideIn, activateVideos, controlVideo } from './slides.js'
 import { bigScreenChrome } from './screen.js'
 import { cameraReceiver } from './camera.js'
@@ -99,9 +99,9 @@ export async function bigScreen(app, quizCode) {
         const pts = r => r.points == null ? null : Number(r.points)
         const cls = p => p == null ? '' : p >= max ? 'right' : p > 0 ? 'half' : 'wrong'
         return `<p class="sub">${esc(d.label.replace(/^Fråga \d+ · /, ''))}</p>
-          <ol class="segfacit c${d.layout.rows > 5 ? 2 : 1}">${segLines(d.layout, d.facit).map(l => `<li>${esc(l)}</li>`).join('')}</ol>
+          <ol class="segfacit c${(d.facit || []).length > (d.layout.order ? 5 : 10) ? 2 : 1}">${lines(d.layout, d.facit).map(l => `<li>${esc(l)}</li>`).join('')}</ol>
           ${d.rows.map((r, i) => { const p = pts(r)
-            return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${esc(r.team)}</b><span>${r.final == null || !r.final.some(Boolean) ? 'Blankt' : p == null ? '' : `${fx(p)} av ${max} rätt`}</span><b>${p == null ? '' : (p >= max ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}`
+            return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${esc(r.team)}</b><span>${r.final == null || !r.final.some(Boolean) ? 'Blankt' : p == null ? '' : `${fx(p)} av ${max} ${d.layout.order ? 'på rätt plats' : 'rätt'}`}</span><b>${p == null ? '' : (p >= max ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}`
       }
       const facit = d.kind === 'mc' ? d.facit : (d.facit || []).join(' · ')
       const ans = f => f == null ? 'Blankt' : d.kind === 'mc' ? f : f.filter(Boolean).join(' · ') || 'Blankt'

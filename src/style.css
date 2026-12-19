@@ -528,3 +528,17 @@ body.campage main{max-width:none;padding:0}
 .rfacit,.rans{white-space:pre-line}
 body.big .segfacit{margin:0 0 2vw;padding-left:3vw;font-size:2.2vw;font-weight:700}
 body.big .segfacit.c2{columns:2;column-gap:4vw}
+
+/* Ordning */
+.ordlist{list-style:none;margin:6px 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.orditem{display:flex;align-items:center;gap:8px;background:var(--soft);border:2px solid var(--line);border-radius:12px;padding:6px 8px;font-size:17px;touch-action:auto}
+.orditem.drag{border-color:var(--yel);box-shadow:0 4px 14px #0003;background:var(--card)}
+.ordh{font-size:22px;color:var(--mut);cursor:grab;touch-action:none;padding:4px 6px;user-select:none}
+.ordn{font-weight:800;color:var(--mut);min-width:18px;text-align:right}
+.ordt{flex:1;min-width:0;font-weight:600;overflow-wrap:break-word}
+.ordbtns{display:flex;gap:4px}
+.ordbtns .ico{min-height:34px;min-width:34px;padding:0}
+.ordnr{min-width:16px;text-align:right}
+.phone .orditem{font-size:14px;gap:5px;padding:4px 6px}
+.phone .ordbtns .ico{min-height:28px;min-width:28px;font-size:12px}
+.phone .ordh{font-size:18px;padding:2px}
