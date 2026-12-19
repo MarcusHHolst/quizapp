@@ -106,3 +106,9 @@ I redigeraren lägger du till ljudfiler (mp3, m4a, wav m.fl., högst 25 MB) med 
 `supabase/migrations/014_video.sql` ska köras. **+ Video** i redigeraren låter dig välja en egen videofil (mp4, webm eller mov, högst 50 MB) eller klistra in en länk från YouTube eller Vimeo. Du kan också dra in en videofil eller klistra in en länk direkt på slajden. Videon blir en ruta som du flyttar och ändrar storlek på som en bild, och "▶ Starta av sig själv" gör att den spelar när slajden visas.
 
 Videon spelas bara på storbilden. Överallt annars, även i mobilerna, syns en stillbild. Egna videor laddas ner till storbildsfönstret i förväg. I Kör quiz finns Spela, Paus och Från början under "Visas nu". Klicka en gång i storbildsfönstret innan kvällen, annars får webbläsaren inte spela video med ljud. YouTube kan visa reklam, egna filer gör aldrig det. Mätaren under + Video visar hur mycket av gratisutrymmet på 1 GB som används.
+
+## Redigera tillsammans (bit 13)
+
+`supabase/migrations/015_tillsammans.sql` ska köras. Flera värdar kan nu jobba i samma quiz samtidigt, ungefär som i Google Slides. Uppe till höger står vilka som är inne. En prick i deras färg visar vilken slajd de är på, och på samma slajd ser du deras muspekare och vad de har markerat. Det någon annan har markerat är låst för dig så länge.
+
+Redigeraren sparar bara det som ändrats, slajd för slajd (`patch_presentation`), så ni skriver aldrig över varandra. Ångra gäller bara dina egna ändringar. Om nätet hackar hämtas det senaste från databasen när det kommer tillbaka, och när du byter tillbaka till fliken. Namnet tas från början av mejladressen.

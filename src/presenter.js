@@ -3,6 +3,8 @@
 // en panel till höger där du väljer om slajden är en vanlig slajd, en fråga eller en rundstart.
 // Frågorna sparas automatiskt in i quizet, så rättning och ställning fungerar som förut.
 import { esc, toast, call, nice } from './ui.js'
+import { snapshot, diffOps, applyOps } from './deckops.js'
+import { createCollab } from './collab.js'
 import { check, clean } from './editor.js'
 import { toSave } from './quizformat.js'
 import { FONTS, TRANSITIONS, slideHTML, blankSlide, blankQ, textItem, setKind, applyBinds, quizFromDeck, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uploadVideo, parseVideoLink, videoItem, VIDEO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
@@ -12,24 +14,29 @@ const round = v => Math.round(v * 100) / 100
 const kindOf = s => s?.kind || 'slide'
 const KINDS = [['slide', 'Vanlig slajd'], ['question', 'Fråga'], ['round', 'Rundstart']]
 
-export async function presenterView(app, quiz) {
+export async function presenterView(app, quiz, user) {
   document.body.classList.add('pres')
   const back = '/?vard'
   let [deck, src] = await Promise.all([call('get_presentation', { p_quiz: quiz.id }), call('quiz_source', { p_quiz: quiz.id })])
   if (!Array.isArray(deck?.slides)) deck = { slides: [] }
   deck.slides.forEach(s => { s.kind ||= 'slide'; s.items ||= [] })
+  // Ögonblicksbilden av det som finns i databasen. Allt som skiljer sig från den sparas.
+  let shadow = snapshot(deck)
+  // Varje text och bild får ett id, så två värdar kan peka på samma sak
+  deck.slides.forEach(s => s.items.forEach((it, k) => { it.id ||= `${s.id}-${k}` }))
   const started = src.some(r => r.status !== 'draft')   // quizet har börjat: frågorna är låsta
   const oldCount = src.reduce((n, r) => n + r.questions.length, 0)
   let synced = JSON.stringify(toSave(clean(src.map(r => ({ title: r.title, questions: r.questions.map(q => ({ ...q, label: q.label.replace(/^Fråga \d+ · /, '') })) })))))
   let cur = 0, sel = -1, editing = false, askImport = null
   const history = [], future = []
   quizFromDeck(deck); applyBinds(deck)
+  let bshadow = snapshot(deck)   // det som senast skickades direkt till de andra värdarna
 
   app.innerHTML = `
     <div class="hosthead"><div class="ptitle"><p class="kick">Presentation och frågor</p>
         <input id="qtitle" class="h1in" value="${esc(quiz.title)}" aria-label="Quizets namn" maxlength="80">
         <input id="qdate" type="date" value="${esc(quiz.quiz_date || '')}" aria-label="Datum"></div>
-      <p class="mut"><span id="saved">Allt är sparat</span> · <a class="link" href="${back}">Till Mina quiz</a> · <a class="link" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}">Kör quizet</a></p></div>
+      <p class="mut"><span id="who" class="who"></span><span id="saved">Allt är sparat</span> · <a class="link" href="${back}">Till Mina quiz</a> · <a class="link" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}">Kör quizet</a></p></div>
     <div class="ptools" id="tools"></div>
     <div class="pz">
       <aside class="thumbs" id="thumbs"></aside>
@@ -57,37 +64,61 @@ export async function presenterView(app, quiz) {
   // ---------- Spara ----------
   // Presentationen sparas efter en kort paus. Är frågorna kompletta sparas de också in i quizet.
   let saveT, dirty = false, saving = false, quizMsg = ''
+  // Nya texter och bilder (eller kopior) får egna id:n
+  function ensureIds() {
+    for (const sl of deck.slides) { const seen = new Set(); for (const it of sl.items) { if (!it.id || seen.has(it.id)) it.id = uid(); seen.add(it.id) } }
+  }
   function changed() {
-    quizFromDeck(deck); applyBinds(deck)
+    ensureIds(); quizFromDeck(deck); applyBinds(deck)
     dirty = true; $('saved').textContent = 'Sparar…'
     clearTimeout(saveT); saveT = setTimeout(save, 700)
-    drawStatus()
+    live(); drawStatus()
   }
+  // Skicka ändringarna direkt till de andra värdarna, högst ungefär 8 gånger i sekunden
+  let liveT = null
+  function live() {
+    if (liveT) return
+    liveT = setTimeout(() => { liveT = null; const ops = diffOps(bshadow, deck); bshadow = snapshot(deck); collab.sendOps(ops) }, 120)
+  }
+  // Spara i databasen: bara slajdarna som ändrats
   async function save() {
-    if (saving) { saveT = setTimeout(save, 300); return }
+    if (saving) { clearTimeout(saveT); saveT = setTimeout(save, 300); return }
     saving = true; dirty = false
     try {
-      await call('save_presentation', { p_quiz: quiz.id, p_deck: deck })
-      if (deck.quizInSlides && !started) {
-        const rounds = quizFromDeck(deck)
-        if (!check(rounds).length) {
-          const json = JSON.stringify(toSave(clean(rounds)))
-          if (json !== synced) { await call('save_quiz', { p_quiz: quiz.id, p_rounds: JSON.parse(json) }); synced = json }
-        }
-      }
+      const snap0 = snapshot(deck), ops = diffOps(shadow, deck)
+      if (ops.length) await call('patch_presentation', { p_quiz: quiz.id, p_ops: ops })
+      shadow = snap0
+      clearTimeout(quizT); quizT = setTimeout(syncQuiz, 2500)
       if (!dirty) $('saved').textContent = 'Allt är sparat ✓'
-    } catch { dirty = true; $('saved').textContent = 'Kunde inte spara. Försöker igen…'; saveT = setTimeout(save, 3000) }
+    } catch { dirty = true; $('saved').textContent = 'Kunde inte spara. Försöker igen…'; clearTimeout(saveT); saveT = setTimeout(save, 3000) }
     saving = false
     drawStatus()
+  }
+  // Frågorna sparas in i quizet när ingen har skrivit på en stund, så en halvskriven fråga inte hamnar där
+  let quizT
+  async function syncQuiz() {
+    if (!deck.quizInSlides || started) return
+    if (dirty || saving || typing()) { quizT = setTimeout(syncQuiz, 2000); return }
+    const rounds = quizFromDeck(deck)
+    if (check(rounds).length) return
+    const json = JSON.stringify(toSave(clean(rounds)))
+    if (json === synced) return
+    try { await call('save_quiz', { p_quiz: quiz.id, p_rounds: JSON.parse(json) }); synced = json; drawStatus() } catch { quizT = setTimeout(syncQuiz, 5000) }
+  }
+  async function flush() {
+    clearTimeout(saveT)
+    if (dirty && !saving) await save()
+    for (let k = 0; saving && k < 100; k++) await new Promise(r => setTimeout(r, 100))
   }
   window.addEventListener('beforeunload', e => { if (dirty || saving) e.preventDefault() })
 
   // Ångra: spara en kopia av allt innan varje ändring
-  function snap() { history.push(JSON.stringify(deck)); if (history.length > 60) history.shift(); future.length = 0 }
+  // Ångra gäller bara dina egna ändringar: när den andra värden ändrar en slajd uppdateras även kopiorna här
+  function snap() { history.push(structuredClone(deck)); if (history.length > 60) history.shift(); future.length = 0 }
   function undo(redo) {
     const from = redo ? future : history, to = redo ? history : future
     if (!from.length) return
-    to.push(JSON.stringify(deck)); deck = JSON.parse(from.pop())
+    to.push(structuredClone(deck)); deck = from.pop()
     cur = clamp(cur, 0, Math.max(0, deck.slides.length - 1)); sel = -1
     changed(); drawAll()
   }
@@ -105,7 +136,7 @@ export async function presenterView(app, quiz) {
 
   function drawThumbs() {
     $('thumbs').innerHTML = deck.slides.map((s, i) => `
-      <div class="th${i === cur ? ' on' : ''}" data-a="go" data-n="${i}" id="th-${i}" draggable="true"><span class="thn">${i + 1}</span>${badge(s)}${slideHTML(s)}</div>
+      <div class="th${i === cur ? ' on' : ''}" data-a="go" data-n="${i}" data-id="${esc(s.id)}" id="th-${i}" draggable="true"><span class="thn">${i + 1}</span>${badge(s)}${slideHTML(s)}</div>
       ${i === cur ? `<div class="thtools">
         <button class="ico" data-a="up" ${i && !locked(s) && !locked(deck.slides[i - 1]) ? '' : 'disabled'} aria-label="Flytta slajden upp">↑</button>
         <button class="ico" data-a="down" ${i < deck.slides.length - 1 && !locked(s) && !locked(deck.slides[i + 1]) ? '' : 'disabled'} aria-label="Flytta slajden ner">↓</button>
@@ -113,8 +144,9 @@ export async function presenterView(app, quiz) {
         <button class="ico" data-a="del" ${locked(s) ? 'disabled' : ''} aria-label="Ta bort slajden">✕</button></div>` : ''}`).join('') + `
       <div class="addk">${started ? '<button class="sec" data-a="add" data-v="slide">+ Slajd</button>'
         : '<button class="sec" data-a="add" data-v="slide">+ Slajd</button><button class="sec" data-a="add" data-v="question">+ Fråga</button><button class="sec" data-a="add" data-v="round">+ Rundstart</button>'}</div>`
+    markThumbPeers()
   }
-  function drawThumb(i) { const t = $(`th-${i}`); if (t) t.innerHTML = `<span class="thn">${i + 1}</span>${badge(deck.slides[i])}${slideHTML(deck.slides[i])}` }
+  function drawThumb(i) { const t = $(`th-${i}`); if (t) { t.innerHTML = `<span class="thn">${i + 1}</span>${badge(deck.slides[i])}${slideHTML(deck.slides[i])}`; markThumbPeers() } }
 
   function drawStage() {
     const s = slide()
@@ -128,6 +160,8 @@ export async function presenterView(app, quiz) {
     $('stage').innerHTML = slideHTML(s)
     const el = $('stage').querySelector(`.si[data-i="${sel}"]`)
     if (el) { el.classList.add('sel'); el.insertAdjacentHTML('beforeend', '<span class="hdl" data-h="1"></span>') }
+    $('stage').append(peerLayer)
+    markPeers(); announce()
   }
 
   // Små ikoner för justeringen. Klick på ikonen fäller ut de andra valen.
@@ -538,7 +572,8 @@ export async function presenterView(app, quiz) {
   $('stage').addEventListener('contextmenu', e => {
     if (!slide() || editing) return
     e.preventDefault()
-    const el = e.target.closest('.si')
+    let el = e.target.closest('.si')
+    if (el && lockedBy(slide().items[+el.dataset.i])) el = null   // den andra värden har den markerad
     if (el) { sel = +el.dataset.i; drawStage(); drawTools() } else if (sel !== -1) { sel = -1; drawStage(); drawTools() }
     const has = !!localStorage.getItem('quiz-urklipp'), it = item()
     closeCtx()
@@ -580,6 +615,8 @@ export async function presenterView(app, quiz) {
     const el = e.target.closest('.si')
     if (!el) { if (sel !== -1) { sel = -1; drawStage(); drawTools() } return }
     const i = +el.dataset.i
+    const lk = lockedBy(slide().items[i])
+    if (lk) { toast(`${lk.name} jobbar med den här just nu`); return }
     if (i !== sel) { sel = i; drawStage(); drawTools() }
     const box = stage.querySelector('.stage').getBoundingClientRect(), it = item()
     drag = { resize: !!e.target.dataset.h, sx: e.clientX, sy: e.clientY, box, start: { ...it }, el: stage.querySelector(`.si[data-i="${sel}"]`), moved: false }
@@ -607,9 +644,12 @@ export async function presenterView(app, quiz) {
       stage.classList.toggle('cx', x === 50 - st.w / 2); stage.classList.toggle('cy', y === 50 - st.h / 2)
     }
     Object.assign(drag.el.style, { left: it.x + '%', top: it.y + '%', width: it.w + '%', height: it.h + '%' })
+    live()
   })
+  let staleStage = false   // något ändrades av den andra värden medan du drog
   const endDrag = () => {
     if (!drag) return
+    if (staleStage) { staleStage = false; setTimeout(() => { drawStage(); drawTools() }) }
     stage.classList.remove('cx', 'cy')
     if (drag.moved) { drawThumb(cur); changed() }
     drag = null
@@ -620,8 +660,9 @@ export async function presenterView(app, quiz) {
   // Dubbelklick på en text: skriv direkt på slajden.
   // Frågetexten och rundans namn hänger ihop med panelen åt båda hållen.
   stage.addEventListener('dblclick', e => {
-    const el = e.target.closest('.st-text'); if (!el) return
+    const el = e.target.closest('.st-text'); if (!el || +el.dataset.i !== sel) return
     const tx = el.querySelector('.tx'), it = item(), s = slide()
+    if (!it) return
     if (locked(s) && (it.bind === 'label' || it.bind === 'title')) { toast('Quizet har börjat, frågan är låst'); return }
     editing = true; snap()
     el.classList.add('writing'); el.querySelector('.hdl')?.remove()
@@ -633,9 +674,11 @@ export async function presenterView(app, quiz) {
     tx.addEventListener('blur', () => {
       editing = false
       const text = tx.innerText.replace(/\n$/, '')
-      if (it.bind === 'label' && s.q) s.q.label = text
-      else if (it.bind === 'title') s.title = text
-      else { it.text = text; delete it.bind }
+      // Slajden kan ha bytts ut av den andra värden medan du skrev: skriv i den som gäller nu
+      const s2 = deck.slides.find(x => x.id === s.id) || s, it2 = s2.items.find(x => x.id === it.id) || it
+      if (it2.bind === 'label' && s2.q) s2.q.label = text
+      else if (it2.bind === 'title') s2.title = text
+      else { it2.text = text; delete it2.bind }
       changed(); drawStage(); drawThumb(cur); drawPanel()
     }, { once: true })
   })
@@ -667,5 +710,127 @@ export async function presenterView(app, quiz) {
     if (e.key === 'Escape' && sel !== -1) { sel = -1; drawStage(); drawTools() }
   })
 
+  // ---------- Tillsammans ----------
+  // Andra värdar i samma quiz: deras slajd, markering och muspekare syns här
+  let peers = []
+  const peerLayer = document.createElement('div'); peerLayer.className = 'peerlayer'
+  const cursors = new Map()
+  const lockedBy = it => it && peers.find(p => p.slide === slide()?.id && p.sel === it.id)
+  function announce() { collab?.setState({ slide: slide()?.id || null, sel: item()?.id || null }) }
+  function markPeers() {
+    const st = $('stage'), s = slide()
+    st.querySelectorAll('.peersel').forEach(el => { el.classList.remove('peersel'); el.style.removeProperty('--pc') })
+    st.querySelectorAll('.peertag').forEach(el => el.remove())
+    if (!s) return
+    for (const p of peers) {
+      if (p.slide !== s.id || !p.sel) continue
+      const el = st.querySelector(`.si[data-i="${s.items.findIndex(it => it.id === p.sel)}"]`); if (!el) continue
+      el.classList.add('peersel'); el.style.setProperty('--pc', p.color)
+      el.insertAdjacentHTML('beforeend', `<span class="peertag" style="background:${esc(p.color)}">${esc(p.name)}</span>`)
+    }
+  }
+  function markThumbPeers() {
+    const th = $('thumbs'); if (!th) return
+    th.querySelectorAll('.tpeers').forEach(el => el.remove())
+    for (const el of th.querySelectorAll('.th[data-id]')) {
+      const here = peers.filter(p => p.slide === el.dataset.id); if (!here.length) continue
+      el.insertAdjacentHTML('beforeend', `<span class="tpeers">${here.map(p => `<span style="background:${esc(p.color)}" title="${esc(p.name)} är här">${esc(p.name.charAt(0))}</span>`).join('')}</span>`)
+    }
+  }
+  function drawWho() {
+    const names = [...new Map(peers.map(p => [p.name + p.color, p])).values()]
+    $('who').innerHTML = names.map(p => `<span class="wchip"><i style="background:${esc(p.color)}"></i>${esc(p.name)} är här</span>`).join('') + (names.length ? ' · ' : '')
+  }
+
+  // Ändringar från den andra värden
+  function applyRemote(ops, from) {
+    const curId = slide()?.id, selId = item()?.id, mine = item()
+    const wasCur = cur
+    const touched = applyOps(deck, ops)
+    deck.slides.forEach(x => { x.kind ||= 'slide'; x.items ||= [] })
+    // Det du har markerat är låst för den andra, så din version behålls
+    const now = deck.slides.find(x => x.id === curId)
+    if (now && mine && touched.has(curId)) { const k = now.items.findIndex(it => it.id === selId); if (k >= 0) now.items[k] = mine }
+    // Kopiorna för ångra och det som räknas som sparat följer med
+    const slideOps = ops.filter(o => o.op === 'slide' || o.op === 'del')
+    for (const h of [...history, ...future]) applyOps(h, slideOps)
+    for (const sh of [shadow, bshadow]) {
+      for (const o of ops) {
+        if (o.op === 'slide') { sh.slides.set(o.slide.id, JSON.stringify(o.slide)); if (!sh.order.includes(o.slide.id)) sh.order.push(o.slide.id) }
+        if (o.op === 'del') { sh.slides.delete(o.id); sh.order = sh.order.filter(id => id !== o.id) }
+        if (o.op === 'meta') sh.meta = JSON.stringify(o.meta)
+      }
+      sh.order = deck.slides.map(x => x.id).filter(id => sh.slides.has(id))
+    }
+    quizFromDeck(deck); applyBinds(deck)
+    // Stå kvar på samma slajd och samma markering
+    const ci = deck.slides.findIndex(x => x.id === curId)
+    if (curId && ci < 0) { toast(`${from?.name || 'Den andra värden'} tog bort slajden du var på`); cur = clamp(wasCur, 0, Math.max(0, deck.slides.length - 1)); sel = -1 }
+    else if (ci >= 0) { cur = ci; sel = selId ? deck.slides[ci].items.findIndex(it => it.id === selId) : -1 }
+    drawThumbs()
+    if (touched.has(curId) || ci !== wasCur || ci < 0) {
+      if (!editing && !drag) { drawStage(); drawTools() } else staleStage = true
+      const ae = document.activeElement
+      if (ae?.closest?.('#panel, #notes')) drawStatus(); else { drawPanel(); drawNotes() }
+    } else drawStatus()
+  }
+
+  // Hämta allt från databasen igen, t.ex. när nätet kommer tillbaka
+  let resyncing = false
+  async function resync() {
+    if (resyncing || editing || drag) return
+    resyncing = true
+    try {
+      await flush()
+      const fresh = await call('get_presentation', { p_quiz: quiz.id })
+      if (!Array.isArray(fresh?.slides) || dirty || editing) return
+      const curId = slide()?.id, selId = item()?.id
+      deck = fresh; deck.slides.forEach(x => { x.kind ||= 'slide'; x.items ||= [] })
+      shadow = snapshot(deck)
+      deck.slides.forEach(x => x.items.forEach((it, k) => { it.id ||= `${x.id}-${k}` }))
+      quizFromDeck(deck); applyBinds(deck); bshadow = snapshot(deck)
+      history.length = 0; future.length = 0
+      const ci = deck.slides.findIndex(x => x.id === curId)
+      cur = ci >= 0 ? ci : clamp(cur, 0, Math.max(0, deck.slides.length - 1))
+      sel = ci >= 0 && selId ? deck.slides[cur].items.findIndex(it => it.id === selId) : -1
+      if (document.activeElement?.closest?.('#panel, #notes')) { drawThumbs(); drawStage(); drawTools(); drawStatus() } else drawAll()
+    } catch {} finally { resyncing = false }
+  }
+
+  // Muspekarna
+  function showCursor(c) {
+    let k = cursors.get(c.tab)
+    if (!c.slide || c.slide !== slide()?.id) { if (k) k.el.hidden = true; return }
+    if (!k) {
+      const el = document.createElement('div'); el.className = 'pcursor'
+      el.innerHTML = `<svg viewBox="0 0 16 20" width="18" height="22"><path d="M1 1l13 10-6 1 3 6-3 1-3-6-4 4z" fill="${esc(c.color)}" stroke="#fff" stroke-width="1.2"/></svg><span style="background:${esc(c.color)}">${esc(c.name)}</span>`
+      k = { el }; cursors.set(c.tab, k)
+    }
+    if (!k.el.isConnected || k.el.parentNode !== peerLayer) peerLayer.append(k.el)
+    k.el.hidden = false; k.el.style.left = `${clamp(c.x, 0, 100)}%`; k.el.style.top = `${clamp(c.y, 0, 100)}%`
+    clearTimeout(k.t); k.t = setTimeout(() => { k.el.hidden = true }, 10000)
+  }
+  $('stage').addEventListener('pointermove', e => {
+    const r = $('stage').querySelector('.stage')?.getBoundingClientRect(); if (!r || !slide()) return
+    collab.sendCursor({ slide: slide().id, x: round((e.clientX - r.left) / r.width * 100), y: round((e.clientY - r.top) / r.height * 100) })
+  })
+  $('stage').addEventListener('pointerleave', () => collab.sendCursor({ slide: null }))
+
+  const collab = createCollab({
+    quizId: quiz.id, user,
+    onOps: (ops, from) => applyRemote(ops, from),
+    onPeers: p => {
+      peers = p; markPeers(); markThumbPeers(); drawWho()
+      for (const [tab, k] of cursors) if (!p.some(x => x.tab === tab)) { k.el.remove(); cursors.delete(tab) }
+      // Markerade ni samma sak på exakt samma gång släpper du den, så ni inte drar i den samtidigt
+      if (lockedBy(item())) { sel = -1; drawStage(); drawTools() }
+    },
+    onCursor: showCursor,
+    onReconnect: resync
+  })
+  window.addEventListener('online', resync)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') resync() })
+
   drawAll()
+  if (diffOps(shadow, deck).length) { dirty = true; clearTimeout(saveT); saveT = setTimeout(save, 1500) }   // nya id:n sparas
 }
