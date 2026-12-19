@@ -80,12 +80,35 @@ export async function cameraPage(app, quizCode, token) {
         <div class="row"><button class="pri" id="go">▶ Starta</button><button class="sec" id="flip">🔄 Byt kamera</button></div>
         <p class="mut">Inget ljud skickas. Håll skärmen tänd medan du filmar.</p></div></div>`
   const $ = id => document.getElementById(id), st = t => { $('cst').innerHTML = t }
-  async function getCam() {
-    const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } })
+  // Många Android-telefoner kan inte ha två kameror öppna samtidigt. Därför stängs den gamla
+  // kameran först, och sedan provas den nya på flera sätt: exakt riktning, sedan nästa kamera i listan.
+  const base = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }
+  const open = video => navigator.mediaDevices.getUserMedia({ audio: false, video: { ...base, ...video } })
+  const idOf = s => s?.getVideoTracks()[0]?.getSettings().deviceId
+  async function getCam(flip = false) {
+    const oldId = idOf(stream)
     stream?.getTracks().forEach(t => t.stop())
+    let s = null
+    const tries = flip ? [{ facingMode: { exact: facing } }, 'next', { facingMode: facing }] : [{ facingMode: { ideal: facing } }]
+    for (const t of tries) {
+      try {
+        if (t === 'next') {
+          const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput' && d.deviceId)
+          if (cams.length < 2) continue
+          const i = cams.findIndex(d => d.deviceId === oldId)
+          s = await open({ deviceId: { exact: cams[(i + 1) % cams.length].deviceId } })
+        } else s = await open(t)
+        if (!flip || !oldId || idOf(s) !== oldId) break
+        s.getTracks().forEach(x => x.stop()); s = null   // samma kamera som förut: prova nästa sätt
+      } catch { s = null }
+    }
+    if (!s) s = await open(oldId ? { deviceId: { exact: oldId } } : { facingMode: { ideal: facing } })   // tillbaka till den gamla
     stream = s; $('pv').srcObject = s
+    const fm = s.getVideoTracks()[0].getSettings().facingMode
+    if (fm) facing = fm === 'user' ? 'user' : 'environment'
     $('pv').style.transform = facing === 'user' ? 'scaleX(-1)' : ''   // selfie visas spegelvänd bara på telefonen
     if (sender) await sender.replaceTrack(s.getVideoTracks()[0])
+    return !oldId || idOf(s) !== oldId
   }
   const sig = signal(quizId, token, async m => {
     // Storbilden har (om)startat: den gamla anslutningen är död, koppla upp på nytt direkt
@@ -121,6 +144,13 @@ export async function cameraPage(app, quizCode, token) {
     // Svarar inte storbilden: visa varför
     setTimeout(() => { if (live && pc?.connectionState !== 'connected') st('Hittar inte storbilden än. Är storbildsfönstret öppet på värddatorn?') }, 8000)
   }
-  $('flip').onclick = async () => { facing = facing === 'environment' ? 'user' : 'environment'; if (stream) { try { await getCam() } catch {} } }
+  $('flip').onclick = async () => {
+    facing = facing === 'environment' ? 'user' : 'environment'
+    if (!stream) return
+    const b = $('flip'); b.disabled = true
+    try { if (!(await getCam(true))) st('Hittade ingen annan kamera på telefonen') }
+    catch { st('<span class="err">Kunde inte byta kamera. Tryck på Stoppa och sedan Starta.</span>') }
+    b.disabled = false
+  }
   addEventListener('pagehide', () => live && sig.send({ type: 'bye', from: me }))
 }
