@@ -4,13 +4,13 @@ import QRCode from 'qrcode'
 import { sb } from './supabase.js'
 import { esc } from './ui.js'
 import { fx } from './grade.js'
-import { showSlideIn } from './slides.js'
+import { showSlideIn, activateVideos, controlVideo } from './slides.js'
 import { bigScreenChrome } from './screen.js'
 
 export async function bigScreen(app, quizCode) {
   document.body.classList.add('big')
   bigScreenChrome()
-  let last = null, quizId = null, qr = '', lastQ = null, lastSlide = null
+  let last = null, quizId = null, qr = '', lastQ = null, lastSlide = null, lastSlideKey = null, lastMedia = null
 
   async function refresh() {
     const { data, error } = await sb.rpc('public_display', { p_quiz_code: quizCode })
@@ -29,12 +29,44 @@ export async function bigScreen(app, quizCode) {
       // Samma slajd som förut (t.ex. en ändring i redigeraren): byt utan övergång
       let wrap = app.querySelector('.slidewrap')
       if (!wrap) { app.innerHTML = '<div class="slidewrap"></div>'; wrap = app.querySelector('.slidewrap') }
-      showSlideIn(wrap, data.slide, { animate: data.slide?.id !== lastSlide })
-      lastSlide = data.slide?.id
+      cacheVideos(data.videos)
+      // Rita bara om när slajden ändrats, annars skulle en video som spelar börja om
+      const sk = JSON.stringify(data.slide)
+      if (sk !== lastSlideKey) {
+        const isNew = data.slide?.id !== lastSlide
+        showSlideIn(wrap, data.slide, { animate: isNew })
+        if (data.slide) activateVideos(stage(), data.slide, vcache, isNew)
+        if (isNew) lastMedia = data.media?.n   // ett gammalt play-kommando ska inte starta videon igen
+        lastSlideKey = sk; lastSlide = data.slide?.id
+      }
+      const m = data.media
+      if (m && m.n !== lastMedia && m.slide === data.slide?.id) {
+        lastMedia = m.n
+        controlVideo(stage(), m.i, m.cmd).catch(needClick)
+      }
       return
     }
-    lastSlide = null
+    lastSlide = null; lastSlideKey = null
     app.innerHTML = `<div class="${fresh ? 'anim' : ''}">${draw(data)}</div>`
+  }
+
+  const stage = () => app.querySelector('.slidewrap .stage:not(.leaving)')
+
+  // Egna videor laddas ner i förväg, en i taget, så de spelar direkt och utan hack
+  const vcache = new Map(), vwant = new Set()
+  async function cacheVideos(list) {
+    const todo = (list || []).filter(u => !vwant.has(u)); if (!todo.length) return
+    todo.forEach(u => vwant.add(u))
+    for (const u of todo) { try { const r = await fetch(u); if (r.ok) vcache.set(u, URL.createObjectURL(await r.blob())) } catch {} }
+  }
+  // Webbläsaren låter bara video med ljud spela efter ett klick i fönstret
+  function needClick() {
+    if (document.querySelector('.clickhint')) return
+    const h = document.createElement('div'); h.className = 'clickhint'
+    h.textContent = 'Klicka en gång på storbilden så att videon får spela med ljud'
+    document.body.append(h)
+    document.addEventListener('pointerdown', () => h.remove(), { once: true })
+    document.addEventListener('keydown', () => h.remove(), { once: true })
   }
 
   function draw(d) {

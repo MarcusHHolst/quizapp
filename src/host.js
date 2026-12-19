@@ -66,7 +66,15 @@ async function hostView(app, quizCode, user) {
   const armed = {}   // "Säker?"-läge på stäng-knappen
   const unlocked = {}  // frågor som värden har låst upp för att ändra rättningen
   const quizzes = await listQuizzes()
-  const mixer = createMixer()
+  // Video-knapparna skickar play/paus/börja om till storbilden via samma läge som slajden
+  const mixer = createMixer({
+    onVideo: (i, cmd) => {
+      if (quiz.display?.mode !== 'slide') return
+      const d = { mode: 'slide', slide: quiz.display.slide, media: { slide: quiz.display.slide, i, cmd, n: Date.now() } }
+      quiz.display = d
+      call('set_display', { p_quiz: quiz.id, p_display: d }).catch(() => {})
+    }
+  })
 
   const { data: quiz } = await sb.from('quizzes').select('id, title, join_code, display').eq('join_code', quizCode).maybeSingle()
   if (!quiz) { app.innerHTML = `${hostTabs('kor')}<h1>Hittar inget quiz med koden ${esc(quizCode)}</h1><a class="link" href="/?vard">Till Mina quiz</a>`; return }
@@ -261,7 +269,7 @@ async function hostView(app, quizCode, user) {
           <button class="${armed.reset ? 'veto' : 'sec'}" data-act="reset" data-v="0">${armed.reset ? 'Säker? Tryck igen' : 'Nollställ svar och poäng'}</button>
           <button class="${armed.resetall ? 'veto' : 'sec'}" data-act="resetall" data-v="1">${armed.resetall ? 'Säker? Tryck igen' : 'Nollställ och ta bort alla lag'}</button>
         </div></details>`
-    mixer.setSlide(quiz.display?.mode === 'slide' ? quiz.display.slide : null)
+    mixer.setSlide(quiz.display?.mode === 'slide' ? quiz.display.slide : null, quiz.display?.mode === 'slide' ? S.deck.slides[slideIdx()] : null)
     document.getElementById('audioslot').append(mixer.panel)
     openD.forEach(id => { const d = document.getElementById(id); if (d) d.open = true })
     document.getElementById('pick').onchange = e => { location.href = `/?vard&quiz=${encodeURIComponent(e.target.value)}` }

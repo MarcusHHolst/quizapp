@@ -38,6 +38,12 @@ export const uid = () => crypto.randomUUID?.() || Math.random().toString(36).sli
 
 function itemHTML(it, i) {
   const pos = `left:${num(it.x)}%;top:${num(it.y)}%;width:${num(it.w, 20)}%;height:${num(it.h, 10)}%;`
+  if (it.type === 'video') {
+    // Överallt utom på storbilden visas videon som en stillbild med en liten play-symbol
+    const poster = url(it.poster) || (it.embed?.p === 'youtube' && /^[\w-]{6,20}$/.test(it.embed.id) ? `https://i.ytimg.com/vi/${it.embed.id}/hqdefault.jpg` : '')
+    const tag = it.embed ? { youtube: 'YouTube', vimeo: 'Vimeo' }[it.embed.p] || 'Video' : 'Video'
+    return `<div class="si st-vid" data-i="${i}" style="${pos}">${poster ? `<img src="${esc(poster)}" style="object-fit:${it.fit === 'cover' ? 'cover' : 'contain'}" alt="" draggable="false">` : `<span class="vtag">${tag}</span>`}<span class="vplay" aria-hidden="true">▶</span></div>`
+  }
   if (it.type === 'image') {
     const src = url(it.src)
     return `<div class="si st-img" data-i="${i}" style="${pos}">${src ? `<img src="${esc(src)}" style="object-fit:${it.fit === 'cover' ? 'cover' : 'contain'}" alt="" draggable="false">` : ''}</div>`
@@ -150,7 +156,7 @@ export function slidesFromQuiz(rounds) {
 }
 
 // Alla bildadresser i en presentation, för att kunna ladda dem i förväg
-export const imageUrls = deck => [...new Set((deck?.slides || []).flatMap(s => [s.bgImage, ...(s.items || []).filter(i => i.type === 'image').map(i => i.src)]).filter(u => url(u)))]
+export const imageUrls = deck => [...new Set((deck?.slides || []).flatMap(s => [s.bgImage, ...(s.items || []).filter(i => i.type === 'image' || i.type === 'video').map(i => i.type === 'video' ? i.poster : i.src)]).filter(u => url(u)))]
 
 // Ladda bilderna i förväg, så de syns direkt när bilden byts
 const warmed = new Set()
@@ -212,3 +218,89 @@ export async function uploadAudio(file, quizId) {
   return { id: uid(), url: sb.storage.from('media').getPublicUrl(path).data.publicUrl, name: file.name.replace(/\.[^.]+$/, ''), kb: Math.round(file.size / 1024) }
 }
 export const audioClips = deck => (deck?.slides || []).flatMap((s, i) => (s.audio || []).filter(a => url(a.url)).map(a => ({ ...a, slide: s.id, nr: i + 1 })))
+
+// ---------- Video ----------
+// Egna videofiler (högst 50 MB) eller länkar från YouTube och Vimeo. Videon spelas bara på storbilden.
+export const VIDEO_MAX_MB = 50
+export function parseVideoLink(text) {
+  const t = (text || '').trim()
+  let m = t.match(/^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{6,20})/i)
+  if (m) return { p: 'youtube', id: m[1] }
+  m = t.match(/^https?:\/\/(?:www\.|player\.)?vimeo\.com\/(?:video\/)?(\d{5,12})/i)
+  if (m) return { p: 'vimeo', id: m[1] }
+  return null
+}
+export const videoItem = (o = {}) => ({ type: 'video', x: 20, y: 20, w: 60, h: 60, fit: 'contain', autoplay: false, ...o })
+
+// Läs in videon lokalt först: går den att spela i webbläsaren, hur stor är den, och ta en stillbild
+function probe(file) {
+  return new Promise((ok, fail) => {
+    const v = document.createElement('video'), src = URL.createObjectURL(file)
+    const done = (f, x) => { URL.revokeObjectURL(src); f(x) }
+    v.muted = true; v.playsInline = true; v.preload = 'auto'
+    v.onerror = () => done(fail, new Error(`${file.name} går inte att spela i webbläsaren. Exportera den som MP4 (H.264), t.ex. med HandBrake.`))
+    v.onloadedmetadata = () => { if (!v.videoWidth) return v.onerror(); v.currentTime = Math.min(1, (v.duration || 2) / 10) }
+    v.onseeked = () => {
+      const w = Math.min(1280, v.videoWidth), h = Math.round(w * v.videoHeight / v.videoWidth)
+      const c = document.createElement('canvas'); c.width = w; c.height = h
+      c.getContext('2d').drawImage(v, 0, 0, w, h)
+      c.toBlob(b => done(ok, { poster: b, ratio: v.videoWidth / v.videoHeight, dur: v.duration }), 'image/jpeg', 0.8)
+    }
+    v.src = src
+  })
+}
+export async function uploadVideo(file, quizId, onStep = () => {}) {
+  if (!file.type.startsWith('video/') && !/\.(mp4|m4v|webm|mov)$/i.test(file.name)) throw new Error(`${file.name} är ingen videofil`)
+  const mb = file.size / 1024 / 1024
+  if (mb > VIDEO_MAX_MB) throw new Error(`${file.name} är ${Math.round(mb)} MB. Högst ${VIDEO_MAX_MB} MB går, så korta klippet eller exportera det i 720p.`)
+  onStep('Kollar videon…')
+  const { poster, ratio } = await probe(file)
+  const ext = (file.name.match(/\.([a-z0-9]{2,4})$/i)?.[1] || 'mp4').toLowerCase()
+  const type = file.type || { mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' }[ext] || 'video/mp4'
+  const base = `${quizId}/video/${uid()}`
+  onStep(`Laddar upp videon (${mb.toFixed(1)} MB)…${mb > 10 ? ' Det kan ta en stund.' : ''}`)
+  const st = sb.storage.from('media')
+  const [a, b] = await Promise.all([
+    st.upload(`${base}.${ext}`, file, { contentType: type, cacheControl: '31536000', upsert: false }),
+    st.upload(`${base}.jpg`, poster, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false })])
+  if (a.error) throw a.error
+  return { src: st.getPublicUrl(`${base}.${ext}`).data.publicUrl, poster: b.error ? null : st.getPublicUrl(`${base}.jpg`).data.publicUrl, ratio, mb, name: file.name.replace(/\.[^.]+$/, '') }
+}
+export const videoUrls = deck => [...new Set((deck?.slides || []).flatMap(s => (s.items || []).filter(i => i.type === 'video' && url(i.src)).map(i => i.src)))]
+
+// På storbilden: byt stillbilderna mot riktiga spelare. cache: url -> lokal kopia (blob) om den hunnit laddas ner.
+export function activateVideos(stage, slide, cache = new Map(), start = false) {
+  stage?.querySelectorAll('.st-vid').forEach(el => {
+    const it = slide.items[+el.dataset.i]; if (!it) return
+    const fit = it.fit === 'cover' ? 'cover' : 'contain', auto = start && it.autoplay ? 1 : 0
+    if (it.embed?.p === 'youtube' && /^[\w-]{6,20}$/.test(it.embed.id))
+      el.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${it.embed.id}?enablejsapi=1&controls=0&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&autoplay=${auto}&origin=${encodeURIComponent(location.origin)}" allow="autoplay; encrypted-media; fullscreen" title="Video"></iframe>`
+    else if (it.embed?.p === 'vimeo' && /^\d+$/.test(it.embed.id))
+      el.innerHTML = `<iframe src="https://player.vimeo.com/video/${it.embed.id}?controls=0&dnt=1&title=0&byline=0&portrait=0&autoplay=${auto}" allow="autoplay; fullscreen" title="Video"></iframe>`
+    else if (url(it.src)) {
+      el.innerHTML = `<video playsinline preload="auto" style="object-fit:${fit}" ${url(it.poster) ? `poster="${esc(it.poster)}"` : ''}></video>`
+      const v = el.querySelector('video'); v.src = cache.get(it.src) || it.src
+      if (auto) v.play().catch(() => {})
+    }
+    el.classList.add('live')
+  })
+}
+// Styr en video på storbilden: play, pause eller restart
+export function controlVideo(stage, i, cmd) {
+  const el = stage?.querySelector(`.st-vid[data-i="${i}"]`); if (!el) return Promise.resolve()
+  const v = el.querySelector('video'), f = el.querySelector('iframe')
+  if (v) {
+    if (cmd === 'restart') v.currentTime = 0
+    return cmd === 'pause' ? Promise.resolve(v.pause()) : v.play()
+  }
+  if (f?.src.includes('youtube')) {
+    const send = (func, args = []) => f.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), '*')
+    if (cmd === 'restart') send('seekTo', [0, true])
+    send(cmd === 'pause' ? 'pauseVideo' : 'playVideo')
+  } else if (f) {
+    const send = (method, value) => f.contentWindow?.postMessage(JSON.stringify(value === undefined ? { method } : { method, value }), '*')
+    if (cmd === 'restart') send('setCurrentTime', 0)
+    send(cmd === 'pause' ? 'pause' : 'play')
+  }
+  return Promise.resolve()
+}

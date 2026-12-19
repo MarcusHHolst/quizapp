@@ -5,7 +5,7 @@
 import { esc, toast, call, nice } from './ui.js'
 import { check, clean } from './editor.js'
 import { toSave } from './quizformat.js'
-import { FONTS, TRANSITIONS, slideHTML, blankSlide, blankQ, textItem, setKind, applyBinds, quizFromDeck, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
+import { FONTS, TRANSITIONS, slideHTML, blankSlide, blankQ, textItem, setKind, applyBinds, quizFromDeck, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uploadVideo, parseVideoLink, videoItem, VIDEO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const round = v => Math.round(v * 100) / 100
@@ -39,7 +39,7 @@ export async function presenterView(app, quiz) {
         <textarea id="notes" rows="4" placeholder="Pratmanus, ledtrådar, roliga fakta…"></textarea></div>
       <aside class="qpanel" id="panel"></aside>
     </div>
-    <input type="file" id="fimg" accept="image/*" hidden><input type="file" id="fbg" accept="image/*" hidden><input type="file" id="faud" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac" multiple hidden>`
+    <input type="file" id="fimg" accept="image/*" hidden><input type="file" id="fbg" accept="image/*" hidden><input type="file" id="fvid" accept="video/mp4,video/webm,video/quicktime,.mp4,.m4v,.webm,.mov" hidden><input type="file" id="faud" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac" multiple hidden>`
   const $ = id => document.getElementById(id)
   const slide = () => deck.slides[cur]
 
@@ -51,6 +51,7 @@ export async function presenterView(app, quiz) {
   }
   $('qtitle').addEventListener('change', saveMeta); $('qdate').addEventListener('change', saveMeta)
   $('qtitle').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur() })
+  $('tools').addEventListener('keydown', e => { if (e.target.id === 'vlink' && e.key === 'Enter') app.querySelector('[data-a="vlink"]')?.click() })
   const item = () => slide()?.items[sel]
 
   // ---------- Spara ----------
@@ -143,7 +144,14 @@ export async function presenterView(app, quiz) {
   function drawTools() {
     const s = slide(), it = item()
     const t = !s ? '' : `<div class="prow">
-      <div class="pgroup"><button class="sec" data-a="text">+ Text</button><button class="sec" data-a="img">+ Bild</button><button class="sec" data-a="aadd">+ Ljud</button></div>
+      <div class="pgroup"><button class="sec" data-a="text">+ Text</button><button class="sec" data-a="img">+ Bild</button><button class="sec" data-a="aadd">+ Ljud</button>
+        <span class="popwrap"><button class="sec" data-a="pop" data-v="video" aria-expanded="${pop === 'video'}">+ Video</button>
+          ${pop === 'video' ? `<span class="popmenu vpop">
+            <button class="sec" data-a="vfile">📁 Välj en videofil från datorn</button>
+            <span class="mut">Högst ${VIDEO_MAX_MB} MB. MP4 fungerar bäst. Korta klipp i 720p tar 5–15 MB.</span>
+            <span class="vlinkrow"><input id="vlink" placeholder="…eller klistra in en YouTube- eller Vimeo-länk" aria-label="Länk till YouTube eller Vimeo"><button class="pri" data-a="vlink">Lägg till</button></span>
+            <span class="mut">YouTube kan visa reklam. Egna filer gör aldrig det.</span>
+            <span class="mut" id="usage">${usage == null ? '' : usageText()}</span></span>` : ''}</span></div>
       <div class="pgroup"><label class="pcol">Bakgrund <input type="color" data-f="bg" value="${esc(s.bg || DEFAULT_BG)}"></label>
         <button class="sec" data-a="bgimg">${s.bgImage ? 'Byt bakgrundsbild' : 'Bakgrundsbild'}</button>
         ${s.bgImage ? '<button class="ico" data-a="bgoff" aria-label="Ta bort bakgrundsbilden">✕</button>' : ''}</div></div>
@@ -161,7 +169,9 @@ export async function presenterView(app, quiz) {
           ${popBtn('valign', 'Lodrät justering', [['top', 'Överst'], ['middle', 'Mitten'], ['bottom', 'Nederst']], it.valign || 'middle')}
           <label class="pcol">Radavstånd <select data-f="lh">${[1, 1.15, 1.4, 1.7, 2].map(v => `<option value="${v}" ${Number(it.lh || 1.15) === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
           <button class="ico${it.list ? ' armed' : ''}" data-a="tog" data-v="list" title="Punktlista">• Lista</button>`
-        : `<div class="seg"><button class="${it.fit !== 'cover' ? 'on' : ''}" data-a="fit" data-v="contain">Hela bilden</button><button class="${it.fit === 'cover' ? 'on' : ''}" data-a="fit" data-v="cover">Fyll rutan</button></div>`}
+        : `<div class="seg"><button class="${it.fit !== 'cover' ? 'on' : ''}" data-a="fit" data-v="contain">Hela ${it.type === 'video' ? 'videon' : 'bilden'}</button><button class="${it.fit === 'cover' ? 'on' : ''}" data-a="fit" data-v="cover">Fyll rutan</button></div>
+          ${it.type === 'video' ? `<button class="ico${it.autoplay ? ' armed' : ''}" data-a="tog" data-v="autoplay" title="Videon startar själv när slajden visas på storbilden">▶ Starta av sig själv</button>
+            <span class="mut">${it.embed ? { youtube: 'YouTube', vimeo: 'Vimeo' }[it.embed.p] : 'Egen fil'} · styrs från Kör quiz</span>` : ''}`}
         <button class="ico" data-a="front" aria-label="Lägg längst fram">Fram</button><button class="ico" data-a="back" aria-label="Lägg längst bak">Bak</button>
         <button class="ico" data-a="center" aria-label="Centrera">Centrera</button>
         <button class="ico" data-a="rm" aria-label="Ta bort">✕ Ta bort</button></div>` : '<span class="mut">Klicka på en text eller bild för att ändra den.</span>'}</div>`
@@ -261,8 +271,15 @@ export async function presenterView(app, quiz) {
       if (needAsk(v)) { if (!s) return importOld(); askImport = { kind: v, add: true }; drawPanel(); return }
       return edit(() => { const n = blankSlide(); deck.slides.splice(cur + 1, 0, n); cur = deck.slides.length === 1 ? 0 : cur + 1; sel = -1; if (v !== 'slide') makeKind(v, n) })
     }
+    if (a === 'pop') { pop = pop === b.dataset.v ? null : b.dataset.v; drawTools(); if (pop === 'video') { loadUsage(); $('vlink')?.focus() } return }
     if (a === 'img') { $('fimg').click(); return }
     if (a === 'aadd') { $('faud').click(); return }
+    if (a === 'vfile') { pop = null; drawTools(); if (s) $('fvid').click(); return }
+    if (a === 'vlink') {
+      const v = parseVideoLink($('vlink')?.value)
+      if (!v) { toast('Det där ser inte ut som en länk till YouTube eller Vimeo'); return }
+      pop = null; if (!s) return; return addVideo({ embed: v })
+    }
     if (a === 'adel') { const k = +b.dataset.k; edit(() => { slide().audio.splice(k, 1); if (!slide().audio.length) delete slide().audio }); return }
     if (a === 'bgimg') { $('fbg').click(); return }
     if (!s) return
@@ -289,7 +306,6 @@ export async function presenterView(app, quiz) {
     if (a === 'bgoff') return edit(() => { s.bgImage = null }, 'stage')
     const it = item(); if (!it) return
     if (a === 'smaller' || a === 'bigger') return edit(() => { it.size = round(clamp((it.size || 4) * (a === 'bigger' ? 1.15 : 1 / 1.15), 1, 20)) }, 'stage')
-    if (a === 'pop') { pop = pop === b.dataset.v ? null : b.dataset.v; drawTools(); return }
     if (a === 'align') { pop = null; return edit(() => { it.align = b.dataset.v }, 'stage') }
     if (a === 'tog') return edit(() => { it[b.dataset.v] = !it[b.dataset.v] }, 'stage')
     if (a === 'valign') { pop = null; return edit(() => { it.valign = b.dataset.v }, 'stage') }
@@ -372,6 +388,31 @@ export async function presenterView(app, quiz) {
 
   // ---------- Ladda upp bilder ----------
   // at: var på slajden bilden ska hamna (procent), annars i mitten
+  // Videor läggs i mitten (eller där man släppte dem), i rätt form
+  function addVideo(props, ratio = 16 / 9, at = null) {
+    edit(() => {
+      const s = slide()
+      let iw = 60, ih = iw / ratio * 16 / 9
+      if (ih > 75) { ih = 75; iw = ih * ratio * 9 / 16 }
+      const cx = at?.x ?? 50, cy = at?.y ?? 50
+      s.items.push(videoItem({ ...props, w: round(iw), h: round(ih), x: round(clamp(cx - iw / 2, 0, 100 - iw)), y: round(clamp(cy - ih / 2, 0, 100 - ih)) }))
+      sel = s.items.length - 1
+    })
+  }
+  async function uploadVideoFile(file, at = null) {
+    const s = slide(); if (!file || !s) return
+    try {
+      const v = await uploadVideo(file, quiz.id, t => { $('saved').textContent = t })
+      if (slide() !== s) { cur = deck.slides.indexOf(s) }   // lägg den på slajden man började på
+      addVideo({ src: v.src, poster: v.poster, name: v.name }, v.ratio, at)
+      toast(`${v.name} är uppladdad (${v.mb.toFixed(1)} MB)`); usage = null; loadUsage()
+    } catch (err) { toast(nice(err)); $('saved').textContent = 'Videon kom inte upp' }
+  }
+  // Hur mycket av gratisutrymmet (1 GB) som används
+  let usage = null
+  const usageText = () => `Använt ${usage < 1024 ** 3 ? Math.round(usage / 1024 ** 2) + ' MB' : (usage / 1024 ** 3).toFixed(2) + ' GB'} av 1 GB${usage > 0.8 * 1024 ** 3 ? ' – snart fullt, dags för Cloudflare' : ''}`
+  async function loadUsage() { try { usage = Number(await call('media_usage')) || 0; const u = $('usage'); if (u) u.textContent = usageText() } catch {} }
+
   function placeImage(url, ratio, at) {
     edit(() => {
       const s = slide()
@@ -395,6 +436,7 @@ export async function presenterView(app, quiz) {
   async function upload(input, asBg) { const file = input.files?.[0]; input.value = ''; await uploadFile(file, { asBg }) }
   $('fimg').addEventListener('change', e => upload(e.target, false))
   $('fbg').addEventListener('change', e => upload(e.target, true))
+  $('fvid').addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; uploadVideoFile(f) })
   $('faud').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; uploadAudioFiles(f) })
   // Ljudfiler laddas upp en i taget och läggs på slajden som är vald när man började
   async function uploadAudioFiles(files) {
@@ -423,6 +465,10 @@ export async function presenterView(app, quiz) {
     e.preventDefault()
     const sounds = [...e.dataTransfer.files].filter(f => f.type.startsWith('audio/') || /\.(mp3|m4a|wav|aac|ogg|flac)$/i.test(f.name))
     if (sounds.length) return uploadAudioFiles(sounds)
+    const vid = [...e.dataTransfer.files].find(f => f.type.startsWith('video/') || /\.(mp4|m4v|webm|mov)$/i.test(f.name))
+    if (vid) return uploadVideoFile(vid, stagePos(e))
+    const link = parseVideoLink(e.dataTransfer.getData('text/uri-list').split('\n').find(l => l && !l.startsWith('#')) || e.dataTransfer.getData('text/plain'))
+    if (link) return addVideo({ embed: link }, 16 / 9, stagePos(e))
     const at = stagePos(e), file = [...e.dataTransfer.files].find(f => f.type.startsWith('image/'))
     if (file) return uploadFile(file, { at })
     const html = e.dataTransfer.getData('text/html'), src = html.match(/<img[^>]+src="([^"]+)"/i)?.[1]
@@ -482,6 +528,8 @@ export async function presenterView(app, quiz) {
     if (text.startsWith(MARK)) return pasteItem()               // något man kopierat här i appen
     const src = html.match(/<img[^>]+src="([^"]+)"/i)?.[1]
     if (src) return imageFromWeb(src.replace(/&amp;/g, '&'))    // en bild kopierad från en webbsida
+    const link = parseVideoLink(text)
+    if (link) return addVideo({ embed: link })                  // en YouTube- eller Vimeo-länk blir en video
     if (text.trim()) edit(() => { slide().items.push(textItem(text.trim(), { size: 4, bold: false, y: 40, h: 20 })); sel = slide().items.length - 1 }, 'stage')
   })
 
@@ -549,7 +597,7 @@ export async function presenterView(app, quiz) {
     if (drag.resize) {
       it.w = round(clamp(st.w + dx, 3, 100 - st.x))
       // Bilder behåller formen, om man inte håller ner Shift
-      it.h = it.type === 'image' && !e.shiftKey ? round(clamp(st.h * it.w / st.w, 3, 100 - st.y)) : round(clamp(st.h + dy, 3, 100 - st.y))
+      it.h = (it.type === 'image' || it.type === 'video') && !e.shiftKey ? round(clamp(st.h * it.w / st.w, 3, 100 - st.y)) : round(clamp(st.h + dy, 3, 100 - st.y))
     } else {
       let x = clamp(st.x + dx, -st.w + 3, 97), y = clamp(st.y + dy, -st.h + 3, 97)
       // Snäpp mot mitten av slajden
