@@ -144,7 +144,7 @@ export async function presenterView(app, quiz, user) {
         <button class="ico" data-a="down" ${i < deck.slides.length - 1 && !locked(s) && !locked(deck.slides[i + 1]) ? '' : 'disabled'} aria-label="Flytta slajden ner">↓</button>
         <button class="ico" data-a="dup" ${locked(s) ? 'disabled' : ''} aria-label="Kopiera slajden">⧉</button>
         <button class="ico" data-a="del" ${locked(s) ? 'disabled' : ''} aria-label="Ta bort slajden">✕</button></div>` : ''}`).join('') + `
-      <div class="addk">${started ? '<button class="sec" data-a="add" data-v="slide">+ Slajd</button>'
+      <div class="addk">${started ? '<button class="sec" data-a="add" data-v="slide">+ Slajd</button><p class="mut addlock">🔒 Fråga och rundstart är låsta medan quizet är igång. Se panelen till höger.</p>'
         : '<button class="sec" data-a="add" data-v="slide">+ Slajd</button><button class="sec" data-a="add" data-v="question">+ Fråga</button><button class="sec" data-a="add" data-v="round">+ Rundstart</button>'}</div>`
     markThumbPeers()
   }
@@ -337,7 +337,8 @@ export async function presenterView(app, quiz, user) {
         <p class="mut hint">🔒 Facit syns bara här, aldrig på storbilden eller i mobilerna.</p>`
     }
     $('panel').innerHTML = `
-      <div class="seg kinds">${KINDS.map(([v, l]) => `<button class="${k === v ? 'on' : ''}" data-a="kind" data-v="${v}" ${started && (k !== 'slide' || v !== 'slide') && v !== k ? 'disabled' : ''}>${l}</button>`).join('')}</div>
+      <div class="seg kinds">${KINDS.map(([v, l]) => `<button class="${k === v ? 'on' : ''}" data-a="kind" data-v="${v}" ${started && v !== k ? `disabled title="Låst: quizet har börjat"` : ''}>${l}</button>`).join('')}</div>
+      ${started ? lockBox() : ''}
       <label for="ptr">Övergång när slajden visas</label>
       <select id="ptr" data-f="transition">${TRANSITIONS.map(([v, l]) => `<option value="${v}" ${(s.transition || 'none') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <div class="audsec"><label>🔊 Ljud på slajden <span class="mut">(spelas från Kör quiz, aldrig i mobilerna)</span></label>
@@ -351,10 +352,15 @@ export async function presenterView(app, quiz, user) {
     drawStatus(); drawSldHint()
   }
 
+  // Quizet har börjat: förklara direkt under knapparna varför det inte går att byta, och hur man låser upp
+  const lockBox = () => `<div class="plock"><p><b>🔒 Frågorna är låsta</b> eftersom en runda i quizet redan har öppnats. Då går det inte att göra slajdar till frågor eller rundstarter, eller ändra frågorna. Text, bilder och utseende går fortfarande att ändra.</p>
+      <p>Har du bara testkört? Nollställ svar och poäng i Kör quiz, så låses allt upp igen.</p>
+      <a class="btnlink" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}#nollstall">Nollställ i Kör quiz</a></div>`
+
   // Hur det går med frågorna i quizet
   function drawStatus() {
     const el = $('qstatus'); if (!el) return
-    if (started) { el.innerHTML = '<p class="msg">Quizet har börjat, så frågorna är låsta. Nollställ quizet i värdvyn om du vill ändra dem. Utseendet går att ändra.</p>'; return }
+    if (started) { el.innerHTML = ''; return }
     if (!deck.quizInSlides) { el.innerHTML = oldCount ? `<p class="mut">Quizets ${oldCount} frågor ligger än så länge i frågeredigeraren.</p>` : ''; return }
     const rounds = quizFromDeck(deck), errs = check(rounds), n = rounds.reduce((x, r) => x + r.questions.length, 0)
     el.innerHTML = errs.length
