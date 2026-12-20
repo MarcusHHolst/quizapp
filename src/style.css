@@ -638,3 +638,10 @@ body.kor main{max-width:1680px}
 .tchips .link{margin:0 0 0 4px;padding:0;min-height:0;font-size:15px;text-decoration:none}
 .flag.wave{animation:wave 2.4s ease-in-out infinite;transform-origin:left center}
 @keyframes wave{0%,100%{transform:perspective(200px) rotateY(0) skewY(0)}50%{transform:perspective(200px) rotateY(-14deg) skewY(2deg)}}
+/* Presentatören när quizet har börjat: tydlig låsruta direkt under typknapparna */
+.plock{background:light-dark(#fff7d6,#3a2e0a);border:2px solid var(--yel);border-radius:12px;padding:10px 12px;margin-top:10px;color:var(--ink)}
+.plock p{margin:0 0 8px;font-size:14px}
+.plock .btnlink{background:var(--red);color:#fff;padding:8px 14px;font-size:14px}
+.seg.kinds button:disabled{cursor:not-allowed}
+.addk .addlock{font-size:13px;margin:2px 0 0}
+#d-reset.flash{outline:3px solid var(--yel);outline-offset:4px;border-radius:12px}

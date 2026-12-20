@@ -307,6 +307,11 @@ async function hostView(app, quizCode, user) {
     document.getElementById('audioslot').append(mixer.panel)
     document.getElementById('camslot').append(cam.panel); cam.update()
     openD.forEach(id => { const d = document.getElementById(id); if (d) d.open = true })
+    // Från presentatören: "Nollställ i Kör quiz" öppnar rutan och visar den
+    if (location.hash === '#nollstall') {
+      history.replaceState(null, '', location.pathname + location.search)
+      const d = document.getElementById('d-reset'); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); d.classList.add('flash') }
+    }
     document.getElementById('pick').onchange = e => { location.href = `/?vard&quiz=${encodeURIComponent(e.target.value)}` }
     document.getElementById('out').onclick = logout
     QRCode.toDataURL(`${location.origin}/?quiz=${quiz.join_code}`, { margin: 1, width: 280 }).then(u => { const i = document.getElementById('qq'); if (i) i.src = u })
