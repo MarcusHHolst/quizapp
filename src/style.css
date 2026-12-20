@@ -645,3 +645,50 @@ body.kor main{max-width:1680px}
 .seg.kinds button:disabled{cursor:not-allowed}
 .addk .addlock{font-size:13px;margin:2px 0 0}
 #d-reset.flash{outline:3px solid var(--yel);outline-offset:4px;border-radius:12px}
+/* Förberedelse i Kör quiz: röd ram = på storbilden, gul ram = nästa */
+.pframe{position:relative;border:3px solid transparent;border-radius:12px;padding:4px}
+.pnow .pframe>.ftag{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.4px;border-radius:6px;padding:1px 8px;margin:0 0 4px}
+.pframe.live{border-color:#e0202e}.pframe.live>.ftag{background:#e0202e;color:#fff}
+.pframe.next{border-color:var(--yel)}.pframe.next>.ftag{background:var(--yel);color:#1a0d10}
+.pnow .pframe>.ftag.plain{background:none;color:var(--mut);padding:0;font-weight:400;letter-spacing:0}
+.pframe.txt{display:flex;flex-direction:column}
+.ptxt{flex:1;display:grid;place-items:center;text-align:center;font-size:20px;font-weight:800;background:var(--soft);border-radius:8px;min-height:90px;padding:10px}
+.prep{background:var(--card);border:2px dashed var(--yel);border-radius:14px;padding:10px 12px;margin-top:10px}
+.prephead{margin:0 0 4px}
+/* Timern i värdvyn */
+.tstrip{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:var(--soft);border:2px solid var(--red);border-radius:12px;padding:6px 12px;margin-top:8px}
+.tstrip.paused{border-style:dashed}
+.tstrip .row button{min-height:40px}
+.tleft{font-size:22px;font-variant-numeric:tabular-nums}
+.tleft.low{color:#e0202e}
+/* Timern i redigeraren */
+.tmrset{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}
+.tmrset .chk{display:flex;gap:8px;align-items:center;margin:0;font-size:16px;color:var(--ink);font-weight:700}
+.tmrset .chk input{width:auto;min-height:0}
+.tmrpick{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.tmrpick button{min-height:38px;padding:6px 12px;background:var(--card);color:var(--ink);border:2px solid var(--line)}
+.tmrpick button.on{background:var(--red);color:#fff}
+.tmrpick label{display:flex;gap:6px;align-items:center;margin:0}
+.tmrpick input{width:90px;min-height:38px}
+/* Timern på storbilden */
+#bigtimer{position:fixed;right:2.5vw;top:2.5vw;z-index:40;display:flex;align-items:center;gap:.4em;font-size:4.2vw;font-weight:800;color:#fff;
+  background:rgb(0 0 0/.55);border-radius:1.2em;padding:.25em .7em;font-variant-numeric:tabular-nums;box-shadow:0 0 0 .12em rgb(255 255 255/.25)}
+#bigtimer[hidden]{display:none}
+#bigtimer span{font-size:.7em;opacity:.85}
+#bigtimer.paused{opacity:.75}
+#bigtimer.low{background:#e0202e;animation:tpulse 1s ease-in-out infinite}
+#bigtimer.out{background:#e0202e;font-size:5vw}
+@keyframes tpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+/* Timern på lagens frågekort */
+.qtimer{display:inline-block;font-weight:800;font-variant-numeric:tabular-nums;background:var(--soft);border-radius:8px;padding:2px 10px;margin:4px 0;font-size:16px}
+.qtimer.low{background:#e0202e;color:#fff;animation:tpulse 1s ease-in-out infinite}
+.qtimer.out{background:var(--ink);color:var(--bg)}
+.qtimer.paused{opacity:.7}
+.opts.locked{pointer-events:none;opacity:.75}
+/* Lämna skutan */
+.shiprow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:-4px 0 6px}
+.shiprow .link{color:var(--ink);font-weight:700}
+.shipcard{border:2px solid var(--yel)}
+.shipcard p{margin:0 0 4px}
+.shipnote{background:var(--soft);border-radius:10px;padding:8px 12px;margin:4px 0 8px;font-size:15px}
+@media (prefers-reduced-motion: reduce){#bigtimer.low,.qtimer.low{animation:none}}

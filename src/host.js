@@ -10,6 +10,7 @@ import { slideHTML, imageUrls, preload } from './slides.js'
 import { createMixer } from './audio.js'
 import { openBigScreen, keepAwake } from './screen.js'
 import { cameraWatch, cameraUrl } from './camera.js'
+import { fetchTimers, timerState, secsLeft, fmtSecs } from './timer.js'
 
 export async function hostApp(app, quizCode) {
   const { data: { session } } = await sb.auth.getSession()
@@ -65,7 +66,7 @@ function loginView(app) {
 
 // ---------- Värdvyn ----------
 async function hostView(app, quizCode, user) {
-  const S = { quiz: null, rounds: [], teams: [], members: [], questions: [], answers: [], votes: [], grades: [], facit: {}, deck: { slides: [] } }
+  const S = { quiz: null, rounds: [], teams: [], members: [], questions: [], answers: [], votes: [], grades: [], facit: {}, deck: { slides: [] }, timers: [], toff: 0 }
   const armed = {}   // "Säker?"-läge på stäng-knappen
   // Två spalter: vänster styr storbilden, höger är svar och rättning. Var och en går att fälla ihop.
   const hide = JSON.parse(localStorage.getItem('korspalter') || '{}')
@@ -107,6 +108,8 @@ async function hostView(app, quizCode, user) {
       qids.length ? sb.from('grades').select('team_id, question_id, final, points, graded').in('question_id', qids) : { data: [] }
     ])
     S.members = m.data || []; S.answers = a.data || []; S.votes = v.data || []; S.grades = g.data || []
+    const tm = await fetchTimers(quiz.id)
+    if (tm) { S.timers = tm.list; S.toff = tm.off }
     // Facit hämtas bara för stängda rundor
     for (const r of S.rounds.filter(r => r.status === 'closed' && !S.facit[r.id])) {
       const f = await call('host_facit', { p_round: r.id })
@@ -123,30 +126,114 @@ async function hostView(app, quizCode, user) {
   }
   const slideKey = `bild-${quiz.id}`
   const slideIdx = () => quiz.display?.mode === 'slide' ? S.deck.slides.findIndex(s => s.id === quiz.display.slide) : -1
+  // Förberedelsen: slajden som visas när du trycker på Presentation. Medan storbilden visar
+  // presentationen är det samma slajd som syns; annars kan du bläddra i den i lugn och ro.
+  const prepIdx = () => Math.max(0, S.deck.slides.findIndex(s => s.id === sessionStorage.getItem(slideKey)))
+  function setPrep(i) {
+    const s = S.deck.slides[i]; if (!s) return
+    sessionStorage.setItem(slideKey, s.id); render()
+  }
   async function showSlide(i) {
     const s = S.deck.slides[i]; if (!s) return
     sessionStorage.setItem(slideKey, s.id)
     quiz.display = { mode: 'slide', slide: s.id }; render()   // svara direkt i värdvyn, databasen hinner ikapp
     await call('set_display', { p_quiz: quiz.id, p_display: { mode: 'slide', slide: s.id } })
+    await afterShow(s)
   }
-  function slideNav() {
-    if (quiz.display?.mode !== 'slide') return ''
-    const i = slideIdx(), n = S.deck.slides.length, s = S.deck.slides[i], next = S.deck.slides[i + 1]
-    // Hör slajden till en runda visas rundans läge, så du kan öppna och stänga den härifrån
-    const r = s?.ref?.r ? S.rounds.find(x => x.position === s.ref.r) : null
-    const rinfo = !r ? '' : `<div class="rnow"><span>${s.kind === 'question' ? `<b>Fråga ${s.ref.q}</b> i ` : ''}<b>${esc(r.title)}</b> · ${{ draft: 'inte öppnad', open: 'öppen, lagen svarar', closed: 'stängd' }[r.status]}</span>
-        ${r.status === 'draft' ? `<button class="pri small" data-act="open" data-r="${r.id}">Öppna rundan</button>`
+
+  // När en slajd faktiskt syns på storbilden: öppna rundan om den inte är öppnad än,
+  // och starta frågans timer om den har en. Inget av det händer medan du bara förbereder.
+  const roundOf = s => s?.ref?.r && s.kind !== 'slide' ? S.rounds.find(x => x.position === s.ref.r) : null
+  const questionOf = s => { const r = roundOf(s); return r && s.kind === 'question' ? S.questions.find(q => q.round_id === r.id && q.position === s.ref.q) : null }
+  const cancelledKey = `timer-avbruten-${quiz.id}`
+  const cancelled = () => JSON.parse(sessionStorage.getItem(cancelledKey) || '[]')
+  const timerOf = id => S.timers.find(t => t.q === id && timerState(t))
+  async function afterShow(s) {
+    const r = roundOf(s); if (!r) return
+    let changed = false
+    try {
+      if (r.status === 'draft') {
+        const other = S.rounds.find(x => x.status === 'open')
+        if (other) { toast(`${other.title} är fortfarande öppen. Stäng den, så öppnas ${r.title} av sig själv.`); return }
+        await call('set_round_status', { p_round: r.id, p_status: 'open' })
+        r.status = 'open'; changed = true
+        toast(`${r.title} öppnades när den syntes på storbilden`)
+      }
+      const q = questionOf(s)
+      if (q && r.status === 'open' && Number(s.timer) > 0 && !timerOf(q.id) && !cancelled().includes(q.id)) {
+        await call('start_timer', { p_question: q.id, p_secs: Number(s.timer) }); changed = true
+      }
+    } catch {}
+    if (changed) { await load(); render() }
+  }
+
+  // Timrarna som går eller är pausade, med knappar. Syns oavsett vad storbilden visar.
+  const qName = q => { const r = S.rounds.find(x => x.id === q.round_id); return `${r ? r.title + ', ' : ''}fråga ${q.position}` }
+  function timerStrip() {
+    const live = S.timers.filter(t => ['run', 'pause'].includes(timerState(t)))
+    return live.map(t => {
+      const q = S.questions.find(x => x.id === t.q); if (!q) return ''
+      const run = timerState(t) === 'run'
+      return `<div class="tstrip${run ? '' : ' paused'}"><span>⏱️ <b class="tleft" data-q="${t.q}">${fmtSecs(secsLeft(t, S.toff))}</b> <span class="mut">${run ? '' : 'pausad · '}${esc(qName(q))}</span></span>
+        <span class="row">${run ? `<button class="sec small" data-act="tmr" data-v="pause" data-q="${t.q}">⏸ Pausa</button>` : `<button class="pri small" data-act="tmr" data-v="resume" data-q="${t.q}">▶ Fortsätt</button>`}
+          <button class="sec small" data-act="tmr" data-v="add" data-q="${t.q}">+15 s</button>
+          <button class="${armed['tc' + t.q] ? 'veto' : 'link'} small" data-act="tmr" data-v="cancel" data-q="${t.q}">${armed['tc' + t.q] ? 'Säker? Tryck igen' : '✕ Avbryt timern'}</button></span></div>`
+    }).join('')
+  }
+  // Timern för frågan på en slajd: starta för hand, eller visa att tiden är ute
+  function slideTimer(s, prep) {
+    const q = questionOf(s); if (!q) return ''
+    const t = timerOf(q.id), st = timerState(t), secs = Number(s.timer) || 0
+    if (st === 'done') return '<span class="mut">⏱️ Tiden är ute. Svaren på frågan är låsta.</span>'
+    if (st) return ''   // syns i timerraden ovanför
+    const r = roundOf(s)
+    if (r?.status !== 'open' || prep) return secs ? `<span class="mut">⏱️ Timer ${fmtSecs(secs)}, startar när frågan visas på storbilden</span>` : ''
+    return `<button class="sec small" data-act="tstart" data-q="${q.id}" data-s="${secs || 60}">⏱️ Starta timern (${fmtSecs(secs || 60)})</button>`
+  }
+
+  function roundInfo(s, prep) {
+    const r = roundOf(s) || (s?.ref?.r ? S.rounds.find(x => x.position === s.ref.r) : null)
+    if (!r) return ''
+    const other = S.rounds.find(x => x.status === 'open' && x.id !== r.id)
+    return `<div class="rnow"><span>${s.kind === 'question' ? `<b>Fråga ${s.ref.q}</b> i ` : ''}<b>${esc(r.title)}</b> · ${{ draft: 'inte öppnad', open: 'öppen, lagen svarar', closed: 'stängd' }[r.status]}</span>
+        ${slideTimer(s, prep)}
+        ${r.status === 'draft' && other ? `<span class="msg">${esc(other.title)} är fortfarande öppen. Stäng den, så öppnas ${esc(r.title)} ${prep ? 'när den visas' : 'direkt'}.</span>
+            <button class="${armed[other.id] ? 'veto' : 'sec'} small" data-act="close" data-r="${other.id}">${armed[other.id] ? 'Säker? Tryck igen för att stänga' : `Stäng ${esc(other.title)}`}</button>`
+        : r.status === 'draft' ? `<button class="pri small" data-act="open" data-r="${r.id}">Öppna rundan</button>`
         : r.status === 'open' ? `<button class="${armed[r.id] ? 'veto' : 'sec'} small" data-act="close" data-r="${r.id}">${armed[r.id] ? 'Säker? Tryck igen för att stänga' : 'Stäng rundan'}</button>` : ''}</div>`
+  }
+
+  const MODE_TXT = { lobby: 'QR och lag', slide: 'presentationen', status: 'rundstatus', grading: 'att värdarna rättar', reveal: 'ett avslöjande', scores: 'ställningen', podium: 'prispallen', camera: 'kameran' }
+  function slideNav() {
+    if (quiz.display?.mode !== 'slide') return prepNav()
+    const i = slideIdx(), n = S.deck.slides.length, s = S.deck.slides[i], next = S.deck.slides[i + 1]
     return `<div class="row revnav">
         <button class="sec" data-act="slide" data-n="${i - 1}" ${i > 0 ? '' : 'disabled'}>← Förra slajden</button>
         <button class="veto" disabled>Slajd ${i + 1} av ${n}</button>
         <button class="pri" data-act="slide" data-n="${i + 1}" ${i < n - 1 ? '' : 'disabled'}>Nästa slajd →</button></div>
-      ${rinfo}
+      ${roundInfo(s)}
       <div id="audioslot"></div>
       ${s?.notes?.trim() ? `<div class="hostnotes"><b>🗒️ Anteckningar</b><br>${esc(s.notes)}</div>` : ''}
-      <div class="pnow"><div><span class="mut">Visas nu</span>${slideHTML(s)}</div>
-        <div><span class="mut">${next ? 'Nästa' : 'Sista slajden'}</span>${next ? slideHTML(next) : ''}</div></div>
+      <div class="pnow"><div class="pframe live"><span class="ftag">● PÅ STORBILDEN</span>${slideHTML(s)}</div>
+        <div class="pframe"><span class="ftag plain">${next ? 'Slajden efter' : 'Sista slajden'}</span>${next ? slideHTML(next) : ''}</div></div>
       <p class="mut hint">Piltangenterna (eller en presentationsklicker) bläddrar också.</p>`
+  }
+  // Storbilden visar något annat än presentationen: bläddra fram nästa slajd utan att storbilden ändras
+  function prepNav() {
+    const n = S.deck.slides.length; if (!n) return ''
+    const i = prepIdx(), s = S.deck.slides[i], now = MODE_TXT[quiz.display?.mode] || ''
+    return `<div class="prep">
+      <p class="prephead"><b>Förbered presentationen</b> <span class="mut">Bläddra fram det du vill visa sen. Storbilden ändras inte förrän du trycker på Presentation.</span></p>
+      <div class="row revnav">
+        <button class="sec" data-act="prep" data-n="${i - 1}" ${i > 0 ? '' : 'disabled'}>← Förra</button>
+        <button class="sec" disabled>Slajd ${i + 1} av ${n}</button>
+        <button class="sec" data-act="prep" data-n="${i + 1}" ${i < n - 1 ? '' : 'disabled'}>Nästa →</button></div>
+      ${roundInfo(s, true)}
+      <div class="pnow"><div class="pframe live txt"><span class="ftag">● PÅ STORBILDEN</span><div class="ptxt">${esc(now[0]?.toUpperCase() + now.slice(1))}</div></div>
+        <div class="pframe next"><span class="ftag">NÄSTA · visas när du trycker Presentation</span>${slideHTML(s)}</div></div>
+      ${s?.notes?.trim() ? `<div class="hostnotes"><b>🗒️ Anteckningar för nästa slajd</b><br>${esc(s.notes)}</div>` : ''}
+      <div class="row revnav"><button class="pri" data-act="display" data-m="slide">▶ Visa slajd ${i + 1} på storbilden</button></div>
+      <p class="mut hint">Piltangenterna och klickern bläddrar i förberedelsen nu. Ljud och video startar först när slajden visas.</p></div>`
   }
 
   const fx2 = v => String(Number(v)).replace('.', ',')
@@ -258,7 +345,7 @@ async function hostView(app, quizCode, user) {
       <div class="colbtns"><button class="${hide.left ? 'sec' : 'veto'} small" data-act="col" data-v="left" aria-pressed="${!hide.left}">◧ Storbilden</button><button class="${hide.right ? 'sec' : 'veto'} small" data-act="col" data-v="right" aria-pressed="${!hide.right}">Svar och rättning ◨</button></div>
       <div class="hostcols${hide.left ? ' noleft' : ''}${hide.right ? ' noright' : ''}"><div class="hleft">
       <div class="stickybar">
-        <div class="sbtop"><span><b>Storbilden</b> <span class="mut">visar nu ${esc({ lobby: 'QR och lag', slide: 'presentationen', status: 'rundstatus', grading: 'att värdarna rättar', reveal: 'ett avslöjande', scores: 'ställningen', podium: 'prispallen', camera: 'kameran' }[quiz.display?.mode] || '')}</span></span>
+        <div class="sbtop"><span><b>Storbilden</b> <span class="mut">visar nu ${esc(MODE_TXT[quiz.display?.mode] || '')}</span></span>
           <span class="row"><button class="${quiz.display?.mode === 'camera' ? 'veto' : 'sec'} small" data-act="camera">📷 Kamera</button>
           <button class="sec small" data-act="bigscreen">🖥️ Öppna storbilden</button></span></div>
         <div id="screenpick"></div>
@@ -267,8 +354,9 @@ async function hostView(app, quizCode, user) {
           `<button class="${quiz.display?.mode === m ? 'veto' : 'sec'}" data-act="display" data-m="${m}">${l}</button>`).join('')}</div>
         ${S.rounds.length && S.rounds.every(r => r.status === 'closed') ? `<div class="row revnav">
           <button class="${quiz.display?.mode === 'podium' ? 'veto' : 'pri'}" data-act="display" data-m="podium">🏆 Visa vinnarna på prispallen${(() => { const n = S.grades.filter(g => !g.graded).length; return n ? ` (${n} svar är inte rättade)` : '' })()}</button></div>` : ''}
-        ${slideNav()}
+        ${timerStrip()}
         ${quiz.display?.mode === 'slide' ? '' : revNav()}
+        ${slideNav()}
         ${quiz.display?.mode === 'slide' ? '' : '<div id="audioslot"></div>'}
       </div>
       <section class="box">
@@ -370,6 +458,8 @@ async function hostView(app, quizCode, user) {
     if (act === 'camshow' || act === 'camback') {
       b.disabled = true
       const cur = quiz.display || { mode: 'lobby' }
+      // Tillbaka till presentationen: visa slajden du har förberett medan kameran syntes
+      if (act === 'camback' && cur.back?.mode === 'slide' && S.deck.slides.length) { try { await showSlide(prepIdx()) } catch {} ; await load(); render(); return }
       const d = act === 'camshow' ? { mode: 'camera', back: cur.mode === 'camera' ? cur.back : cur } : (cur.back || { mode: 'lobby' })
       if (d.media) delete d.media   // en gammal video ska inte starta igen när vi kommer tillbaka
       quiz.display = d; render()
@@ -392,14 +482,29 @@ async function hostView(app, quizCode, user) {
       try { await call('host_flag', { p_team: b.dataset.t, p_action: b.dataset.v }) } catch {}
       await load(); render(); return
     }
+    if (act === 'prep') { setPrep(+b.dataset.n); return }
+    if (act === 'tmr') {
+      const q = b.dataset.q, v = b.dataset.v
+      if (v === 'cancel' && !armed['tc' + q]) { armed['tc' + q] = true; render(); setTimeout(() => { armed['tc' + q] = false; render() }, 4000); return }
+      armed['tc' + q] = false
+      if (v === 'cancel') sessionStorage.setItem(cancelledKey, JSON.stringify([...cancelled(), q]))   // starta inte igen av sig själv
+      b.disabled = true
+      try { await call('timer_ctl', { p_question: q, p_action: v }) } catch {}
+      await load(); render(); return
+    }
+    if (act === 'tstart') {
+      b.disabled = true
+      sessionStorage.setItem(cancelledKey, JSON.stringify(cancelled().filter(x => x !== b.dataset.q)))
+      try { await call('start_timer', { p_question: b.dataset.q, p_secs: +b.dataset.s }) } catch {}
+      await load(); render(); return
+    }
     if (act === 'unlock') { unlocked[b.dataset.q] = true; render(); return }
     if (act === 'relock') { delete unlocked[b.dataset.q]; render(); return }
     if (act === 'slide') { b.disabled = true; try { await showSlide(+b.dataset.n) } catch {} ; return }
     if (act === 'display' && b.dataset.m === 'slide') {
       await loadDeck()
       if (!S.deck.slides.length) { toast('Presentationen är tom. Tryck på "Redigera presentationen" först.'); return }
-      const i = Math.max(0, S.deck.slides.findIndex(s => s.id === sessionStorage.getItem(slideKey)))
-      try { await showSlide(i) } catch {}
+      try { await showSlide(prepIdx()) } catch {}
       return
     }
     if (act === 'reset' || act === 'resetall') {
@@ -439,6 +544,8 @@ async function hostView(app, quizCode, user) {
       toast(b.dataset.act === 'open' ? 'Rundan är öppen' : 'Rundan är stängd')
     } catch {}
     await load(); render()
+    // Står storbilden redan på nästa rundas start eller fråga öppnas den nu, när den förra är stängd
+    if (b.dataset.act === 'close' && quiz.display?.mode === 'slide') await afterShow(S.deck.slides[slideIdx()])
   })
 
   // Live: ladda om när något händer, men högst några gånger i sekunden
@@ -455,17 +562,33 @@ async function hostView(app, quizCode, user) {
 
   // Bläddra med piltangenterna eller en klicker när presentationen visas
   document.addEventListener('keydown', e => {
-    if (quiz.display?.mode !== 'slide' || e.target.closest('input, textarea, select') || (e.key === ' ' && e.target.closest('button'))) return
-    const i = slideIdx()
-    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); if (i < S.deck.slides.length - 1) showSlide(i + 1).catch(() => {}) }
-    if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); if (i > 0) showSlide(i - 1).catch(() => {}) }
+    if (!S.deck.slides.length || e.target.closest('input, textarea, select') || (e.key === ' ' && e.target.closest('button'))) return
+    const dir = ['ArrowRight', 'PageDown', ' '].includes(e.key) ? 1 : ['ArrowLeft', 'PageUp'].includes(e.key) ? -1 : 0
+    if (!dir) return
+    e.preventDefault(); step(dir)
   })
   // Piltangenter och klicker i storbildsfönstret bläddrar också (fönstret är öppnat härifrån)
   window.addEventListener('message', e => {
-    if (e.origin !== location.origin || e.data?.type !== 'storbild-nav' || quiz.display?.mode !== 'slide') return
-    const i = slideIdx() + (e.data.dir > 0 ? 1 : -1)
-    if (i >= 0 && i < S.deck.slides.length) showSlide(i).catch(() => {})
+    if (e.origin !== location.origin || e.data?.type !== 'storbild-nav') return
+    step(e.data.dir > 0 ? 1 : -1)
   })
+  // Ett steg framåt eller bakåt: på storbilden om den visar presentationen, annars i förberedelsen
+  function step(dir) {
+    if (quiz.display?.mode === 'camera') return
+    const live = quiz.display?.mode === 'slide', i = (live ? slideIdx() : prepIdx()) + dir
+    if (i < 0 || i >= S.deck.slides.length) return
+    if (live) showSlide(i).catch(() => {}); else setPrep(i)
+  }
+  // Nedräkningen i timerraden, och en koll mot databasen när en timer når noll
+  let asked = 0
+  setInterval(async () => {
+    for (const el of document.querySelectorAll('.tleft[data-q]')) {
+      const t = S.timers.find(x => x.q === el.dataset.q), left = secsLeft(t, S.toff)
+      el.textContent = fmtSecs(left); el.classList.toggle('low', timerState(t) === 'run' && left <= 10)
+    }
+    const due = S.timers.some(t => timerState(t) === 'run' && secsLeft(t, S.toff) <= 0)
+    if (due && Date.now() - asked > 2000) { asked = Date.now(); await load(); render() }
+  }, 250)
   keepAwake()
   document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible') { await loadDeck(); render() } })
 

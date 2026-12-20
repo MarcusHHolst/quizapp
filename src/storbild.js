@@ -9,15 +9,19 @@ import { flagSVG } from './flag.js'
 import { showSlideIn, activateVideos, controlVideo } from './slides.js'
 import { bigScreenChrome } from './screen.js'
 import { cameraReceiver } from './camera.js'
+import { fetchTimers, timerState, secsLeft, fmtSecs, shipBell, unlockAudio } from './timer.js'
 
 export async function bigScreen(app, quizCode) {
   document.body.classList.add('big')
   bigScreenChrome()
+  let mode = null
   let last = null, quizId = null, qr = '', lastQ = null, lastSlide = null, lastSlideKey = null, lastMedia = null
 
   async function refresh() {
     const { data, error } = await sb.rpc('public_display', { p_quiz_code: quizCode })
     if (error || !data) return
+    mode = data.mode
+    if (data.quiz_id) loadTimers(data.quiz_id)
     if (data.quiz_id && data.mode !== 'slide' && data.mode !== 'camera') await loadFlags(data.quiz_id)
     const key = JSON.stringify(data) + JSON.stringify(flags)
     if (key === last) return
@@ -170,6 +174,49 @@ export async function bigScreen(app, quizCode) {
       <div class="stands">${slot(rows[1], 'p2', 3.5)}${slot(rows[0], 'p1', 8)}${slot(rows[2], 'p3', 1)}</div>
       ${rest.length ? `<p class="prest">${rest.map(r => `${place(r)}. ${esc(r.team)} · ${fx(Number(r.points))} p`).join(' &nbsp; ')}</p>` : ''}
       <div class="confetti">${confetti}</div></div>`
+  }
+
+  // ---------- Timern ----------
+  // Stor nedräkning i hörnet. De sista tio sekunderna blir den röd och pulserar.
+  // När tiden är slut slår skeppsklockan två slag och "Tiden är ute!" syns en stund.
+  const tbox = document.createElement('div'); tbox.id = 'bigtimer'; tbox.hidden = true
+  document.body.append(tbox)
+  let timers = [], toff = 0, seen = new Set(), rung = new Set(), doneUntil = 0, busy = false
+  async function loadTimers(id) {
+    if (busy) return
+    busy = true
+    try { const t = await fetchTimers(id); if (t) { timers = t.list; toff = t.off } } finally { busy = false }
+    tick()
+  }
+  const ring = q => { if (rung.has(q)) return; rung.add(q); doneUntil = Date.now() + 5000; if (!shipBell()) needSound() }
+  function tick() {
+    const live = timers.filter(t => ['run', 'pause'].includes(timerState(t)))
+    live.forEach(t => { seen.add(t.q); if (secsLeft(t, toff) > 1) rung.delete(t.q) })   // samma fråga igen efter Nollställ
+    // Den timer som tar slut först visas
+    const t = live.sort((a, b) => secsLeft(a, toff) - secsLeft(b, toff))[0]
+    for (const x of timers) if (seen.has(x.q) && (timerState(x) === 'done' || (timerState(x) === 'run' && secsLeft(x, toff) <= 0))) ring(x.q)
+    const hide = mode === 'podium' || mode === 'camera' || mode === 'lobby'
+    if (t && !(timerState(t) === 'run' && secsLeft(t, toff) <= 0) && !hide) {
+      const left = secsLeft(t, toff), run = timerState(t) === 'run'
+      tbox.hidden = false; tbox.className = `${run && left <= 10 ? 'low' : ''}${run ? '' : ' paused'}`
+      tbox.innerHTML = `<span>${run ? '⏱' : '⏸'}</span><b>${fmtSecs(left)}</b>`
+      tbox.style.setProperty('--p', t.total ? Math.max(0, Math.min(1, left / t.total)) : 1)
+    } else if (Date.now() < doneUntil && !hide) {
+      tbox.hidden = false; tbox.className = 'out'; tbox.innerHTML = '<b>Tiden är ute!</b>'
+    } else tbox.hidden = true
+    // Tiden har tagit slut här: be databasen låsa frågan direkt (den gör det också av sig själv)
+    if (timers.some(x => timerState(x) === 'run' && secsLeft(x, toff) <= 0) && quizId && !busy) loadTimers(quizId)
+  }
+  setInterval(tick, 200)
+  // Ljud får bara spela efter ett klick i fönstret (samma klick som ger helskärm räcker)
+  addEventListener('pointerdown', unlockAudio); addEventListener('keydown', unlockAudio)
+  function needSound() {
+    if (document.querySelector('.clickhint')) return
+    const h = document.createElement('div'); h.className = 'clickhint'
+    h.textContent = 'Klicka en gång på storbilden så att skeppsklockan hörs'
+    document.body.append(h)
+    document.addEventListener('pointerdown', () => h.remove(), { once: true })
+    document.addEventListener('keydown', () => h.remove(), { once: true })
   }
 
   // Live när värdarna byter läge, plus en koll var 3:e sekund för lagens status
