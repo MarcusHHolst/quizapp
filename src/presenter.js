@@ -134,6 +134,7 @@ export async function presenterView(app, quiz, user) {
   const badge = s => (kindOf(s) === 'question' ? `<span class="tbadge q">${s.ref ? `R${s.ref.r} · F${s.ref.q}` : 'Fråga'}</span>`
     : kindOf(s) === 'round' ? `<span class="tbadge r">Runda ${s.ref?.r || ''}</span>` : '')
     + (s.audio?.length ? `<span class="tbadge a" title="${s.audio.length} ljudfil${s.audio.length > 1 ? 'er' : ''}">🔊${s.audio.length > 1 ? s.audio.length : ''}</span>` : '')
+    + (kindOf(s) === 'question' && s.timer ? `<span class="tbadge a" title="Timer ${s.timer} sekunder">⏱️</span>` : '')
   const locked = s => started && kindOf(s) !== 'slide'
 
   function drawThumbs() {
@@ -334,7 +335,12 @@ export async function presenterView(app, quiz, user) {
             <input data-f="opt" data-k="${i}" value="${esc(o)}" placeholder="Alternativ ${i + 1}" aria-label="Alternativ ${i + 1}" ${dis}>
             ${q.options.length > 2 && !dis ? `<button class="ico" data-a="odel" data-k="${i}" aria-label="Ta bort alternativet">✕</button>` : ''}</div>`).join('')}
           ${q.options.length < 6 && !dis ? '<button class="link" data-a="oadd">+ Ett alternativ till</button>' : ''}`}
-        <p class="mut hint">🔒 Facit syns bara här, aldrig på storbilden eller i mobilerna.</p>`
+        <p class="mut hint">🔒 Facit syns bara här, aldrig på storbilden eller i mobilerna.</p>
+        <div class="tmrset"><label class="chk"><input type="checkbox" data-f="timeron" ${s.timer ? 'checked' : ''}> ⏱️ Timer på frågan</label>
+          ${s.timer ? `<div class="tmrpick">${[20, 30, 45, 60, 90, 120].map(v => `<button class="${Number(s.timer) === v ? 'on' : ''}" data-a="tmrsec" data-v="${v}">${v < 60 ? v + ' s' : v % 60 ? `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}` : v / 60 + ' min'}</button>`).join('')}
+            <label>eller <input type="number" min="5" max="3600" step="5" data-f="timer" value="${Number(s.timer)}" aria-label="Sekunder"> s</label></div>
+          <p class="mut">Timern startar när frågan visas på storbilden. När tiden är slut låses frågan: lagets låsta svar, annars majoriteten, annars kaptenens och sist styrmannens. Skeppsklockan slår två slag.</p>`
+          : '<p class="mut">Ingen timer. Frågan är öppen tills du stänger rundan.</p>'}</div>`
     }
     $('panel').innerHTML = `
       <div class="seg kinds">${KINDS.map(([v, l]) => `<button class="${k === v ? 'on' : ''}" data-a="kind" data-v="${v}" ${started && v !== k ? `disabled title="Låst: quizet har börjat"` : ''}>${l}</button>`).join('')}</div>
@@ -435,6 +441,7 @@ export async function presenterView(app, quiz, user) {
     if (a === 'scoldel') return edit(() => { const j = +b.dataset.k; q.cols.splice(j, 1); q.facit.forEach(r => r.splice(j, 1)); segFix(q) })
     if (a === 'pinimg') { $('fpin')?.click(); return }
     if (a === 'tfright') return edit(() => { q.facit = b.dataset.v })
+    if (a === 'tmrsec') return edit(() => { s.timer = +b.dataset.v })
     if (a === 'oadd') return edit(() => { q.options.push('') })
     if (a === 'odel') return edit(() => { if (q.facit === q.options[+b.dataset.k]) q.facit = ''; q.options.splice(+b.dataset.k, 1) })
     // Texter och bilder på slajden
@@ -493,6 +500,8 @@ export async function presenterView(app, quiz, user) {
     const f = e.target.dataset.f, s = slide(); if (!f || !s) return
     const q = s.q, k = +e.target.dataset.k, v = e.target.value
     if (f === 'transition') { s.transition = v; changed(); drawThumb(cur); return }
+    if (f === 'timer') { const n = Math.round(Number(v)); if (n >= 5 && n <= 3600) { s.timer = n; changed(); $('panel').querySelectorAll('.tmrpick button').forEach(x => x.classList.toggle('on', +x.dataset.v === n)) } return }
+    if (f === 'timeron') return
     if (f === 'aname') { s.audio[k].name = v; changed(); return }
     if (f === 'title') s.title = v
     if (f === 'label') q.label = v
@@ -529,6 +538,8 @@ export async function presenterView(app, quiz, user) {
   })
   $('panel').addEventListener('change', e => {
     if (e.target.dataset.f === 'pn') { drawPanel(); return }
+    if (e.target.dataset.f === 'timeron') { const s = slide(); if (s) edit(() => { if (e.target.checked) s.timer = 60; else delete s.timer }); return }
+    if (e.target.dataset.f === 'timer') { drawPanel(); return }
     const f = e.target.dataset.f, q = slide()?.q; if (!q) return
     if (f === 'srows') edit(() => { q.rows = e.target.value; segFix(q) })
     if (f === 'sany') edit(() => { q.any = e.target.checked })

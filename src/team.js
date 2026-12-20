@@ -5,6 +5,7 @@ import { esc, nice, toast, call, qlabel } from './ui.js'
 import { fx, linesTxt, isOrd, isSld, isPin, sldFmt } from './grade.js'
 import { showSlideIn } from './slides.js'
 import { flagSVG, flagOf, sameFlag, FLAG_COLORS, FLAG_PATTERNS, FLAG_EMOJIS } from './flag.js'
+import { fetchTimers, timerState, secsLeft, fmtSecs } from './timer.js'
 import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, sldSnap, MEMBER_COLORS, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, pinBoardHTML } from './qcards.js'
 
 export async function teamApp(app, quizCode, teamCode) {
@@ -69,7 +70,7 @@ function form(app, send) {
 
 // ---------- Lagets vy ----------
 function teamView(app, me) {
-  const S = { team: null, members: [], online: new Set(), synced: false, rounds: [], questions: [], answers: {}, votes: [], props: [], built: null, code: null, display: null }
+  const S = { team: null, members: [], online: new Set(), synced: false, rounds: [], questions: [], answers: {}, votes: [], props: [], built: null, code: null, display: null, timers: [], toff: 0 }
   const pending = {}   // fält som jag håller på att skriva i och som inte sparats än
   const timers = {}
   const typing = {}    // vem som skriver i vilket fält just nu (från lagkamraterna)
@@ -79,6 +80,7 @@ function teamView(app, me) {
     <p class="kick" id="kick"></p>
     <h1 class="tnamerow"><span id="tflag"></span><span id="tname"></span></h1>
     <ul class="members" id="mem"></ul>
+    <div id="ship"></div>
     <div id="flagbox"></div>
     <div id="slide"></div>
     <div id="play"></div>
@@ -112,7 +114,7 @@ function teamView(app, me) {
     S.others = (data || []).filter(t => t.id !== me.team_id)
   }
   async function loadMembers() {
-    const { data } = await sb.from('members').select('id, name, joined_at').eq('team_id', me.team_id).order('joined_at')
+    const { data } = await sb.from('members').select('id, name, joined_at, ashore').eq('team_id', me.team_id).order('joined_at')
     S.members = data || []
   }
   async function loadRounds() {
@@ -139,10 +141,17 @@ function teamView(app, me) {
     S.votes = v.data || []
   }
 
+  // Timrarna på frågorna (databasens klocka, så alla telefoner visar samma sekund)
+  async function loadTimers() {
+    const t = await fetchTimers(S.team.quiz_id)
+    if (t) { S.timers = t.list; S.toff = t.off }
+  }
+
   // --- Vem är aktiv, kapten och styrman ---
-  const isOn = m => !S.synced || S.online.has(m.id)
+  // Den som har gått i land (Lämna skutan) räknas som borta tills hen tar tillbaka rodret
+  const isOn = m => !m.ashore && (!S.synced || S.online.has(m.id))
   const active = () => S.members.filter(isOn)
-  const captainId = () => (active()[0] || S.members[0])?.id
+  const captainId = () => (active()[0] || S.members.find(m => !m.ashore) || S.members[0])?.id
   const nameOf = id => S.members.find(m => m.id === id)?.name || '?'
 
   // --- Rita lagdelen ---
@@ -155,9 +164,24 @@ function teamView(app, me) {
     $('mem').innerHTML = S.members.map(m => `
       <li class="${isOn(m) ? '' : 'off'}"><span class="dot"></span><span>${esc(m.name)}</span>
         ${m.id === cap ? '<span class="role">Kapten</span>' : m.id === sty ? '<span class="role">Styrman</span>' : ''}
-        ${m.id === me.member_id ? '<span class="me">(du)</span>' : ''}${isOn(m) ? '' : '<span class="me">borta</span>'}
+        ${m.id === me.member_id ? '<span class="me">(du)</span>' : ''}${m.ashore ? '<span class="me">⚓ i land</span>' : isOn(m) ? '' : '<span class="me">borta</span>'}
       </li>`).join('')
+    drawShip()
     $('qrtext').textContent = `Lagkamrater scannar den här koden för att gå med. ${S.members.length} av 5 i laget.`
+  }
+
+  // --- Lämna skutan: kaptenen går i land och styrman tar rodret direkt ---
+  function drawShip() {
+    const el = $('ship'); if (!el) return
+    const mine = S.members.find(m => m.id === me.member_id), cap = captainId(), away = S.members.find(m => m.ashore && m.id !== me.member_id)
+    let h = ''
+    if (mine?.ashore) h = `<div class="card shipcard"><p><b>⚓ Du har gått i land.</b> ${cap && cap !== me.member_id ? `${esc(nameOf(cap))} har rodret medan du är borta.` : ''}</p>
+        <button class="pri" data-act="aboard">🧭 Ta tillbaka rodret</button></div>`
+    else {
+      if (away) h += `<p class="shipnote">⚓ ${esc(away.name)} har gått i land. ${cap === me.member_id ? 'Du' : esc(nameOf(cap))} har rodret.</p>`
+      if (cap === me.member_id && S.members.length > 1) h += `<div class="shiprow"><button class="link" data-act="ashore">⚓ Lämna skutan</button><span class="mut">om du går ifrån bordet en stund</span></div>`
+    }
+    if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h }
   }
 
   // --- Lagets flagga: kaptenen gör den, resten av laget ser den växa fram ---
@@ -326,14 +350,15 @@ function teamView(app, me) {
   function updateCard(q) {
     const st = $(`s-${q.id}`), bt = $(`b-${q.id}`)
     if (!st) return
+    drawTimer(q)
     const isCap = captainId() === me.member_id
     const a = S.answers[q.id] || { vals: [], approved_by: [], locked_at: null }
     if (isSld(q) || isPin(q)) {
       const pin = isPin(q)
       const locked = !!a.locked_at, props = sldProps(q), mine = props.find(p => p.member_id === me.member_id)
       const vs = S.votes.filter(v => v.question_id === q.id)
-      if (sldDrag !== q.id) $(`o-${q.id}`).innerHTML = (pin ? pinHTML : sldHTML)(q, props, { me: me.member_id, nameOf, colorOf, votes: vs, isCap, final: locked ? (a.vals || []).map(Number) : null })
-      if (locked) { st.innerHTML = `<span class="ok">Låst: ${pin ? 'nålen är satt' : esc(sldFmt(q.layout, a.vals?.[0]))} (${esc(a.locked_reason)}).</span>`; bt.innerHTML = ''; return }
+      if (sldDrag !== q.id) $(`o-${q.id}`).innerHTML = (pin ? pinHTML : sldHTML)(q, props, { me: me.member_id, nameOf, colorOf, votes: vs, isCap, final: locked && a.vals?.length ? a.vals.map(Number) : null })
+      if (locked) { st.innerHTML = `<span class="ok">Låst: ${!a.vals?.length ? 'inget svar' : pin ? 'nålen är satt' : esc(sldFmt(q.layout, a.vals[0]))} (${esc(a.locked_reason)}).</span>`; bt.innerHTML = ''; return }
       const act = active(), need = Math.floor(act.length / 2) + 1, nl = props.filter(p => p.locked_at).length
       const voted = act.filter(m => vs.some(v => v.member_id === m.id)).length
       st.innerHTML = !props.length ? esc(pin ? EMPTY_PIN : EMPTY_SLD)
@@ -379,6 +404,12 @@ function teamView(app, me) {
       return
     }
     // Flerval
+    if (a.locked_at) {   // tiden tog slut och lagets svar låstes
+      $(`o-${q.id}`).innerHTML = optsHTML(q, S.votes.filter(v => v.question_id === q.id), a.vals?.[0], nameOf)
+      $(`o-${q.id}`).classList.add('locked')
+      st.innerHTML = `<span class="ok">Låst: ${a.vals?.[0] ? esc(a.vals[0]) : 'blankt'} (${esc(a.locked_reason)}).</span>`; bt.innerHTML = ''; return
+    }
+    $(`o-${q.id}`).classList.remove('locked')
     const res = mcResult(q)
     const mine = res.vs.find(v => v.member_id === me.member_id)?.choice
     $(`o-${q.id}`).innerHTML = optsHTML(q, res.vs, mine, nameOf)
@@ -390,6 +421,27 @@ function teamView(app, me) {
       : `<span class="ok">Lagets svar: ${esc(res.ans)} (lika röster, kaptenen valde)</span>`
     bt.innerHTML = isCap ? res.tied.map(o => `<button class="${res.ans === o && !res.open ? 'veto' : 'sec'}" data-act="pick" data-q="${q.id}" data-i="${q.options.indexOf(o)}">Välj ${esc(o)}</button>`).join('') : ''
   }
+
+  // --- Timern på frågekortet ---
+  function drawTimer(q) {
+    const card = $(`c-${q.id}`); if (!card) return
+    const t = S.timers.find(x => x.q === q.id), st = timerState(t)
+    let el = $(`tm-${q.id}`)
+    if (!st) { el?.remove(); return }
+    if (!el) { el = document.createElement('div'); el.id = `tm-${q.id}`; el.className = 'qtimer'; card.querySelector('.ql').after(el) }
+    const left = secsLeft(t, S.toff), out = st === 'done' || (st === 'run' && left <= 0)
+    el.className = `qtimer${out ? ' out' : st === 'pause' ? ' paused' : left <= 10 ? ' low' : ''}`
+    el.textContent = out ? '⏱️ Tiden är ute' : `${st === 'pause' ? '⏸ Pausad' : '⏱️'} ${fmtSecs(left)}`
+  }
+  let askedT = 0
+  setInterval(async () => {
+    if (current()?.status !== 'open') return
+    S.questions.forEach(drawTimer)
+    // Tiden är slut: be databasen låsa (görs också av storbilden), sedan kommer de låsta svaren live
+    if (S.timers.some(t => timerState(t) === 'run' && secsLeft(t, S.toff) <= 0) && Date.now() - askedT > 3000) {
+      askedT = Date.now(); await loadTimers(); S.questions.forEach(drawTimer)
+    }
+  }, 250)
 
   // --- Skriva i det delade svaret ---
   app.addEventListener('input', e => {
@@ -535,6 +587,15 @@ function teamView(app, me) {
     if (!b) return
     const qid = b.dataset.q, q = S.questions.find(x => x.id === qid)
     if (b.dataset.act === 'flag') { setFlag(b.dataset.k, b.dataset.v); return }
+    if (b.dataset.act === 'ashore' || b.dataset.act === 'aboard') {
+      b.disabled = true
+      try {
+        await call(b.dataset.act === 'ashore' ? 'leave_ship' : 'return_to_ship', { p_team: me.team_id })
+        const m = S.members.find(x => x.id === me.member_id); if (m) m.ashore = b.dataset.act === 'ashore'
+        toast(b.dataset.act === 'ashore' ? 'Du har gått i land. Styrman har rodret.' : 'Välkommen ombord! Du har rodret igen.')
+      } catch {}
+      b.disabled = false; drawHeader(); updateAll(); return
+    }
     if (b.dataset.act === 'sstep') { const p = sldProps(q).find(x => x.member_id === me.member_id); if (p) sldSet(q, [Number(p.vals[0]) + q.layout.slider.step * +b.dataset.d]); return }
     if (b.dataset.act === 'up' || b.dataset.act === 'down') { const i = +b.dataset.i; ordSet(q, move(ordCur(q), i, i + (b.dataset.act === 'up' ? -1 : 1))); return }
     b.disabled = true
@@ -591,7 +652,7 @@ function teamView(app, me) {
 
   // --- Live-uppdateringar ---
   async function refreshAll() {
-    await Promise.all([loadMembers(), loadRounds(), loadDisplay(), loadFlags()])
+    await Promise.all([loadMembers(), loadRounds(), loadDisplay(), loadFlags(), loadTimers()])
     await loadPlay()
     drawHeader(); drawPlay()
   }
@@ -606,6 +667,11 @@ function teamView(app, me) {
     ch.on('broadcast', { event: 'typing' }, ({ payload }) => onTyping(payload))
       .on('presence', { event: 'sync' }, () => { S.online = new Set(Object.keys(ch.presenceState())); S.synced = true; drawHeader(); updateAll() })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'members', filter: `team_id=eq.${me.team_id}` }, async () => { await loadMembers(); drawHeader(); updateAll() })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'members', filter: `team_id=eq.${me.team_id}` }, p => {
+        // Bara när någon går i land eller kommer tillbaka (inte varje "jag är här")
+        const m = S.members.find(x => x.id === p.new?.id)
+        if (m && m.ashore !== p.new.ashore) { m.ashore = p.new.ashore; drawHeader(); updateAll() }
+      })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rounds', filter: `quiz_id=eq.${S.team.quiz_id}` }, async () => { await loadRounds(); await loadPlay(); drawPlay(); drawFlag() })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'teams', filter: `quiz_id=eq.${S.team.quiz_id}` }, p => {
         const row = p.new; if (!row?.id) return
@@ -630,7 +696,7 @@ function teamView(app, me) {
         if (p.eventType !== 'DELETE') S.props.push(p.new)
         updateAll()
       })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'quizzes', filter: `id=eq.${S.team.quiz_id}` }, async () => { await loadDisplay(); updateAll() })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'quizzes', filter: `id=eq.${S.team.quiz_id}` }, async () => { await Promise.all([loadDisplay(), loadTimers()]); updateAll() })
       .subscribe(status => { if (status === 'SUBSCRIBED') { ch.track({ at: Date.now() }); refreshAll() } })
 
     // "Jag är här" till databasen var 15:e sekund, och direkt när telefonen vaknar
