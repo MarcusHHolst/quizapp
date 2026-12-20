@@ -7,13 +7,38 @@ import { showSlideIn } from './slides.js'
 import { flagSVG, flagOf, sameFlag, patternInfo, FLAG_COLORS, FLAG_PATTERNS, FLAG_EMOJI_GROUPS } from './flag.js'
 import { fetchTimers, timerState, secsLeft, fmtSecs } from './timer.js'
 import { reactionBar } from './reactions.js'
+import { installCard } from './install.js'
 import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, sldSnap, MEMBER_COLORS, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, pinBoardHTML } from './qcards.js'
 
+// Telefonen kommer ihåg vilket lag den är med i, så att man hamnar rätt även om fliken stängs,
+// sidan laddas om eller man öppnar Quizahoy från hemskärmen.
+const SAVED = 'quizahoy-lag'
+export function savedTeam() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVED))
+    return s && Date.now() - s.at < 12 * 3600e3 ? s : null   // bara samma kväll
+  } catch { return null }
+}
+const saveTeam = (quiz, lag, name) => { try { localStorage.setItem(SAVED, JSON.stringify({ quiz, lag, name, at: Date.now() })) } catch {} }
+// Adressen pekar alltid på laget (?lag=KOD), så omladdning och hemskärmsikonen hittar tillbaka
+function teamUrl(lag) {
+  const p = new URLSearchParams(location.search); p.delete('quiz'); p.set('lag', lag)
+  history.replaceState(null, '', location.pathname + '?' + p)
+}
+
 export async function teamApp(app, quizCode, teamCode) {
-  await ensurePlayer()
+  const user = await ensurePlayer()
+  // Laget avgör vilket quiz det gäller, oavsett vad som står i adressen
+  let team = null
+  if (teamCode) {
+    const { data } = await sb.from('teams').select('id, name, join_code, quizzes(join_code)').eq('join_code', teamCode).maybeSingle()
+    team = data
+    if (team?.quizzes?.join_code) quizCode = team.quizzes.join_code
+  }
   const me = await call('my_team', { p_quiz_code: quizCode })
-  if (me) return teamView(app, me)
-  if (teamCode) return joinView(app, teamCode)
+  if (me && (!team || me.team_id === team.id)) return teamView(app, me, user)
+  // En sparad lagkod för ett lag som inte finns längre (quizet nollställt): skapa nytt i stället
+  if (teamCode && (team || new URLSearchParams(location.search).has('lag'))) return joinView(app, team)
   createView(app, quizCode)
 }
 
@@ -31,26 +56,54 @@ function createView(app, quizCode) {
       <div id="msg"></div>
     </form>
     <p class="mut">Den som skapar laget blir kapten. Sedan scannar lagkamraterna lagets egen QR-kod.</p>`
+  // Telefonen var med i ett lag men känns inte igen längre (ny webbläsare, appen på hemskärmen)
+  const old = savedTeam()
+  if (old?.quiz === quizCode && old.lag) {
+    app.insertAdjacentHTML('afterbegin', `<div class="card backcard"><p><b>Var du med i ${esc(old.name || 'ett lag')}?</b></p>
+      <a class="pri btn" href="?lag=${encodeURIComponent(old.lag)}">Tillbaka till laget</a></div>`)
+  }
   form(app, () => call('create_team', { p_quiz_code: quizCode, p_team_name: val('team'), p_member_name: val('name') }))
 }
 
 // ---------- Gå med via lagets QR ----------
-async function joinView(app, teamCode) {
-  const { data: team } = await sb.from('teams').select('id, name').eq('join_code', teamCode).maybeSingle()
+// Den som redan är med men har bytt webbläsare, rensat eller öppnat appen från hemskärmen
+// trycker på sitt namn och får tillbaka sin plats, med roll och allt laget har gjort.
+async function joinView(app, team) {
   if (!team) {
     app.innerHTML = `<h1>Hittar inte laget</h1><p>QR-koden verkar inte stämma. Be kaptenen visa den igen.</p>`
     return
   }
+  const { data: mem } = await sb.from('members').select('id, name, last_seen, ashore').eq('team_id', team.id).order('joined_at')
+  const members = mem || []
+  const here = m => !m.ashore && Date.now() - new Date(m.last_seen).getTime() < 40000
+  const full = members.length >= 5
   app.innerHTML = `
     <p class="kick">Du har scannat lagets QR-kod</p>
-    <h1>Gå med i ${esc(team.name)}</h1>
+    <h1>${full ? '' : 'Gå med i '}${esc(team.name)}</h1>
+    ${members.length ? `<div class="card backcard"><p><b>Redan med i laget?</b> Tryck på ditt namn så kommer du tillbaka till din plats.</p>
+      <div class="backlist">${members.map(m => `<button class="sec" data-m="${m.id}" data-here="${here(m) ? 1 : ''}">${esc(m.name)}${here(m) ? ' <span class="mut">(inne nu)</span>' : ''}</button>`).join('')}</div>
+      <p class="mut" id="backmsg"></p></div>` : ''}
+    ${full ? '<p class="mut">Laget är fullt, max 5 personer.</p>' : `
     <form id="f">
+      ${members.length ? '<h2>Ny i laget?</h2>' : ''}
       <label for="name">Ditt namn</label>
       <input id="name" maxlength="30" autocomplete="given-name" required>
       <button class="pri" id="go">Gå med</button>
       <div id="msg"></div>
-    </form>`
-  form(app, () => call('join_team', { p_team_code: teamCode, p_member_name: val('name') }))
+    </form>`}`
+  let armed = null
+  app.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', async () => {
+    const m = members.find(x => x.id === b.dataset.m)
+    // Någon är inne som den personen just nu: fråga en gång till, så man inte råkar ta någon annans plats
+    if (b.dataset.here && armed !== m.id) {
+      armed = m.id
+      document.getElementById('backmsg').textContent = `${m.name} är inne på en annan telefon just nu. Är det du? Tryck på namnet igen, så flyttar du hit.`
+      return
+    }
+    b.disabled = true
+    try { done(app, await call('reclaim_member', { p_team_code: team.join_code, p_member: m.id })) } catch { b.disabled = false }
+  }))
+  if (!full) form(app, () => call('join_team', { p_team_code: team.join_code, p_member_name: val('name') }))
 }
 
 const val = id => document.getElementById(id).value.trim()
@@ -61,23 +114,26 @@ function form(app, send) {
     e.preventDefault()
     go.disabled = true
     try {
-      const me = await send()
-      const p = new URLSearchParams(location.search); p.delete('lag')   // ta bort ?lag= ur adressen
-      history.replaceState(null, '', location.pathname + (p.toString() ? '?' + p : ''))
-      teamView(app, me)
+      done(app, await send())
     } catch { go.disabled = false }
   })
 }
+async function done(app, me) {
+  teamView(app, me, (await sb.auth.getSession()).data.session?.user)
+}
 
 // ---------- Lagets vy ----------
-function teamView(app, me) {
+function teamView(app, me, user) {
   const S = { team: null, members: [], online: new Set(), synced: false, rounds: [], questions: [], answers: {}, votes: [], props: [], built: null, code: null, display: null, timers: [], toff: 0 }
   const pending = {}   // fält som jag håller på att skriva i och som inte sparats än
   const timers = {}
+  const flushers = {}  // sparningar som väntar; skickas direkt om sidan stängs eller telefonen låses
   const typing = {}    // vem som skriver i vilket fält just nu (från lagkamraterna)
-  const revealed = JSON.parse(sessionStorage.getItem(`avslojat-${me.team_id}`) || '{}')   // fråga -> {points, max}
+  const revealed = JSON.parse(localStorage.getItem(`avslojat-${me.team_id}`) || '{}')   // fråga -> {points, max}
 
   app.innerHTML = `
+    <div id="conn" class="conn" hidden></div>
+    <div id="install"></div>
     <p class="kick" id="kick"></p>
     <h1 class="tnamerow"><span id="tflag"></span><span id="tname"></span></h1>
     <ul class="members" id="mem"></ul>
@@ -98,6 +154,7 @@ function teamView(app, me) {
     const { data: z } = await sb.from('quizzes').select('join_code, reactions_on').eq('id', data.quiz_id).single()
     S.code = z?.join_code
     S.reactOn = z?.reactions_on !== false
+    saveTeam(S.code, data.join_code, data.name); teamUrl(data.join_code)
   }
   // Vad storbilden visar just nu (används för att visa ställningen i mobilen)
   async function loadDisplay() {
@@ -116,8 +173,19 @@ function teamView(app, me) {
     S.others = (data || []).filter(t => t.id !== me.team_id)
   }
   async function loadMembers() {
-    const { data } = await sb.from('members').select('id, name, joined_at, ashore').eq('team_id', me.team_id).order('joined_at')
+    const { data } = await sb.from('members').select('id, name, joined_at, ashore, user_id').eq('team_id', me.team_id).order('joined_at')
     S.members = data || []
+    checkMoved()
+  }
+  // Har jag fortsatt på en annan telefon (eller i appen på hemskärmen)? Då lämnar den här sidan över.
+  let moved = false
+  function checkMoved(uid = S.members.find(m => m.id === me.member_id)?.user_id) {
+    if (moved || !uid || !user || uid === user.id) return
+    moved = true
+    try { sb.removeChannel(S.ch) } catch {}
+    app.innerHTML = `<p class="kick">Quizahoy</p><h1>Du fortsätter på en annan skärm</h1>
+      <p>Din plats i laget har flyttats till en annan telefon eller till appen på hemskärmen. Allt laget har gjort finns kvar där.</p>
+      <a class="pri btn" href="?lag=${encodeURIComponent(S.team?.join_code || '')}">Fortsätt här i stället</a>`
   }
   async function loadRounds() {
     const { data } = await sb.from('rounds').select('id, position, title, status').eq('quiz_id', S.team.quiz_id).order('position')
@@ -383,7 +451,7 @@ function teamView(app, me) {
         const row = (d.rows || []).find(r => r.team === S.team.name)
         const max = d.kind === 'mc' || d.layout?.pin ? 1 : (d.fields || []).length || 1
         const pts = row?.points == null ? null : Number(row.points)
-        if (q && pts != null) { revealed[q.id] = { points: pts, max }; sessionStorage.setItem(`avslojat-${me.team_id}`, JSON.stringify(revealed)) }
+        if (q && pts != null) { revealed[q.id] = { points: pts, max }; localStorage.setItem(`avslojat-${me.team_id}`, JSON.stringify(revealed)) }
         const f = row?.final
         const segL = v => linesTxt(d.layout, v)
         const ans = f == null ? 'Blankt' : d.kind === 'mc' ? f : d.layout ? (f.some(Boolean) ? segL(f) : 'Blankt') : (f.filter(Boolean).join(' · ') || 'Blankt')
@@ -518,10 +586,13 @@ function teamView(app, me) {
     updateCard(S.questions.find(q => q.id === qid))
     sendTyping(qid, k, el.value)
     clearTimeout(timers[key])
-    timers[key] = setTimeout(async () => {
-      try { await call('set_answer_field', { p_question: qid, p_index: k, p_value: el.value }) } catch {}
-      delete pending[key]
-    }, 300)
+    const v = el.value
+    const save = flushers[key] = async () => {
+      delete flushers[key]; clearTimeout(timers[key])
+      try { await call('set_answer_field', { p_question: qid, p_index: k, p_value: v }) } catch {}
+      if (!flushers[key]) delete pending[key]
+    }
+    timers[key] = setTimeout(save, 300)
   })
 
   // Berätta för lagkamraterna direkt vad jag skriver (snabbare än att vänta på databasen)
@@ -713,7 +784,7 @@ function teamView(app, me) {
     b.disabled = false
   })
 
-  $('reset').onclick = async () => { await sb.auth.signOut(); location.href = location.pathname }
+  $('reset').onclick = async () => { localStorage.removeItem(SAVED); await sb.auth.signOut(); location.href = location.pathname + (S.code && S.code !== 'test' ? '?quiz=' + S.code : '') }
 
   // --- Live-uppdateringar ---
   async function refreshAll() {
@@ -725,6 +796,7 @@ function teamView(app, me) {
   async function startLive() {
     await loadTeam()
     const rx = reactionBar(S.team.quiz_id, me.member_id); rx.set(S.reactOn)
+    installCard($('install'))
     QRCode.toDataURL(`${location.origin}/?lag=${S.team.join_code}`, { margin: 1, width: 280 }).then(u => { $('qr').src = u })
     await refreshAll()
 
@@ -736,6 +808,7 @@ function teamView(app, me) {
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'members', filter: `team_id=eq.${me.team_id}` }, p => {
         // Bara när någon går i land eller kommer tillbaka (inte varje "jag är här")
         const m = S.members.find(x => x.id === p.new?.id)
+        if (p.new?.id === me.member_id) checkMoved(p.new.user_id)
         if (m && m.ashore !== p.new.ashore) { m.ashore = p.new.ashore; drawHeader(); updateAll() }
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rounds', filter: `quiz_id=eq.${S.team.quiz_id}` }, async () => { await loadRounds(); await loadPlay(); drawPlay(); drawFlag() })
@@ -766,12 +839,38 @@ function teamView(app, me) {
         if (p.new && 'reactions_on' in p.new) rx.set(p.new.reactions_on !== false)
         await Promise.all([loadDisplay(), loadTimers()]); updateAll()
       })
-      .subscribe(status => { if (status === 'SUBSCRIBED') { ch.track({ at: Date.now() }); refreshAll() } })
+      .subscribe(status => {
+        if (status === 'SUBSCRIBED') { setConn(true); ch.track({ at: Date.now() }); refreshAll() }
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') setConn(false)
+      })
 
     // "Jag är här" till databasen var 15:e sekund, och direkt när telefonen vaknar
     const beat = () => sb.rpc('heartbeat', { p_team: me.team_id })
     beat(); setInterval(beat, 15000)
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { beat(); refreshAll() } })
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') { beat(); refreshAll() } else flushAll()
+    })
+    addEventListener('pagehide', flushAll)
+    addEventListener('online', () => { beat(); refreshAll() })
+    addEventListener('offline', () => setConn(false))
+  }
+
+  // Skicka allt som väntar på att sparas, direkt (när fliken stängs, byts eller telefonen låses)
+  function flushAll() {
+    Object.values(flushers).forEach(f => f())
+    Object.keys(sldTimers).forEach(id => { if (sldTimers[id]) { const q = S.questions.find(x => x.id === id); if (q) sldFlush(q) } })
+    Object.keys(ordTimers).forEach(id => { clearTimeout(ordTimers[id]); const q = S.questions.find(x => x.id === id); if (q && ordPending[id]) ordSend(q) })
+    if (flagT) saveFlag()
+  }
+
+  // Liten rad överst när kontakten med servern är borta. Allt hämtas på nytt när den kommer tillbaka.
+  let connT
+  function setConn(ok) {
+    clearTimeout(connT)
+    const el = $('conn'); if (!el) return
+    if (ok) { el.hidden = true; return }
+    // Vänta lite, så att ett kort avbrott (t.ex. när skärmen tänds) inte blinkar till
+    connT = setTimeout(() => { if (moved) return; el.hidden = false; el.textContent = '📡 Tappade kontakten, kopplar upp igen…' }, 2500)
   }
 
   startLive().catch(e => toast(nice(e)))

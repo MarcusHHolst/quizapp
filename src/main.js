@@ -1,17 +1,23 @@
 // Quizahoy. Adresserna:
 //   /                 -> skapa ett lag i testquizet
 //   /?quiz=KOD        -> skapa ett lag i quizet med den koden
-//   /?lag=KOD         -> gå med i ett lag (dit lagets QR-kod pekar)
+//   /?lag=KOD         -> gå med i ett lag (dit lagets QR-kod pekar). Lagets medlemmar har alltid den här adressen.
 //   /?vard            -> värdvyn för Marcus och Simon
 //   /?storbild        -> storbilden som publiken ser
 //   /?kamera=KOD      -> en telefon skickar sin kamerabild till storbilden
 import { configured } from './supabase.js'
 import { esc, nice } from './ui.js'
+import './install.js'   // fångar Androids "lägg till på hemskärmen" tidigt
 import './style.css'
 
 const app = document.getElementById('app')
 const params = new URLSearchParams(location.search)
-const quizCode = params.get('quiz') || 'test'
+// Utan kod i adressen (t.ex. appen på hemskärmen): använd kvällens lag som telefonen kommer ihåg
+let saved = null
+try { const s = JSON.parse(localStorage.getItem('quizahoy-lag')); if (s && Date.now() - s.at < 12 * 3600e3) saved = s } catch {}
+const plain = !['quiz', 'lag', 'vard', 'storbild', 'kamera'].some(k => params.has(k))
+const quizCode = params.get('quiz') || (plain && saved?.quiz) || 'test'
+const teamCode = params.get('lag') || (plain && saved?.lag) || null
 
 async function start() {
   if (!configured) {
@@ -31,7 +37,7 @@ async function start() {
       await hostApp(app, quizCode)
     } else {
       const { teamApp } = await import('./team.js')
-      await teamApp(app, quizCode, params.get('lag'))
+      await teamApp(app, quizCode, teamCode)
     }
   } catch (e) {
     console.error(e)
