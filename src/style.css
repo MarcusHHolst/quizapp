@@ -692,3 +692,79 @@ body.kor main{max-width:1680px}
 .shipcard p{margin:0 0 4px}
 .shipnote{background:var(--soft);border-radius:10px;padding:8px 12px;margin:4px 0 8px;font-size:15px}
 @media (prefers-reduced-motion: reduce){#bigtimer.low,.qtimer.low{animation:none}}
+/* Flaggredigeraren: färghjul, mönsterläge, reglage och symbolgrupper */
+.sw.pick{position:relative;overflow:hidden;display:grid;place-items:center;cursor:pointer}
+.sw.pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;min-height:0;padding:0;border:0}
+.sw.pick span{font-size:17px;line-height:1;pointer-events:none;filter:drop-shadow(0 0 2px #fff)}
+.flagbig.fsticky{position:sticky;top:0;z-index:2;background:var(--card);padding:6px 0;margin:0 0 6px}
+.fmode{margin:2px 0 8px;width:max-content}
+.fslide,.fesym{margin:0 0 6px}
+.fslide[hidden],.fesym[hidden],.fmode[hidden]{display:none}
+.flagedit input[type=range]{min-height:36px;padding:0;border:0;background:none;accent-color:var(--red)}
+.egrp{font-size:12px;font-weight:700;color:var(--mut);margin:6px 0 0;text-transform:uppercase;letter-spacing:.5px}
+.fring{width:max-content}
+.flagcard.hoisted{text-align:center;border:2px solid var(--yel)}
+.flagcard.hoisted p{margin:4px 0}
+.mut.small{font-size:13px}
+/* Värdvyn: vilka lag som är redo, och reaktionernas av/på-knapp */
+.tchips span.ready{border-color:var(--grn)}
+.tchips .rdy{color:var(--grn);font-weight:700}
+.reactrow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--soft);border-radius:10px;padding:6px 10px;margin:8px 0}
+.reactrow button{min-height:36px;padding:4px 16px}
+/* Storbildens lobby och hamnen med de hissade flaggorna */
+body.big main{position:relative;z-index:1}
+body.big .blobby{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4vw;align-items:start;height:100%}
+body.big .blobby .bqr{width:24vw;height:24vw}
+body.big .bwait{align-items:center;gap:1vw}
+body.big .bwait em{font-style:normal;font-size:1.8vw;color:#ffd7de;margin-right:.5vw}
+body.big .bwait span{background:#ffffff22;color:#fff;font-size:1.8vw}
+#harbor{position:fixed;inset:0;z-index:0;pointer-events:none}
+#harbor[hidden]{display:none}
+.hflag{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:.6vw;transition:left 1s ease,top 1s ease;
+  animation:bob var(--du,7s) var(--dl,0s) ease-in-out infinite}
+.hflag.waiting{visibility:hidden}
+.hflag b{color:#fff;font-size:1.9vw;text-shadow:0 .2vw .6vw #0008;white-space:nowrap}
+.flag.fharbor{width:var(--fw,14vw);height:auto;border-radius:.5vw;box-shadow:0 .8vw 2vw #0006}
+@keyframes bob{0%,100%{translate:0 0;rotate:-1.5deg}33%{translate:.8vw -1.4vh;rotate:1deg}66%{translate:-.6vw .8vh;rotate:2deg}}
+.fentry{position:fixed;inset:0;z-index:50;display:grid;place-items:center;align-content:center;gap:2vw;pointer-events:none;
+  background:radial-gradient(circle at 50% 45%,#6e0a1dcc 0,#3a0510ee 70%);animation:fadein .4s both}
+.fentry.leave{animation:fadeout .9s .1s both}
+.fefl{animation:swoosh 1.3s cubic-bezier(.2,1.3,.4,1) both;transition:transform .95s cubic-bezier(.5,0,.3,1)}
+.flag.fentryflag{width:42vw;height:auto;border-radius:1vw;box-shadow:0 2vw 5vw #000a}
+.fetxt{margin:0;color:#fff;font-size:3.6vw;text-align:center;animation:pop .6s .9s cubic-bezier(.2,1.6,.4,1) both}
+.fetxt b{color:var(--yel)}
+.fentry.leave .fetxt{opacity:0;transition:opacity .3s}
+@keyframes swoosh{0%{transform:translate(-110vw,30vh) rotate(-35deg) scale(.3);opacity:0}25%{opacity:1}70%{transform:translate(3vw,-2vh) rotate(6deg) scale(1.08)}100%{transform:none}}
+@keyframes fadein{from{opacity:0}}
+@keyframes fadeout{to{background:transparent}}
+/* Större flaggor på storbilden */
+body.big .flag.fstat{height:1.9em;margin-right:.5em;border-radius:.3vw;box-shadow:0 .3vw .8vw #0005}
+body.big .brow span:first-child,body.big .bar span{display:flex;align-items:center}
+body.big .flag.frow{height:1.5em}
+body.big .flag.frest{height:1.3em;margin-right:.3em}
+body.big .pflag{position:relative;display:inline-block;margin:0 auto .6vw}
+body.big .flag.fpod{display:block;height:9vw;margin:0;border-radius:.6vw;box-shadow:0 .6vw 1.6vw #0006}
+body.big .p1 .flag.fpod{height:10vw}
+body.big .pflag .medal{position:absolute;right:-2vw;bottom:-1.5vw;font-size:4.4vw;line-height:1}
+/* Reaktioner: knapparna i mobilen */
+#reactbar{position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;display:flex;gap:4px;padding:5px;
+  background:var(--card);border:2px solid var(--line);border-radius:999px;box-shadow:0 4px 16px #0003}
+#reactbar[hidden]{display:none}
+#reactbar button{position:relative;width:46px;height:46px;min-height:0;padding:0;border-radius:50%;background:transparent;font-size:24px;transition:opacity .2s,transform .1s}
+#reactbar button:active{transform:scale(.85)}
+#reactbar.cool button{opacity:.4}
+.rxpuff{position:absolute;left:50%;top:0;translate:-50% 0;pointer-events:none;animation:puff .9s ease-out forwards}
+@keyframes puff{to{transform:translateY(-70px) scale(1.6);opacity:0}}
+body.hasreact main{padding-bottom:96px}
+/* Reaktioner: flyter upp längs högerkanten på storbilden */
+#rxstream{position:fixed;right:0;bottom:0;width:14vw;height:100vh;z-index:45;pointer-events:none;overflow:hidden}
+.rx{position:absolute;bottom:-6vw;font-size:var(--sz,4vw);line-height:1;animation:rxup 4s ease-out forwards;filter:drop-shadow(0 .3vw .6vw #0006)}
+@keyframes rxup{0%{transform:translate(0,0) scale(.5);opacity:0}10%{opacity:1;transform:translate(0,-8vh) scale(1.15)}50%{transform:translate(var(--sx),-40vh) scale(1)}100%{transform:translate(0,-78vh) scale(.9);opacity:0}}
+@media (prefers-reduced-motion: reduce){.hflag{animation:none}.fefl{animation:none}}
+/* Stora flaggor vajar mjukare (samma vinkel som de små, men utan att se skeva ut) */
+body.big .flag.wave:is(.fharbor,.fentryflag,.fpod,.fstat){animation:bigwave 3.2s ease-in-out infinite;transform-origin:left center}
+@keyframes bigwave{0%,100%{transform:perspective(60vw) rotateY(0) skewY(0)}50%{transform:perspective(60vw) rotateY(-12deg) skewY(1.5deg)}}
+body.big .pflag{display:block;width:max-content}
+body.big .bar{grid-template-columns:minmax(0,34vw) minmax(0,1fr) 8vw}
+body.big .bar span,body.big .brow span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (prefers-reduced-motion: reduce){body.big .flag.wave{animation:none}}

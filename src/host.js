@@ -83,18 +83,19 @@ async function hostView(app, quizCode, user) {
     }
   })
 
-  const { data: quiz } = await sb.from('quizzes').select('id, title, join_code, display').eq('join_code', quizCode).maybeSingle()
+  const { data: quiz } = await sb.from('quizzes').select('id, title, join_code, display, reactions_on').eq('join_code', quizCode).maybeSingle()
   if (!quiz) { app.innerHTML = `${hostTabs('kor')}<h1>Hittar inget quiz med koden ${esc(quizCode)}</h1><a class="link" href="/?vard">Till Mina quiz</a>`; return }
   const cam = cameraPanel()
   S.quiz = quiz
   localStorage.setItem('senaste-quiz', quiz.join_code)
 
   async function load() {
-    const { data: z } = await sb.from('quizzes').select('display').eq('id', quiz.id).single()
+    const { data: z } = await sb.from('quizzes').select('display, reactions_on').eq('id', quiz.id).single()
     quiz.display = z?.display || { mode: 'lobby' }
+    quiz.reactions_on = z?.reactions_on !== false
     const [r, t] = await Promise.all([
       sb.from('rounds').select('id, position, title, status').eq('quiz_id', quiz.id).order('position'),
-      sb.from('teams').select('id, name, created_at, flag, flag_open').eq('quiz_id', quiz.id).order('created_at')
+      sb.from('teams').select('id, name, created_at, flag, flag_open, flag_ready').eq('quiz_id', quiz.id).order('created_at')
     ])
     S.rounds = r.data || []; S.teams = t.data || []
     const rids = S.rounds.map(x => x.id), tids = S.teams.map(x => x.id)
@@ -361,10 +362,14 @@ async function hostView(app, quizCode, user) {
       </div>
       <section class="box">
         <h2>Lag (${S.teams.length})</h2>
-        <div class="tchips">${S.teams.map(t => `<span>${flagSVG(t.flag, t.name, 'fchip')}${esc(t.name)} <small>${S.members.filter(m => m.team_id === t.id).length} pers</small>
-          ${S.rounds.some(r => r.status !== 'draft') ? `<button class="link" data-act="hflag" data-t="${t.id}" data-v="${t.flag_open ? 'lock' : 'unlock'}" title="${t.flag_open ? 'Lås flaggan igen' : 'Låt kaptenen ändra flaggan'}">${t.flag_open ? '🔒' : '🔓'}</button>` : ''}
-          ${t.flag ? `<button class="link" data-act="hflag" data-t="${t.id}" data-v="reset" title="Ta bort flaggan så att kaptenen gör en ny">↺</button>` : ''}</span>`).join('') || '<span class="mut">Inga lag än</span>'}</div>
-        ${S.teams.length ? '<p class="mut small">Kaptenerna gör lagens flaggor tills första rundan öppnas. 🔓 låter ett lag ändra sin flagga igen och ↺ tar bort den.</p>' : ''}
+        <div class="tchips">${S.teams.map(t => { const go = S.rounds.some(r => r.status !== 'draft')
+          return `<span class="${t.flag_ready && !go ? 'ready' : ''}">${flagSVG(t.flag, t.name, 'fchip')}${esc(t.name)} <small>${S.members.filter(m => m.team_id === t.id).length} pers</small>
+          ${!go ? (t.flag_ready ? '<small class="rdy">✅ redo</small>' : '<small>gör flaggan…</small>') : ''}
+          ${go || t.flag_ready ? `<button class="link" data-act="hflag" data-t="${t.id}" data-v="${t.flag_open && go ? 'lock' : 'unlock'}" title="${t.flag_open && go ? 'Lås flaggan igen' : 'Låt kaptenen ändra flaggan'}">${t.flag_open && go ? '🔒' : '🔓'}</button>` : ''}
+          ${t.flag ? `<button class="link" data-act="hflag" data-t="${t.id}" data-v="reset" title="Ta bort flaggan så att kaptenen gör en ny">↺</button>` : ''}</span>` }).join('') || '<span class="mut">Inga lag än</span>'}</div>
+        ${S.teams.length ? `<p class="mut small">${S.rounds.some(r => r.status !== 'draft') ? '' : `${S.teams.filter(t => t.flag_ready).length} av ${S.teams.length} lag har hissat flaggan. `}Kaptenen hissar flaggan när laget är redo, annars låses den när första rundan öppnas. 🔓 låter ett lag ändra sin flagga igen och ↺ tar bort den.</p>` : ''}
+        <div class="reactrow"><span><b>Reaktioner</b> <span class="mut">❤️ 👍 😂 🔥 👏 från mobilerna till storbilden</span></span>
+          <button class="${quiz.reactions_on ? 'pri' : 'sec'} small" data-act="reactions" aria-pressed="${quiz.reactions_on}">${quiz.reactions_on ? 'På' : 'Av'}</button></div>
         <details class="qrd" id="d-qr"><summary>Visa QR-kod för att gå med i quizet</summary>
           <div class="qr"><img id="qq" alt="QR-kod till quizet"><p>${esc(location.origin)}/?quiz=${esc(quiz.join_code)}</p></div></details>
       </section></div><div class="hright">
@@ -481,6 +486,11 @@ async function hostView(app, quizCode, user) {
       b.disabled = true
       try { await call('host_flag', { p_team: b.dataset.t, p_action: b.dataset.v }) } catch {}
       await load(); render(); return
+    }
+    if (act === 'reactions') {
+      b.disabled = true
+      try { await call('set_reactions', { p_quiz: quiz.id, p_on: !quiz.reactions_on }); quiz.reactions_on = !quiz.reactions_on } catch {}
+      render(); return
     }
     if (act === 'prep') { setPrep(+b.dataset.n); return }
     if (act === 'tmr') {
