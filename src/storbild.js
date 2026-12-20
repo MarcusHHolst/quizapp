@@ -9,6 +9,8 @@ import { flagSVG } from './flag.js'
 import { showSlideIn, activateVideos, controlVideo } from './slides.js'
 import { bigScreenChrome } from './screen.js'
 import { cameraReceiver } from './camera.js'
+import { createHarbor } from './harbor.js'
+import { reactionStream } from './reactions.js'
 import { fetchTimers, timerState, secsLeft, fmtSecs, shipBell, unlockAudio } from './timer.js'
 
 export async function bigScreen(app, quizCode) {
@@ -23,10 +25,11 @@ export async function bigScreen(app, quizCode) {
     mode = data.mode
     if (data.quiz_id) loadTimers(data.quiz_id)
     if (data.quiz_id && data.mode !== 'slide' && data.mode !== 'camera') await loadFlags(data.quiz_id)
-    const key = JSON.stringify(data) + JSON.stringify(flags)
+    const key = JSON.stringify(data) + JSON.stringify(teamList)
     if (key === last) return
     last = key
-    if (!quizId) { quizId = data.quiz_id; listen(); cameraReceiver(quizId, camVideo, s => camView.classList.toggle('live', s === 'connected')) }
+    harbor.update(teamList, data.mode === 'lobby')
+    if (!quizId) { quizId = data.quiz_id; listen(); startReactions(); cameraReceiver(quizId, camVideo, s => camView.classList.toggle('live', s === 'connected')) }
     if (!qr) qr = await QRCode.toDataURL(`${location.origin}/${quizCode !== 'test' ? '?quiz=' + quizCode : ''}`, { margin: 1, width: 600 })
     // Animera bara när en ny fråga avslöjas, inte varje gång en poäng ändras
     const fresh = data.mode === 'reveal' && data.label !== lastQ
@@ -66,10 +69,21 @@ export async function bigScreen(app, quizCode) {
   }
 
   // Lagens flaggor (lag utan egen flagga får en utifrån namnet)
-  let flags = {}
+  let flags = {}, teamList = []
   async function loadFlags(id) {
-    const { data } = await sb.from('teams').select('name, flag').eq('quiz_id', id)
-    if (data) flags = Object.fromEntries(data.map(t => [t.name, t.flag]))
+    const { data } = await sb.from('teams').select('name, flag, flag_ready').eq('quiz_id', id).order('created_at')
+    if (!data) return
+    flags = Object.fromEntries(data.map(t => [t.name, t.flag]))
+    teamList = data.map(t => ({ name: t.name, flag: t.flag, ready: !!t.flag_ready }))
+  }
+  const harbor = createHarbor()
+
+  // Reaktionerna från mobilerna, och värdarnas av/på-knapp
+  let rx = null
+  async function startReactions() {
+    rx = reactionStream(quizId)
+    const { data } = await sb.from('quizzes').select('reactions_on').eq('id', quizId).single()
+    rx.set(data?.reactions_on)
   }
   const tf = (name, cls = 'frow') => flagSVG(flags[name], name, cls)
 
@@ -99,13 +113,16 @@ export async function bigScreen(app, quizCode) {
   }
 
   function draw(d) {
-    if (d.mode === 'lobby') return `
-      <div class="bl"><div><h1>${esc(d.title)}</h1><p class="sub">Skanna koden med mobilkameran och skapa ert lag</p>
-        <div class="tchips">${d.teams.map(t => `<span>${tf(t, 'fchip wave')}${esc(t)}</span>`).join('')}</div></div>
+    if (d.mode === 'lobby') {
+      // Lag som har hissat flaggan guppar i hamnen (se harbor.js). Här syns bara de som inte är klara än.
+      const wait = teamList.filter(t => !t.ready)
+      return `<div class="blobby"><div><h1>${esc(d.title)}</h1><p class="sub">Skanna koden med mobilkameran och skapa ert lag</p>
+        ${wait.length ? `<div class="tchips bwait"><em>Gör sin flagga:</em>${wait.map(t => `<span>${tf(t.name, 'fchip')}${esc(t.name)}</span>`).join('')}</div>` : ''}</div>
         <img class="bqr" src="${qr}" alt="QR-kod för att gå med"></div>`
+    }
     if (d.mode === 'status') return `
       <h1>${esc(d.round || 'Rundan')} pågår</h1><p class="sub">Fylld prick betyder låst svar</p>
-      ${d.rows.map(r => `<div class="brow"><span>${tf(r.team)}${esc(r.team)}</span><span class="dots">${(r.states || []).map(s => `<i class="${s}"></i>`).join('')}</span></div>`).join('')}`
+      ${d.rows.map(r => `<div class="brow"><span>${tf(r.team, 'fstat wave')}${esc(r.team)}</span><span class="dots">${(r.states || []).map(s => `<i class="${s}"></i>`).join('')}</span></div>`).join('')}`
     if (d.mode === 'grading') return `<div class="bl"><div><h1>Värdarna rättar</h1><p class="sub">Snart avslöjas svaren</p></div></div>`
     if (d.mode === 'reveal') {
       const max = d.kind === 'mc' ? 1 : (d.fields || []).length || 1
@@ -151,7 +168,7 @@ export async function bigScreen(app, quizCode) {
     if (d.mode === 'scores') {
       const mx = Math.max(1, ...d.rows.map(r => Number(r.points)))
       return `<h1>Ställning</h1>${d.rows.map((r, i) => `
-        <div class="bar${i === 0 ? ' first' : ''}"><span>${tf(r.team)}${esc(r.team)}</span><div style="width:${Math.max(2, Number(r.points) / mx * 100)}%"></div><b>${fx(Number(r.points))}</b></div>`).join('')}`
+        <div class="bar${i === 0 ? ' first' : ''}"><span>${tf(r.team, 'fstat wave')}${esc(r.team)}</span><div style="width:${Math.max(2, Number(r.points) / mx * 100)}%"></div><b>${fx(Number(r.points))}</b></div>`).join('')}`
     }
     return ''
   }
@@ -161,7 +178,7 @@ export async function bigScreen(app, quizCode) {
     const place = r => 1 + rows.filter(x => Number(x.points) > Number(r.points)).length
     const slot = (r, cls, delay) => r ? `
       <div class="pl ${cls}" style="--d:${delay}s">
-        <div class="pname">${tf(r.team, 'fpod wave')}<span class="medal">${['🥇', '🥈', '🥉'][place(r) - 1] || ''}</span>${esc(r.team)}<small>${fx(Number(r.points))} poäng</small></div>
+        <div class="pname"><div class="pflag">${tf(r.team, 'fpod wave')}<span class="medal">${['🥇', '🥈', '🥉'][place(r) - 1] || ''}</span></div>${esc(r.team)}<small>${fx(Number(r.points))} poäng</small></div>
         <div class="block"><span>${place(r)}</span></div></div>` : '<div class="pl empty"></div>'
     const confetti = Array.from({ length: 90 }, (_, i) => {
       const c = ['#ffcf33', '#ffffff', '#ff5c7a', '#5fd39b', '#7ab8ff'][i % 5]
@@ -172,7 +189,7 @@ export async function bigScreen(app, quizCode) {
       <h1 class="ptitle">Kvällens vinnare</h1>
       <p class="drum">Och vinnaren är…</p>
       <div class="stands">${slot(rows[1], 'p2', 3.5)}${slot(rows[0], 'p1', 8)}${slot(rows[2], 'p3', 1)}</div>
-      ${rest.length ? `<p class="prest">${rest.map(r => `${place(r)}. ${esc(r.team)} · ${fx(Number(r.points))} p`).join(' &nbsp; ')}</p>` : ''}
+      ${rest.length ? `<p class="prest">${rest.map(r => `${place(r)}. ${tf(r.team, 'frest')}${esc(r.team)} · ${fx(Number(r.points))} p`).join(' &nbsp; ')}</p>` : ''}
       <div class="confetti">${confetti}</div></div>`
   }
 
@@ -221,7 +238,10 @@ export async function bigScreen(app, quizCode) {
 
   // Live när värdarna byter läge, plus en koll var 3:e sekund för lagens status
   function listen() {
-    sb.channel('storbild').on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'quizzes', filter: `id=eq.${quizId}` }, refresh).subscribe()
+    sb.channel('storbild')
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'quizzes', filter: `id=eq.${quizId}` }, p => { rx?.set(p.new?.reactions_on); refresh() })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'teams', filter: `quiz_id=eq.${quizId}` }, () => { if (mode === 'lobby') refresh() })
+      .subscribe()
   }
   await refresh()
   setInterval(refresh, 3000)

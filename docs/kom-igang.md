@@ -166,3 +166,13 @@ I telefonen fungerar det precis som reglaget: var och en kan lägga en egen fär
 Flaggan låses när första rundan öppnas. I Kör quiz kan värdarna trycka 🔓 för att låta ett lag ändra sin flagga igen (🔒 låser den) och ↺ för att ta bort den. Flaggorna syns på storbilden i lobbyn, rundstatus, ställningen, avslöjandet och på prispallen.
 
 Två lag i samma quiz kan aldrig heta likadant, inte heller med olika stora bokstäver (ett unikt index i databasen).
+
+## Friare flaggor, Hissa flaggan och reaktioner (bit 22)
+
+`supabase/migrations/025_flaggor_och_reaktioner.sql` ska köras **innan** koden publiceras. Kaptenen kan nu välja vilken färg som helst med färghjulet (🎨) eller trycka på en snabbfärg, välja bland fler mönster (nya: hjärta och sicksack) och ett 70-tal handplockade symboler i grupper. Stjärna, cirkel, hjärta, kors och diagonal kan visas som **Ett motiv** eller som ett upprepat **Mönster**, och ett reglage gör mönstret större eller mindre (för ränder, fält och rutor styr reglaget hur många). Symbolen kan göras större, och en ljus eller mörk ring bakom gör den lätt att se mot ett tätt mönster.
+
+När flaggan är klar trycker kaptenen **🏴‍☠️ Hissa flaggan, vi är redo!**. Flaggan låses, sveper in stort mitt på storbilden med lagnamnet och glider sedan ut till hamnen längst ner, där de hissade flaggorna guppar. I Kör quiz står det vilka lag som är redo, och 🔓 låser upp flaggan igen. Lag som inte hissar får sin flagga låst när första rundan öppnas, som förut. Nollställ quizet så får lagen hissa igen.
+
+Flaggorna är större på rundstatus, ställningen och prispallen.
+
+**Reaktioner:** alla i lagen har en rad med ❤️ 👍 😂 🔥 👏 längst ner i mobilen. Reaktionerna flyter upp längs högerkanten på storbilden och tonar bort. Varje telefon kan skicka en reaktion varannan sekund, och knappen **Reaktioner På/Av** under Lag i Kör quiz stänger av dem för alla. Reaktionerna sparas inte, de går direkt via Supabase Realtime.
