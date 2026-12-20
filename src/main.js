@@ -5,6 +5,7 @@
 //   /?vard            -> värdvyn för Marcus och Simon
 //   /?storbild        -> storbilden som publiken ser
 //   /?kamera=KOD      -> en telefon skickar sin kamerabild till storbilden
+//   /?app             -> hemskärmsikonen: laget ikväll, annars kvällens quiz, skanna QR eller skriv kod
 import { configured } from './supabase.js'
 import { esc, nice } from './ui.js'
 import './install.js'   // fångar Androids "lägg till på hemskärmen" tidigt
@@ -35,6 +36,9 @@ async function start() {
       document.body.classList.add('wide')
       const { hostApp } = await import('./host.js')
       await hostApp(app, quizCode)
+    } else if (params.has('app') && !saved) {
+      const { startPage } = await import('./start.js')
+      await startPage(app)
     } else {
       const { teamApp } = await import('./team.js')
       await teamApp(app, quizCode, teamCode)

@@ -7,7 +7,7 @@ import { showSlideIn } from './slides.js'
 import { flagSVG, flagOf, sameFlag, patternInfo, FLAG_COLORS, FLAG_PATTERNS, FLAG_EMOJI_GROUPS } from './flag.js'
 import { fetchTimers, timerState, secsLeft, fmtSecs } from './timer.js'
 import { reactionBar } from './reactions.js'
-import { installCard } from './install.js'
+import { installCard, installLink } from './install.js'
 import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, sldSnap, MEMBER_COLORS, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, pinBoardHTML } from './qcards.js'
 
 // Telefonen kommer ihåg vilket lag den är med i, så att man hamnar rätt även om fliken stängs,
@@ -39,6 +39,8 @@ export async function teamApp(app, quizCode, teamCode) {
   if (me && (!team || me.team_id === team.id)) return teamView(app, me, user)
   // En sparad lagkod för ett lag som inte finns längre (quizet nollställt): skapa nytt i stället
   if (teamCode && (team || new URLSearchParams(location.search).has('lag'))) return joinView(app, team)
+  // Hemskärmsikonen med ett lag som inte finns längre: visa startsidan
+  if (new URLSearchParams(location.search).has('app')) { const { startPage } = await import('./start.js'); return startPage(app) }
   createView(app, quizCode)
 }
 
@@ -143,6 +145,7 @@ function teamView(app, me, user) {
     <div id="play"></div>
     <details id="qrbox" class="qrd"><summary>Visa lagets QR-kod</summary>
       <div class="qr"><img id="qr" alt="Lagets QR-kod"><p id="qrtext"></p></div></details>
+    <button class="link" id="instlink" hidden>📲 Lägg Quizahoy på hemskärmen</button>
     <button class="link" id="reset">Testfunktion: börja om på den här telefonen</button>`
   const $ = id => document.getElementById(id)
 
@@ -790,13 +793,15 @@ function teamView(app, me, user) {
   async function refreshAll() {
     await Promise.all([loadMembers(), loadRounds(), loadDisplay(), loadFlags(), loadTimers()])
     await loadPlay()
-    drawHeader(); drawPlay()
+    drawHeader(); drawPlay(); S.drawInstall?.()
   }
 
   async function startLive() {
     await loadTeam()
     const rx = reactionBar(S.team.quiz_id, me.member_id); rx.set(S.reactOn)
-    installCard($('install'))
+    // Förslaget om hemskärmen: bara när ingen runda är öppen och ingen timer går
+    S.drawInstall = installCard($('install'), () => current()?.status !== 'open' && !S.timers.some(t => timerState(t) === 'run'))
+    installLink($('instlink'))
     QRCode.toDataURL(`${location.origin}/?lag=${S.team.join_code}`, { margin: 1, width: 280 }).then(u => { $('qr').src = u })
     await refreshAll()
 
@@ -811,7 +816,7 @@ function teamView(app, me, user) {
         if (p.new?.id === me.member_id) checkMoved(p.new.user_id)
         if (m && m.ashore !== p.new.ashore) { m.ashore = p.new.ashore; drawHeader(); updateAll() }
       })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rounds', filter: `quiz_id=eq.${S.team.quiz_id}` }, async () => { await loadRounds(); await loadPlay(); drawPlay(); drawFlag() })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rounds', filter: `quiz_id=eq.${S.team.quiz_id}` }, async () => { await loadRounds(); await loadPlay(); drawPlay(); drawFlag(); S.drawInstall?.() })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'teams', filter: `quiz_id=eq.${S.team.quiz_id}` }, p => {
         const row = p.new; if (!row?.id) return
         if (row.id === me.team_id) { S.team = { ...S.team, ...row, flag: flagPending ? S.team.flag : row.flag } }
@@ -837,7 +842,7 @@ function teamView(app, me, user) {
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'quizzes', filter: `id=eq.${S.team.quiz_id}` }, async p => {
         if (p.new && 'reactions_on' in p.new) rx.set(p.new.reactions_on !== false)
-        await Promise.all([loadDisplay(), loadTimers()]); updateAll()
+        await Promise.all([loadDisplay(), loadTimers()]); updateAll(); S.drawInstall?.()
       })
       .subscribe(status => {
         if (status === 'SUBSCRIBED') { setConn(true); ch.track({ at: Date.now() }); refreshAll() }
