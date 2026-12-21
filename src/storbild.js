@@ -89,9 +89,14 @@ export async function bigScreen(app, quizCode) {
   let rx = null
   async function startReactions() {
     rx = reactionStream(quizId)
-    const { data } = await sb.from('quizzes').select('reactions_on').eq('id', quizId).single()
+    const { data } = await sb.from('quizzes').select('reactions_on, test_mode').eq('id', quizId).single()
     rx.set(data?.reactions_on)
+    setTest(data?.test_mode)
   }
+  // Orange rand när värdarna kör i testläge, så att ingen råkar köra en riktig kväll så
+  const band = document.createElement('div'); band.className = 'testband big'; band.textContent = '🧪 TESTLÄGE'; band.hidden = true
+  document.body.append(band)
+  const setTest = on => { band.hidden = !on; document.body.classList.toggle('testmode', !!on) }
   const tf = (name, cls = 'frow') => flagSVG(flags[name], name, cls)
 
   // Kamerabilden från telefonen. Ligger utanför resten så att anslutningen överlever omritningar.
@@ -250,7 +255,7 @@ export async function bigScreen(app, quizCode) {
   // Live när värdarna byter läge, plus en koll var 3:e sekund för lagens status
   function listen() {
     sb.channel('storbild')
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'quizzes', filter: `id=eq.${quizId}` }, p => { rx?.set(p.new?.reactions_on); refresh() })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'quizzes', filter: `id=eq.${quizId}` }, p => { rx?.set(p.new?.reactions_on); if (p.new && 'test_mode' in p.new) setTest(p.new.test_mode); refresh() })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'teams', filter: `quiz_id=eq.${quizId}` }, () => { if (mode === 'lobby') refresh() })
       .subscribe()
   }
