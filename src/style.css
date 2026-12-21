@@ -167,7 +167,7 @@ select{font:inherit;font-size:16px;min-height:40px;padding:6px 10px;border:2px s
 .c-right .cpts{color:var(--grn)}
 /* Avslöjande på storbilden */
 body.big .ra{align-items:center;border-radius:1vw;padding:1vw 1.5vw;margin:.8vw 0;border:0;background:#ffffff14}
-body.big .ra.right{background:#14894f}
+body.big .ra.right{background:#14894f;color:#fff}
 body.big .ra.half{background:#b7791f}
 body.big .ra.wrong{background:#ffffff10;color:#ffd7de}
 body.big .ra.right b:last-child,body.big .ra.half b:last-child{color:#fff}
