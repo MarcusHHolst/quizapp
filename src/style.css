@@ -988,7 +988,7 @@ ol.bqueue li.right{background:#1f8a5233}
 
 /* ---------- Kör quiz från platta och mobil ---------- */
 /* Koppla en platta: QR, kod och listan över kopplade */
-.devpanel:empty{display:none}
+.devpanel:not(:has(*)){display:none}
 .devpanel{margin:8px 0;background:var(--soft);border-radius:12px;padding:10px 12px}
 .devnew{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
 .devnew img{border-radius:8px;background:#fff;flex:none}
@@ -1066,3 +1066,64 @@ body:is(.l-pad,.l-mob) .tstrip .row button{flex:1 0 auto;padding:6px 10px;white-
 body.kor.touch #d-reset summary::before{content:'▸'}
 body.kor.touch #d-reset[open] summary::before{content:'▾'}
 .stickybar .sbtop .row button{flex:0 0 auto;white-space:nowrap}
+/* Knapparna för storbilden får plats även på smala mobiler */
+@media(max-width:430px){body.l-mob .rmodes button{font-size:14.5px;padding:8px 2px}}
+/* Rättning med fingret: en fråga i taget */
+.gstrip{display:flex;gap:6px;overflow-x:auto;padding:6px 2px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch;position:relative}
+.gstrip::-webkit-scrollbar{display:none}
+body.kor.touch .gstrip button{flex:none;width:58px;min-height:56px;padding:4px 0;margin:0;border:2px solid var(--line);background:var(--card);color:var(--ink);line-height:1.15}
+.gstrip b,.gstrip small{display:block}
+.gstrip small{font-size:13px;min-height:16px}
+.gstrip .gap{margin-left:12px!important}
+.gstrip .gqdraft{opacity:.6}
+.gstrip .gqopen small,.gstrip .gqfin small{color:var(--grn)}
+body.kor.touch .gstrip .gqtodo{background:var(--yel);color:#1a0d10;border-color:var(--yel)}
+body.kor.touch .gstrip .on{border-color:var(--red);box-shadow:inset 0 0 0 2px var(--red);opacity:1}
+.gcard{background:var(--soft);border-radius:16px;padding:14px 16px;margin:0 0 12px}
+.gcard h2{font-size:21px;margin:0;overflow-wrap:anywhere;min-width:0}
+.gcard .rhead{align-items:flex-start;flex-wrap:nowrap}
+.gcard .rhead .badge{flex:none;margin-top:4px}
+.gcard>p{font-size:18px;margin:8px 0}
+.gcard .gr{background:var(--card);border:0;border-radius:14px;padding:12px;margin:10px 0;gap:10px;align-items:center;font-size:18px}
+.gcard .gr>div:first-child{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
+.gcard .gr>div:first-child>b{font-size:16px}
+.gcard .gr small{font-size:14px}
+.gcard .segr{flex-direction:column;align-items:stretch}
+.gcard .segr>div:first-child{flex:none}
+.gcard .pts{gap:8px;flex:0 1 auto}
+body.kor.touch .gcard .pts button{min-width:64px;min-height:60px;font-size:20px;margin:0}
+.gcard .segpts{gap:8px;flex:0 1 auto;justify-content:flex-end}
+.gcard .segpts>b{min-width:76px;text-align:center;font-size:20px}
+.gcard .segpts>b small{display:inline;font-weight:400}
+body.kor.touch .gcard .segpts button{min-width:60px;min-height:56px;font-size:18px;margin:0;padding:4px 8px}
+body.kor.touch .gcard .segpts .gend{background:var(--soft);color:var(--ink);border:2px solid var(--line)}
+body.kor.touch .gcard .segpts .gend.on{background:var(--red);color:#fff;border-color:var(--red)}
+.gcard .bchips{gap:8px}
+.gcard .sgrid{gap:6px}
+.gcard .sgn{font-size:14px;align-self:center;padding:0}
+body.kor.touch .gcard .sgc{min-height:48px;padding:6px 12px;font-size:16px;border-width:2px;border-radius:10px;margin:0;white-space:normal;overflow-wrap:anywhere}
+.gcard .flines{font-size:16px;line-height:1.5}
+.gcard .flines b{display:block;white-space:pre-line}
+.gcard .sgc small{font-size:13px;margin-top:2px;line-height:1.2}
+.gcard .sgc small::before{content:'Facit: '}
+body.kor.touch .gcard .segpts button:not(.gend){background:var(--soft);color:var(--ink);border:2px solid var(--line)}
+body:is(.l-pad,.l-mob) .revnav .pri{margin-top:0}
+.gmore{margin-top:12px;align-items:center}
+.gmore .ok{flex:1 1 140px;font-weight:700}
+.greopen{display:block;margin:10px auto 0}
+.gscore ol{margin:6px 0 0;padding:0;list-style:none}
+.gscore li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:18px}
+body.kor.touch .gscore summary::before{content:'▸'}
+body.kor.touch .gscore[open] summary::before{content:'▾'}
+.rnav.gnav{grid-template-columns:72px minmax(0,1fr) 72px}
+body.kor .gnav .gmid{font-size:18px;line-height:1.2}
+.gnav .rpos{text-align:center}
+@media(max-width:560px){.gcard{padding:12px 10px}
+  .gcard .pts{flex:1 1 100%}
+  .gcard .pts{gap:6px}
+  body.kor.touch .gcard .pts button{flex:1;min-width:46px;padding:6px 2px}
+  .gcard .segpts{flex:1 1 100%;justify-content:space-between;gap:6px}
+  body.kor.touch .gcard .segpts button{flex:1;min-width:0}
+  .gcard .segpts>b{min-width:66px;font-size:18px}
+  body.kor.touch .gcard .sgc{padding:6px 8px;font-size:15px}
+  .gcard .sgrid{grid-template-columns:20px repeat(var(--nc,2),minmax(0,1fr))}}

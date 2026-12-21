@@ -26,7 +26,7 @@ För att sätta upp Supabase och Vercel, följ [docs/kom-igang.md](docs/kom-igan
 
 ## Styra från en platta eller mobil
 
-Tryck på 📱 Koppla platta i Kör quiz på datorn och skanna QR-koden (eller skriv koden på `/?fjarr`). Plattan får styra just det quizet i 12 timmar, eller tills ni kopplar bort den. Datorn ska vara igång med storbilden öppen, för ljud och video spelas därifrån. Koden finns i `src/control.js` och databasdelen i `supabase/migrations/031_fjarrkontroll.sql`.
+Tryck på 📱 Koppla platta i Kör quiz på datorn och skanna QR-koden (eller skriv koden på `/?fjarr`). Plattan får styra just det quizet i 12 timmar, eller tills ni kopplar bort den. Datorn ska vara igång med storbilden öppen, för ljud och video spelas därifrån. På platta och mobil visar Rättning en fråga i taget med stora knappar; på datorn finns hela listan kvar. Koden finns i `src/control.js` och databasdelen i `supabase/migrations/031_fjarrkontroll.sql`.
 
 ## Teknik
 
