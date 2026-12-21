@@ -24,6 +24,10 @@ För att sätta upp Supabase och Vercel, följ [docs/kom-igang.md](docs/kom-igan
 7. Skuggkörning parallellt med papper.
 8. Egen presentatör som på sikt ersätter Keynote. Påbörjad: bilder med text och bilder som går att dra runt, storbild och mobil följer värden.
 
+## Styra från en platta eller mobil
+
+Tryck på 📱 Koppla platta i Kör quiz på datorn och skanna QR-koden (eller skriv koden på `/?fjarr`). Plattan får styra just det quizet i 12 timmar, eller tills ni kopplar bort den. Datorn ska vara igång med storbilden öppen, för ljud och video spelas därifrån. Koden finns i `src/control.js` och databasdelen i `supabase/migrations/031_fjarrkontroll.sql`.
+
 ## Teknik
 
 GitHub för koden, Supabase för realtid och sparade svar, Vercel för att publicera sidan. Allt är gratis i vår skala.

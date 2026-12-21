@@ -2,6 +2,7 @@
 // Skärmvalet fungerar i Chrome och Edge. I andra webbläsare öppnas storbilden i ett vanligt fönster.
 
 let popup = null
+export const bigScreenOpen = () => !!popup && !popup.closed
 
 // Öppna storbilden i ett eget fönster på den skärm du väljer (t.ex. projektorn)
 export async function openBigScreen(url, pickEl) {
