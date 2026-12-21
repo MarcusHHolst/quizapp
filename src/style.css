@@ -11,7 +11,7 @@ label{display:block;font-size:14px;color:var(--mut);margin:12px 0 4px}
 input{font:inherit;font-size:16px;width:100%;min-height:48px;padding:10px 12px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
 button{font:inherit;cursor:pointer;border:0;border-radius:12px;min-height:48px;padding:10px 18px;font-weight:700}
 button:focus-visible,input:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
-button:disabled{opacity:.6;cursor:default}
+button:disabled{opacity:.6;cursor:not-allowed}
 .pri{background:var(--red);color:#fff;width:100%;margin-top:16px}
 .link{background:none;color:var(--mut);text-decoration:underline;font-weight:400;padding:8px 0}
 .err{background:var(--soft);border-left:4px solid var(--red);padding:10px 12px;border-radius:8px;margin-top:12px}
@@ -828,3 +828,25 @@ body.kor.testmode{box-shadow:inset 0 0 0 6px #ff8a00}
 .movebox .moverow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 4px 10px}
 .movebox .moverow span{min-width:90px}
 .movebox select{width:auto;min-height:36px;margin:0}
+/* Gemensam knappkänsla i värdvyn och mobilerna (inte storbilden, body.big):
+   musen över = lite ljusare, lyfts och skugga. Klick = trycks ner. Avstängd = grå och stilla. */
+body:not(.big){-webkit-tap-highlight-color:transparent}
+body:not(.big) :is(button,a.btn,.btnlink,.filebtn,.teamlist a){transition:filter .12s,transform .08s,box-shadow .12s,background-color .12s,border-color .12s,color .12s}
+@media (hover:hover) and (pointer:fine){
+  body:not(.big) :is(button,a.btn,.btnlink,.filebtn,.teamlist a):not(:disabled):hover{filter:brightness(1.1);transform:translateY(-1px);box-shadow:0 3px 10px rgb(0 0 0/.18)}
+  /* Ljusa knappar med ram: ramen blir röd så att det syns även på vitt */
+  body:not(.big) :is(.ico,.pts button,.qtypes button,.tfpick button,.tmrpick button,.teamlist a):not(.on):not(:disabled):hover{border-color:var(--red)}
+  /* Platta knappar (flikar, menyrader, textlänkar): bakgrund i stället för lyft */
+  body:not(.big) :is(.seg button,.ctx button,.link,#reactbar button):not(:disabled):hover{transform:none;box-shadow:none}
+  body:not(.big) .seg button:not(.on):not(:disabled):hover{background:var(--soft);color:var(--ink)}
+  body:not(.big) .link:not(:disabled):hover{color:var(--ink);filter:none}
+  body:not(.big) #reactbar button:not(:disabled):hover{transform:scale(1.12)}
+}
+body:not(.big) :is(button,a.btn,.btnlink,.filebtn,.teamlist a):not(:disabled):active{filter:brightness(.9);transform:translateY(1px) scale(.97);box-shadow:none;transition-duration:.03s}
+body:not(.big) #reactbar button:not(:disabled):active{transform:scale(.85)}
+/* Avstängda knappar: grå, ingen lyft, ingen tryckeffekt. Vald knapp (.on) behåller färgen så man ser vad som är valt. */
+body:not(.big) button:disabled{filter:none;transform:none;box-shadow:none}
+body:not(.big) button:disabled:not(.on){filter:grayscale(.7)}
+/* Tydlig gul fokusram när man använder tangentbordet */
+body:not(.big) :is(a,.filebtn,select,summary):focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){body:not(.big) :is(button,a.btn,.btnlink,.filebtn,.teamlist a){transform:none!important}}

@@ -27,3 +27,12 @@ export async function call(fn, args) {
 
 // Frågans rubrik med nummer, t.ex. "Fråga 2 · Vem sjöng Euphoria?"
 export const qlabel = q => /^Fråga \d+/.test(q.label) ? q.label : `Fråga ${q.position} · ${q.label}`
+
+// En lätt vibb när man trycker på en viktig knapp. Fungerar på Android; iPhone tillåter inte vibration från webbsidor och gör då ingenting.
+let lastVibe = 0
+export function vibb() {
+  const now = Date.now()
+  if (now - lastVibe < 400) return   // en i taget, aldrig en hel serie
+  lastVibe = now
+  try { navigator.vibrate?.(15) } catch {}
+}

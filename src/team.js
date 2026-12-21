@@ -1,7 +1,7 @@
 // Lagets vy i mobilen: skapa eller gå med i ett lag, och spela rundorna tillsammans.
 import QRCode from 'qrcode'
 import { sb, ensurePlayer } from './supabase.js'
-import { esc, nice, toast, call, qlabel } from './ui.js'
+import { esc, nice, toast, call, qlabel, vibb } from './ui.js'
 import { fx, linesTxt, isOrd, isSld, isPin, sldFmt } from './grade.js'
 import { showSlideIn } from './slides.js'
 import { flagSVG, flagOf, sameFlag, patternInfo, FLAG_COLORS, FLAG_PATTERNS, FLAG_EMOJI_GROUPS } from './flag.js'
@@ -756,6 +756,7 @@ function teamView(app, me, user) {
     const b = e.target.closest('[data-act]')
     if (!b) return
     const qid = b.dataset.q, q = S.questions.find(x => x.id === qid)
+    if (!b.disabled && ['ok', 'veto', 'slock', 'pick', 'hoist'].includes(b.dataset.act)) vibb()   // Godkänn, veto, lås förslag, kaptenens val, hissa flaggan
     if (b.dataset.act === 'flag') { setFlag(b.dataset.k, b.dataset.v); return }
     if (b.dataset.act === 'hoist') { hoistFlag(b); return }
     if (b.dataset.act === 'ashore' || b.dataset.act === 'aboard') {
