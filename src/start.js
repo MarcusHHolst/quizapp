@@ -92,7 +92,8 @@ async function scanner() {
 function target(text) {
   let u; try { u = new URL(text) } catch { return null }
   if (!/quiz|ahoy|vercel\.app|localhost/i.test(u.host) && u.host !== location.host) return null
-  const lag = u.searchParams.get('lag'), quiz = u.searchParams.get('quiz')
+  const lag = u.searchParams.get('lag'), quiz = u.searchParams.get('quiz'), fjarr = u.searchParams.get('fjarr')
+  if (fjarr) return `/?fjarr=${encodeURIComponent(fjarr)}`
   if (lag) return `/?lag=${encodeURIComponent(lag)}`
   if (quiz) return `/?quiz=${encodeURIComponent(quiz)}`
   if (u.pathname === '/' && !u.search) return '/?quiz=test'

@@ -10,14 +10,14 @@ const fmt = s => !Number.isFinite(s) ? '–:––' : `${Math.floor(s / 60)}:${S
 // i stället genom en volymratt i Web Audio. På datorn används den vanliga volymen.
 const volumeWorks = (() => { try { const a = new Audio(); a.volume = 0.5; return a.volume === 0.5 } catch { return false } })()
 
-export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease = () => {} } = {}) {
+export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease = () => {}, onState = () => {} } = {}) {
   const clips = new Map()   // id -> { id, name, url, slide, nr, el: Audio, state: 'loading'|'ready'|'stream'|'error' }
   const panel = document.createElement('div')
   panel.className = 'mixer'
   let slideId = null, slideObj = null, vstate = {}, vol = Number(localStorage.getItem('ljud-volym') ?? 1)
   if (!Number.isFinite(vol) || vol < 0 || vol > 1) vol = 1
   // Medan man drar i ett reglage ritas panelen inte om, annars tappar man greppet om det
-  let busy = false, dirty = false, ctx = null
+  let busy = false, dirty = false, ctx = null, blocked = false, lastN = null
   const setVol = c => { c.el.volume = vol; if (c.gain) c.gain.gain.value = vol }
   // Kopplas in första gången ett ljud spelas, eftersom webbläsaren kräver ett tryck först
   function gainFor(c) {
@@ -65,6 +65,7 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
 
   // Uppdatera bara tidslinjen medan ljudet spelar, så man kan dra i den utan att den hoppar
   function tick(c) {
+    onState(true)
     const row = panel.querySelector(`[data-clip="${c.id}"]`); if (!row) return
     const r = row.querySelector('input[data-f=seek]')
     if (r && document.activeElement !== r) r.value = c.el.duration ? c.el.currentTime / c.el.duration * 1000 : 0
@@ -99,6 +100,7 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
   }
 
   function draw() {
+    onState()
     if (busy) { dirty = true; return }
     const all = [...clips.values()]
     const here = all.filter(c => c.slide === slideId)
@@ -126,11 +128,21 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
       onVideo(+vi, cmd); return
     }
     const c = clips.get(b.closest('[data-clip]')?.dataset.clip)
-    if (b.dataset.au === 'stopall') { clips.forEach(x => x.el.pause()); return draw() }
-    if (!c) return
-    if (b.dataset.au === 'toggle') { if (c.el.paused) { gainFor(c); c.el.play().catch(() => {}) } else c.el.pause() }
-    if (b.dataset.au === 'restart') { c.el.currentTime = 0; tick(c) }
+    run(b.dataset.au, c)
   })
+  // Samma knappar från panelen här och från en kopplad platta
+  function run(cmd, c, v) {
+    if (cmd === 'stopall') { clips.forEach(x => x.el.pause()); return draw() }
+    if (cmd === 'vol') {
+      if (!(v >= 0 && v <= 1)) return
+      vol = v; localStorage.setItem('ljud-volym', vol); clips.forEach(setVol); onVolume(vol); return draw()
+    }
+    if (!c) return
+    // Webbläsaren vägrar spela ljud innan någon har klickat på sidan. Då får plattan veta det.
+    if (cmd === 'toggle') { if (c.el.paused) { gainFor(c); c.el.play().then(() => { blocked = false }, e => { blocked = e?.name === 'NotAllowedError'; draw() }) } else c.el.pause() }
+    if (cmd === 'restart') { c.el.currentTime = 0; tick(c) }
+    if (cmd === 'seek' && c.el.duration && v >= 0 && v <= 1) { c.el.currentTime = v * c.el.duration; tick(c) }
+  }
   panel.addEventListener('input', e => {
     if (e.target.dataset.f === 'vol') {
       vol = e.target.value / 100; localStorage.setItem('ljud-volym', vol); clips.forEach(setVol)
@@ -151,5 +163,13 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
   // Mellanslag på en ljudknapp ska bara trycka på knappen, inte byta slajd
   panel.addEventListener('keydown', e => { if (e.key === ' ' || e.key.startsWith('Arrow')) e.stopPropagation() })
 
-  return { panel, load, setSlide, get size() { return clips.size }, get busy() { return busy }, get volume() { return vol } }
+  // Läget som plattan visar: vad som spelar, hur långt det har kommit och volymen
+  const state = () => ({ vol, blocked, clips: Object.fromEntries([...clips.values()].map(c => [c.id, { p: !c.el.paused, t: Math.round(c.el.currentTime * 10) / 10, d: Number.isFinite(c.el.duration) ? c.el.duration : null, s: c.state }])) })
+  // Videoknapparna kan ha tryckts på en annan enhet: visa samma läge här
+  function setMedia(m) {
+    if (!m || m.n === lastN) return
+    lastN = m.n
+    if (m.i >= 0) { const s = m.cmd === 'pause' ? 'pause' : 'play'; if (vstate[m.i] !== s) { vstate[m.i] = s; draw() } }
+  }
+  return { panel, load, setSlide, setMedia, state, command: m => run(m.cmd, clips.get(m.id), m.v), get size() { return clips.size }, get busy() { return busy }, get volume() { return vol } }
 }
