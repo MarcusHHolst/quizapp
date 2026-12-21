@@ -11,6 +11,9 @@ import { esc, nice } from './ui.js'
 import './install.js'   // fångar Androids "lägg till på hemskärmen" tidigt
 import './style.css'
 
+// iPhone visar tryckeffekten (:active) på knappar först när sidan lyssnar på pekningar
+document.addEventListener('touchstart', () => {}, { passive: true })
+
 const app = document.getElementById('app')
 const params = new URLSearchParams(location.search)
 // Utan kod i adressen (t.ex. appen på hemskärmen): använd kvällens lag som telefonen kommer ihåg
