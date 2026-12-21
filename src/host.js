@@ -2,7 +2,8 @@
 import QRCode from 'qrcode'
 import { sb } from './supabase.js'
 import { esc, nice, toast, call } from './ui.js'
-import { suggest, fx, show, lines, linesTxt, isSeg, isSld, isPin, isBrain, isBuzz, brainBonus, maxPoints, sldFmt } from './grade.js'
+import { suggest, fx, show, lines, linesTxt, isSeg, isOrd, isSld, isPin, isBrain, isBuzz, maxPoints, sldFmt } from './grade.js'
+import { hasParts, isAllOrd, marksOf, marksPoints, nextMark, markCls, markSign, markWord, brainMissing } from './facit.js'
 import { fetchBuzz, listenBuzz, buzzInfo, fmtMs, buzzSuggest, buzzTextOk, SOUND_NAMES } from './buzz.js'
 import { pinBoardHTML } from './qcards.js'
 import { flagSVG } from './flag.js'
@@ -107,6 +108,7 @@ async function hostView(app, quizCode, user) {
   S.quiz = quiz
   localStorage.setItem('senaste-quiz', quiz.join_code)
 
+  const unsaved = {}   // rättningar som syns direkt men inte har hunnit sparas än
   async function load() {
     const { data: z } = await sb.from('quizzes').select('display, reactions_on, test_mode').eq('id', quiz.id).single()
     quiz.display = z?.display || { mode: 'lobby' }
@@ -125,9 +127,10 @@ async function hostView(app, quizCode, user) {
       tids.length ? sb.from('members').select('id, team_id, name, joined_at').in('team_id', tids).order('joined_at') : { data: [] },
       qids.length ? sb.from('answers').select('team_id, question_id, vals, locked_at').in('question_id', qids) : { data: [] },
       qids.length ? sb.from('votes').select('team_id, question_id, member_id').in('question_id', qids) : { data: [] },
-      qids.length ? sb.from('grades').select('team_id, question_id, final, points, graded').in('question_id', qids) : { data: [] }
+      qids.length ? sb.from('grades').select('team_id, question_id, final, points, graded, marks').in('question_id', qids) : { data: [] }
     ])
     S.members = m.data || []; S.answers = a.data || []; S.votes = v.data || []; S.grades = g.data || []
+    S.grades.forEach(x => Object.assign(x, unsaved[`${x.team_id}:${x.question_id}`]))   // klick i rättningen som fortfarande sparas
     const tm = await fetchTimers(quiz.id)
     if (tm) { S.timers = tm.list; S.toff = tm.off }
     S.buzz = await fetchBuzz(quiz.id) || S.buzz
@@ -375,7 +378,8 @@ async function hostView(app, quizCode, user) {
           if (isBuzz(q)) return buzzGrade(q, t, g, s, cur, locked)
           if (isSeg(q)) return segGrade(q, t, g, s, cur, mx, locked)
           if (isBrain(q)) return brainGrade(q, t, g, s, cur, mx, locked, facit || [])
-          return `<div class="gr"><div><b>${esc(t.name)}</b><div>${esc(show(q, g?.final ?? null))}</div>
+          const parts = hasParts(q) && !isAllOrd(q) && g?.final?.some(x => String(x).trim())
+          return `<div class="gr"><div><b>${esc(t.name)}</b>${parts ? partGrade(q, t, g, facit, locked) : `<div>${esc(show(q, g?.final ?? null))}</div>`}
               <small>${g?.graded ? 'Rättat' : `Förslag: ${fx(s.points)} p`}${s.note && s.note !== 'Blankt' ? ' · ' + esc(s.note) : ''}</small></div>
             <div class="pts">${steps.map(x => `<button class="${x === cur ? 'on' : ''}${!g?.graded && x === s.points ? ' sug' : ''}" data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${x}" aria-label="${fx(x)} poäng" ${locked ? 'disabled' : ''}>${fx(x)}</button>`).join('')}</div></div>`
         }).join('')}
@@ -411,38 +415,60 @@ async function hostView(app, quizCode, user) {
         <label class="ownpts">Egna <input type="number" id="own-${t.id}-${q.id}" data-own="1" data-t="${t.id}" data-q="${q.id}" min="0" max="10" step="0.5" value="${shown}" inputmode="decimal" aria-label="Egna poäng för ${esc(t.name)}" ${locked ? 'disabled' : ''}></label></div></div>`
   }
 
-  // Segment: lagets rutnät i färg (grönt rätt, gult stavfel, rött fel). Klicka på en ruta för att ge
-  // eller ta bort dess poäng, och −½/+½ för halva poäng. Det som sparas är lagets totala poäng.
-  const segKey = (t, q) => `segruta-${t.id}-${q.id}`
-  const segOver = (t, q) => { try { return JSON.parse(localStorage.getItem(segKey(t, q))) || {} } catch { return {} } }
+  // Delarna i ett svar (rutor, rader eller förslag) som knappar: ✓ grön = rätt, ½ gul = halvt rätt, ✗ röd = fel.
+  // Ett klick byter till nästa: rätt, halvt rätt, fel och tillbaka. Lagens mobiler visar samma färger vid avslöjandet.
+  const marks = (q, g, facit) => marksOf(q, g?.final, facit || [], g?.marks)
+  const partBtn = (q, t, k, m, text, facitTxt, typo, locked) => `<button class="sgc ${markCls(m)}${typo ? ' typo' : ''}" data-act="part" data-t="${t.id}" data-q="${q.id}" data-k="${k}"
+      title="${facitTxt ? `Facit: ${esc(facitTxt)}. ` : ''}Klicka för rätt, halvt rätt eller fel" aria-label="${esc(text)}: ${markWord(m)}. Klicka för att ändra" ${locked ? 'disabled' : ''}><b>${markSign(m)}</b> ${esc(text)}</button>`
+  const PART_HINT = '<small class="parthint">Klicka på en ruta: ✓ rätt, ½ halvt rätt, ✗ fel.</small>'
+  const gradeInfo = (g, s) => `<small>${g?.graded ? 'Rättat' : `Förslag: ${fx(s.points)} p`}${s.note && s.note !== 'Blankt' ? ' · ' + esc(s.note) : ''}</small>`
+  const halfBtns = (q, t, g, shown, mx, locked) => `<div class="segpts"><button data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${Math.max(0, shown - 0.5)}" aria-label="Ta bort en halv poäng" ${locked || shown <= 0 ? 'disabled' : ''}>−½</button>
+        <b class="${g?.graded ? '' : 'sug'}">${fx(shown)} <small>av ${fx(mx)}</small></b>
+        <button data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${Math.min(mx, shown + 0.5)}" aria-label="Lägg till en halv poäng" ${locked || shown >= mx ? 'disabled' : ''}>+½</button></div>`
+
+  // Segment: lagets rutnät
   function segGrade(q, t, g, s, cur, mx, locked) {
-    const f = g?.final, nc = q.layout.cols.length, over = segOver(t, q), shown = cur ?? s.points
-    const rows = s.rows || []
-    const grid = f == null || !f.some(Boolean) ? '<div class="mut">Blankt</div>' : `<div class="sgrid c${nc}">${rows.map((row, r) => `
+    const f = g?.final, nc = q.layout.cols.length, facit = S.facit[q.round_id]?.[q.id] || [], M = f ? marks(q, g, facit) : []
+    const grid = f == null || !f.some(Boolean) ? '<div class="mut">Blankt</div>' : `<div class="sgrid c${nc}">${(s.rows || []).map((row, r) => `
       <span class="sgn">${r + 1}${q.layout.any && row.to !== r ? `<small>→${row.to + 1}</small>` : ''}</span>${row.cells.map((c, j) => {
-        const k = r * nc + j, good = over[k] ?? c.ok
-        return `<button class="sgc ${good ? (c.ok && !c.exact && over[k] == null ? 'typo' : 'ok') : 'no'}" data-act="segcell" data-t="${t.id}" data-q="${q.id}" data-k="${k}" data-good="${good ? 1 : 0}" data-cur="${shown}" title="Facit: ${esc(s.rows ? (S.facit[q.round_id]?.[q.id]?.[row.to * nc + j] || '') : '')}" ${locked ? 'disabled' : ''}>${esc(f[k] || '–')}</button>` }).join('')}`).join('')}</div>`
-    return `<div class="gr segr"><div><b>${esc(t.name)}</b> <small>${g?.graded ? 'Rättat' : `Förslag: ${fx(s.points)} p`}${s.note && s.note !== 'Blankt' ? ' · ' + esc(s.note) : ''}</small>${grid}</div>
-      <div class="segpts"><button data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${Math.max(0, shown - 0.5)}" aria-label="Ta bort en halv poäng" ${locked || shown <= 0 ? 'disabled' : ''}>−½</button>
-        <b class="${g?.graded ? '' : 'sug'}">${fx(shown)} <small>av ${mx}</small></b>
-        <button data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${Math.min(mx, shown + 0.5)}" aria-label="Lägg till en halv poäng" ${locked || shown >= mx ? 'disabled' : ''}>+½</button></div></div>`
+        const k = r * nc + j
+        return partBtn(q, t, k, M[k], f[k] || '–', facit[row.to * nc + j], c.ok && !c.exact && M[k] === 1, locked) }).join('')}`).join('')}</div>${locked ? '' : PART_HINT}`
+    return `<div class="gr segr"><div><b>${esc(t.name)}</b> ${gradeInfo(g, s)}${grid}</div>
+      ${halfBtns(q, t, g, cur ?? s.points, mx, locked)}</div>`
   }
 
-  // Kasta in: lagets förslag som brickor (grönt träff, gult stavfel, rött miss). Klicka på en bricka för att
-  // ge eller ta bort dess poäng. När alla rätt i facit är tagna läggs jackpot-bonusen till av sig själv.
+  // Ordning och fritext med flera fält: en knapp per del, och poängknapparna bredvid
+  function partGrade(q, t, g, facit, locked) {
+    return `<div class="bchips">${marks(q, g, facit).map((m, k) => partBtn(q, t, k, m, isOrd(q) ? `${k + 1}. ${g.final[k] || '–'}` : `${q.fields[k]}: ${g.final[k] || '–'}`, facit?.[k], false, locked)).join('')}</div>${locked ? '' : PART_HINT}`
+  }
+
+  // Kasta in: lagets förslag som brickor. När alla rätt i facit är tagna läggs jackpot-bonusen till av sig själv.
   function brainGrade(q, t, g, s, cur, mx, locked, facit) {
-    const list = s.list || [], m = s.brain || { of: [] }, over = segOver(t, q), shown = cur ?? s.points
-    const good = list.map((_, i) => over[i] ?? m.of[i] >= 0), n = Math.min(facit.length, good.filter(Boolean).length)
-    const missing = facit.filter((_, j) => !(m.hits?.[j] >= 0))
-    const chips = !list.length ? '<div class="mut">Blankt</div>' : `<div class="bchips">${list.map((v, i) => {
-      const typo = m.of[i] >= 0 && over[i] == null && (m.typo || []).includes(i)
-      return `<button class="sgc ${good[i] ? (typo ? 'typo' : 'ok') : 'no'}" data-act="braincell" data-t="${t.id}" data-q="${q.id}" data-k="${i}" data-good="${good[i] ? 1 : 0}" data-cur="${shown}" data-n="${n}"
-        title="${m.of[i] >= 0 ? 'Facit: ' + esc(facit[m.of[i]]) : 'Finns inte i facit'}" ${locked ? 'disabled' : ''}>${esc(v)}</button>` }).join('')}</div>`
-    return `<div class="gr segr"><div><b>${esc(t.name)}</b> <small>${g?.graded ? 'Rättat' : `Förslag: ${fx(s.points)} p`}${s.note && s.note !== 'Blankt' ? ' · ' + esc(s.note) : ''}</small>${chips}
-        ${list.length && missing.length && missing.length < facit.length ? `<small class="mut">Saknas: ${missing.map(esc).join(', ')}</small>` : ''}</div>
-      <div class="segpts"><button data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${Math.max(0, shown - 0.5)}" aria-label="Ta bort en halv poäng" ${locked || shown <= 0 ? 'disabled' : ''}>−½</button>
-        <b class="${g?.graded ? '' : 'sug'}">${fx(shown)} <small>av ${fx(mx)}</small></b>
-        <button data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${Math.min(mx, shown + 0.5)}" aria-label="Lägg till en halv poäng" ${locked || shown >= mx ? 'disabled' : ''}>+½</button></div></div>`
+    const list = s.list || [], m = s.brain || { of: [] }, M = list.length ? marks(q, g, facit) : []
+    const missing = list.length ? brainMissing(list, facit, M) : []
+    const chips = !list.length ? '<div class="mut">Blankt</div>' : `<div class="bchips">${list.map((v, i) =>
+      partBtn(q, t, i, M[i], v, m.of[i] >= 0 ? facit[m.of[i]] : '', M[i] === 1 && (m.typo || []).includes(i), locked)).join('')}</div>${locked ? '' : PART_HINT}`
+    return `<div class="gr segr"><div><b>${esc(t.name)}</b> ${gradeInfo(g, s)}${chips}
+        ${missing.length && missing.length < facit.length ? `<small class="mut">Saknas: ${missing.map(esc).join(', ')}</small>` : ''}</div>
+      ${halfBtns(q, t, g, cur ?? s.points, mx, locked)}</div>`
+  }
+
+  // Spara en rättning. Den syns direkt, och klicken sparas i tur och ordning så att snabba klick aldrig tappas bort.
+  let saveChain = Promise.resolve(), saving = 0
+  function saveGrade(t, q, points, mk) {
+    const g = grade(t, q); if (!g) { toast('Rundan är inte stängd än'); return }
+    const key = `${t.id}:${q.id}`, mine = unsaved[key] = { points, graded: true, marks: mk ?? g.marks ?? null }
+    Object.assign(g, mine); render()
+    saving++
+    saveChain = saveChain.then(async () => {
+      try {
+        if (mk) await call('set_marks', { p_team: t.id, p_question: q.id, p_points: points, p_marks: mk })
+        else await call('set_points', { p_team: t.id, p_question: q.id, p_points: points })
+      } catch {}   // felet visas av call, och load nedan hämtar det som faktiskt är sparat
+      if (unsaved[key] === mine) delete unsaved[key]
+      if (!--saving) { await load(); render() }
+    })
+    return saveChain
   }
 
   function cell(r, q, t) {
@@ -657,28 +683,18 @@ async function hostView(app, quizCode, user) {
       try { await call('set_display', { p_quiz: quiz.id, p_display: d }) } catch {}
       await load(); render(); return
     }
-    if (act === 'braincell') {
+    if (act === 'part' || act === 'pt') {
       const t = S.teams.find(x => x.id === b.dataset.t), q = S.questions.find(x => x.id === b.dataset.q)
-      const facit = S.facit[q.round_id]?.[q.id] || [], N = facit.length, mx = maxPoints(q, facit), bonus = brainBonus(q.layout)
-      const good = b.dataset.good === '1', k = b.dataset.k, n = Number(b.dataset.n), n2 = Math.min(N, Math.max(0, n + (good ? -1 : 1)))
-      const o = segOver(t, q); o[k] = !good; localStorage.setItem(segKey(t, q), JSON.stringify(o))
-      // En poäng per träff, och jackpot-bonusen följer med när alla rätt är tagna
-      let v = Number(b.dataset.cur) + (n2 - n)
-      if (n2 === N && n < N) v += bonus
-      if (n === N && n2 < N) v -= bonus
-      v = Math.max(0, Math.min(mx, v))
-      b.disabled = true
-      try { await call('set_points', { p_team: t.id, p_question: q.id, p_points: v }) } catch {}
-      await load(); render(); return
-    }
-    if (act === 'segcell') {
-      const t = S.teams.find(x => x.id === b.dataset.t), q = S.questions.find(x => x.id === b.dataset.q)
-      const good = b.dataset.good === '1', mx = q.fields.length, k = b.dataset.k
-      const o = segOver(t, q); o[k] = !good; localStorage.setItem(segKey(t, q), JSON.stringify(o))
-      const v = Math.max(0, Math.min(mx, Number(b.dataset.cur) + (good ? -1 : 1)))
-      b.disabled = true
-      try { await call('set_points', { p_team: t.id, p_question: q.id, p_points: v }) } catch {}
-      await load(); render(); return
+      const facit = S.facit[q.round_id]?.[q.id] || [], g = grade(t, q)
+      if (act === 'pt') {
+        // Full poäng eller noll på fritext och ordning gäller alla delar, så att färgerna i mobilen stämmer
+        const v = Number(b.dataset.v), all = hasParts(q) && !isSeg(q) && !isBrain(q) && !isAllOrd(q) && g?.final && (v === q.fields.length || v === 0)
+        saveGrade(t, q, v, all ? q.fields.map(() => v ? 1 : 0) : null); return
+      }
+      const old = marks(q, g, facit), k = Number(b.dataset.k), now = old.map((m, i) => i === k ? nextMark(m) : m)
+      const cur = g.graded ? Number(g.points) : sugg(q, t, g, facit).points
+      const v = cur + marksPoints(q, facit, now) - marksPoints(q, facit, old)
+      saveGrade(t, q, Math.max(0, Math.min(maxPoints(q, facit), v)), now); return
     }
     if (act === 'hflag') {
       if (b.dataset.v === 'reset' && !armed['f' + b.dataset.t]) { armed['f' + b.dataset.t] = true; b.textContent = 'Säker? ↺'; setTimeout(() => { armed['f' + b.dataset.t] = false; render() }, 3000); return }
@@ -738,10 +754,10 @@ async function hostView(app, quizCode, user) {
       try { await call('reset_quiz', { p_quiz: quiz.id, p_teams: act === 'resetall' }); S.facit = {}; toast('Quizet är nollställt') } catch {}
       await load(); render(); return
     }
-    if (['pt', 'accept', 'reveal', 'display'].includes(act)) {
+    if (['accept', 'reveal', 'display'].includes(act)) {
       b.disabled = true
+      await saveChain   // låt klicken i rättningen sparas klart först
       try {
-        if (act === 'pt') await call('set_points', { p_team: b.dataset.t, p_question: b.dataset.q, p_points: Number(b.dataset.v) })
         if (act === 'reveal') {
           // Avslöja = godkänn appens förslag för frågans orättade svar, sedan visa
           const n = await approveQuestion(b.dataset.q)

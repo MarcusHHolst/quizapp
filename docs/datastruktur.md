@@ -26,7 +26,7 @@ Quiz (en kväll)
 | `members` | En person i ett lag | namn, när hen gick med, senast sedd |
 | `answers` | Lagets delade svar på en fråga | texten i varje fält, vilka som godkänt, låst eller inte, kaptenens val vid oavgjort |
 | `votes` | En medlems flervalsröst | valt alternativ, när rösten lades |
-| `grades` | Rättningen | slutligt svar, appens förslag, poängen ni satte |
+| `grades` | Rättningen | slutligt svar, appens förslag, poängen ni satte, bedömningen per del (rätt, halvt, fel) |
 
 ## Regler som räknas ut i stället för att sparas
 
