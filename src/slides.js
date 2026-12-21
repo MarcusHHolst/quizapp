@@ -333,7 +333,7 @@ export async function uploadVideo(file, quizId, onStep = () => {}) {
 export const videoUrls = deck => [...new Set((deck?.slides || []).flatMap(s => (s.items || []).filter(i => i.type === 'video' && url(i.src)).map(i => i.src)))]
 
 // På storbilden: byt stillbilderna mot riktiga spelare. cache: url -> lokal kopia (blob) om den hunnit laddas ner.
-export function activateVideos(stage, slide, cache = new Map(), start = false) {
+export function activateVideos(stage, slide, cache = new Map(), start = false, vol = 1) {
   stage?.querySelectorAll('.st-vid').forEach(el => {
     const it = slide.items[+el.dataset.i]; if (!it) return
     const fit = it.fit === 'cover' ? 'cover' : 'contain', auto = start && it.autoplay ? 1 : 0
@@ -344,9 +344,23 @@ export function activateVideos(stage, slide, cache = new Map(), start = false) {
     else if (url(it.src)) {
       el.innerHTML = `<video playsinline preload="auto" style="object-fit:${fit}" ${url(it.poster) ? `poster="${esc(it.poster)}"` : ''}></video>`
       const v = el.querySelector('video'); v.src = cache.get(it.src) || it.src
+      v.volume = vol
       if (auto) v.play().catch(() => {})
     }
+    // YouTube och Vimeo tar bara emot volymen när spelaren har startat, så den skickas några gånger
+    const f = el.querySelector('iframe')
+    if (f) f.addEventListener('load', () => [300, 1500, 4000].forEach(ms => setTimeout(() => setVideoVolume(stage, vol, el), ms)), { once: true })
     el.classList.add('live')
+  })
+}
+// Volymen (0–1) på videorna på storbilden, egna filer som YouTube och Vimeo
+export function setVideoVolume(stage, vol, only = null) {
+  const v01 = Math.max(0, Math.min(1, Number(vol) || 0))
+  ;(only ? [only] : [...(stage?.querySelectorAll('.st-vid') || [])]).forEach(el => {
+    const v = el.querySelector('video'), f = el.querySelector('iframe')
+    if (v) { v.volume = v01; v.muted = false }
+    else if (f?.src.includes('youtube')) f.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: 'setVolume', args: [Math.round(v01 * 100)] }), '*')
+    else if (f) f.contentWindow?.postMessage(JSON.stringify({ method: 'setVolume', value: v01 }), '*')
   })
 }
 // Styr en video på storbilden: play, pause eller restart

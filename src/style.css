@@ -48,6 +48,10 @@ h2{font-size:21px;line-height:1.2;margin:18px 0 8px}
 .opt span{font-size:13px;font-weight:400;color:var(--mut)}
 .qrd{margin:16px 0}
 .qrd summary{cursor:pointer;color:var(--mut);min-height:44px;display:flex;align-items:center}
+.qrhead{margin:4px 0 10px;font-size:22px;font-weight:800;line-height:1.2}
+.capqr .qr{flex-direction:column;align-items:flex-start}
+.capqr .qr img{width:220px;height:220px}
+.capqr .qr p{font-size:16px}
 .box{background:var(--soft);border-radius:16px;padding:16px;margin:16px 0}
 .box h2{margin:0}
 .hosthead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:8px}
@@ -392,6 +396,10 @@ body.pres main{max-width:1500px}
 .mvol{display:flex;align-items:center;gap:10px}
 .mvol label{display:flex;align-items:center;gap:6px;margin:0}
 .mvol input{width:110px;min-height:0;padding:0}
+.mtop{padding-bottom:6px;border-bottom:1px solid #00000014}
+.mvolume{display:flex;align-items:center;gap:10px;margin:0;flex:1 1 220px}
+.mvolume input{flex:1;max-width:260px;min-height:0;padding:0}
+.mvolume .vpct{font-variant-numeric:tabular-nums;min-width:3.5em;color:var(--mut)}
 .aclip{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
 .aclip.playing .aplay{background:var(--grn);border-color:var(--grn)}
 .aplay{min-width:56px;min-height:56px;border-radius:50%;font-size:20px;background:var(--red);color:#fff;border:2px solid var(--red);padding:0}
@@ -715,6 +723,12 @@ body.kor main{max-width:1680px}
 body.big main{position:relative;z-index:1}
 body.big .blobby{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4vw;align-items:start;height:100%}
 body.big .blobby .bqr{width:24vw;height:24vw}
+body.big .btitle{font-size:2.6vw;color:#ffd7de;margin:0 0 1vw;font-weight:700}
+body.big .bcap{font-size:5.4vw;line-height:1.1;margin:0 0 1.6vw}
+body.big .bcrew{display:inline-block;line-height:1.25;font-size:3vw;font-weight:700;background:var(--yel);color:#1a0d10;border-radius:1vw;padding:1vw 2vw;margin:0 0 2.4vw}
+body.big .bjoin{display:flex;flex-direction:column;align-items:center;text-align:center}
+body.big .bapp{font-size:1.9vw;line-height:1.25;color:#ffd7de;margin:1.4vw 0 .4vw}
+body.big .bcode{font-size:5vw;font-weight:800;letter-spacing:.35vw;margin:0;line-height:1;background:#fff;color:#1a0d10;border-radius:1vw;padding:.6vw 2vw}
 body.big .bwait{align-items:center;gap:1vw}
 body.big .bwait em{font-style:normal;font-size:1.8vw;color:#ffd7de;margin-right:.5vw}
 body.big .bwait span{background:#ffffff22;color:#fff;font-size:1.8vw}

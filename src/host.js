@@ -74,13 +74,28 @@ async function hostView(app, quizCode, user) {
   const unlocked = {}  // frågor som värden har låst upp för att ändra rättningen
   const quizzes = await listQuizzes()
   // Video-knapparna skickar play/paus/börja om till storbilden via samma läge som slajden
+  // Volymen följer med varje kommando, och skickas också när man drar i volymreglaget
+  // (högst några gånger i sekunden, så att storbilden inte översköljs)
+  const sendMedia = (i, cmd) => {
+    if (quiz.display?.mode !== 'slide') return
+    const d = { mode: 'slide', slide: quiz.display.slide, media: { slide: quiz.display.slide, i, cmd, vol: mixer.volume, n: Date.now() } }
+    quiz.display = d
+    call('set_display', { p_quiz: quiz.id, p_display: d }).catch(() => {})
+  }
+  let volTimer = null, volAt = 0
+  const sendVol = () => {
+    clearTimeout(volTimer)
+    const wait = Math.max(0, 300 - (Date.now() - volAt))
+    volTimer = setTimeout(() => {
+      volAt = Date.now()
+      if (S.deck.slides[slideIdx()]?.items?.some(it => it.type === 'video')) sendMedia(-1, 'vol')
+    }, wait)
+  }
+  let renderLater = false
   const mixer = createMixer({
-    onVideo: (i, cmd) => {
-      if (quiz.display?.mode !== 'slide') return
-      const d = { mode: 'slide', slide: quiz.display.slide, media: { slide: quiz.display.slide, i, cmd, n: Date.now() } }
-      quiz.display = d
-      call('set_display', { p_quiz: quiz.id, p_display: d }).catch(() => {})
-    }
+    onVideo: sendMedia,
+    onVolume: sendVol,
+    onRelease: () => { if (renderLater) { renderLater = false; render() } }
   })
 
   const { data: quiz } = await sb.from('quizzes').select('id, title, join_code, display, reactions_on').eq('join_code', quizCode).maybeSingle()
@@ -332,6 +347,7 @@ async function hostView(app, quizCode, user) {
   }
 
   function render() {
+    if (mixer.busy) { renderLater = true; return }   // vänta tills volymreglaget släpps
     // Behåll det som är utfällt och det som är ifyllt när sidan ritas om
     const openD = [...app.querySelectorAll('details[id]')].filter(d => d.open).map(d => d.id)
     const status = { draft: 'Inte öppnad', open: 'Öppen', closed: 'Stängd' }

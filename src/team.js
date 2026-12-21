@@ -143,7 +143,8 @@ function teamView(app, me, user) {
     <div id="flagbox"></div>
     <div id="slide"></div>
     <div id="play"></div>
-    <details id="qrbox" class="qrd"><summary>Visa lagets QR-kod</summary>
+    <details id="qrbox" class="qrd"><summary id="qrsum">Visa lagets QR-kod</summary>
+      <p id="qrhead" class="qrhead" hidden>📣 Visa den här för ditt lag</p>
       <div class="qr"><img id="qr" alt="Lagets QR-kod"><p id="qrtext"></p></div></details>
     <button class="link" id="instlink" hidden>📲 Lägg Quizahoy på hemskärmen</button>
     <button class="link" id="reset">Testfunktion: börja om på den här telefonen</button>`
@@ -240,7 +241,14 @@ function teamView(app, me, user) {
         ${m.id === me.member_id ? '<span class="me">(du)</span>' : ''}${m.ashore ? '<span class="me">⚓ i land</span>' : isOn(m) ? '' : '<span class="me">borta</span>'}
       </li>`).join('')
     drawShip()
-    $('qrtext').textContent = `Lagkamrater scannar den här koden för att gå med. ${S.members.length} av 5 i laget.`
+    // Kaptenen är den som visar lagets kod för resten av laget, så där står det extra tydligt
+    const capNow = cap === me.member_id
+    $('qrbox').classList.toggle('capqr', capNow)
+    $('qrhead').hidden = !capNow
+    $('qrsum').textContent = capNow ? 'Lagets QR-kod (visa för ditt lag)' : 'Visa lagets QR-kod'
+    $('qrtext').textContent = capNow
+      ? `Lagkamraterna skannar den här koden med mobilkameran, inte storbilden. ${S.members.length} av 5 i laget.`
+      : `Lagkamrater scannar den här koden för att gå med. ${S.members.length} av 5 i laget.`
   }
 
   // --- Lämna skutan: kaptenen går i land och styrman tar rodret direkt ---

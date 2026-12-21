@@ -6,7 +6,7 @@ import { esc } from './ui.js'
 import { fx, lines, sldFmt } from './grade.js'
 import { pinBoardHTML } from './qcards.js'
 import { flagSVG } from './flag.js'
-import { showSlideIn, activateVideos, controlVideo } from './slides.js'
+import { showSlideIn, activateVideos, controlVideo, setVideoVolume } from './slides.js'
 import { bigScreenChrome } from './screen.js'
 import { cameraReceiver } from './camera.js'
 import { createHarbor } from './harbor.js'
@@ -18,6 +18,10 @@ export async function bigScreen(app, quizCode) {
   bigScreenChrome()
   let mode = null
   let last = null, quizId = null, qr = '', lastQ = null, lastSlide = null, lastSlideKey = null, lastMedia = null
+  // Videovolymen styrs från Kör quiz och sparas här, så nästa video får samma volym
+  let vol = Number(localStorage.getItem('storbild-volym') ?? 1)
+  if (!Number.isFinite(vol) || vol < 0 || vol > 1) vol = 1
+  const takeVol = m => { if (m && Number.isFinite(m.vol) && m.vol >= 0 && m.vol <= 1) { vol = m.vol; localStorage.setItem('storbild-volym', vol) } }
 
   async function refresh() {
     const { data, error } = await sb.rpc('public_display', { p_quiz_code: quizCode })
@@ -53,14 +57,17 @@ export async function bigScreen(app, quizCode) {
       if (sk !== lastSlideKey) {
         const isNew = data.slide?.id !== lastSlide
         showSlideIn(wrap, data.slide, { animate: isNew })
-        if (data.slide) activateVideos(stage(), data.slide, vcache, isNew)
+        if (isNew && data.media?.slide === data.slide?.id) takeVol(data.media)
+        if (data.slide) activateVideos(stage(), data.slide, vcache, isNew, vol)
         if (isNew) lastMedia = data.media?.n   // ett gammalt play-kommando ska inte starta videon igen
         lastSlideKey = sk; lastSlide = data.slide?.id
       }
       const m = data.media
       if (m && m.n !== lastMedia && m.slide === data.slide?.id) {
         lastMedia = m.n
-        controlVideo(stage(), m.i, m.cmd).catch(needClick)
+        takeVol(m)
+        if (m.cmd === 'vol') setVideoVolume(stage(), vol)
+        else { setVideoVolume(stage(), vol); controlVideo(stage(), m.i, m.cmd).catch(needClick) }
       }
       return
     }
@@ -116,9 +123,13 @@ export async function bigScreen(app, quizCode) {
     if (d.mode === 'lobby') {
       // Lag som har hissat flaggan guppar i hamnen (se harbor.js). Här syns bara de som inte är klara än.
       const wait = teamList.filter(t => !t.ready)
-      return `<div class="blobby"><div><h1>${esc(d.title)}</h1><p class="sub">Skanna koden med mobilkameran och skapa ert lag</p>
+      // Kaptensregeln är rubriken, så att det aldrig råder tvekan vid borden om vem som skannar
+      return `<div class="blobby"><div><p class="btitle">${esc(d.title)}</p>
+          <h1 class="bcap">⚓ En kapten per lag skannar här</h1>
+          <p class="bcrew">Resten av laget skannar från kaptenens mobil</p>
         ${wait.length ? `<div class="tchips bwait"><em>Gör sin flagga:</em>${wait.map(t => `<span>${tf(t.name, 'fchip')}${esc(t.name)}</span>`).join('')}</div>` : ''}</div>
-        <img class="bqr" src="${qr}" alt="QR-kod för att gå med"></div>`
+        <div class="bjoin"><img class="bqr" src="${qr}" alt="QR-kod för att gå med">
+          ${d.join_code ? `<p class="bapp">Har du redan Quizahoy-appen?<br>Skriv in koden</p><p class="bcode">${esc(String(d.join_code).toUpperCase())}</p>` : ''}</div></div>`
     }
     if (d.mode === 'status') return `
       <h1>${esc(d.round || 'Rundan')} pågår</h1><p class="sub">Fylld prick betyder låst svar</p>
