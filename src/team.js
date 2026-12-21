@@ -136,6 +136,7 @@ function teamView(app, me, user) {
   app.innerHTML = `
     <div id="conn" class="conn" hidden></div>
     <div id="install"></div>
+    <div id="testtag" class="testtag" hidden>🧪 Test</div>
     <p class="kick" id="kick"></p>
     <h1 class="tnamerow"><span id="tflag"></span><span id="tname"></span></h1>
     <ul class="members" id="mem"></ul>
@@ -147,17 +148,18 @@ function teamView(app, me, user) {
       <p id="qrhead" class="qrhead" hidden>📣 Visa den här för ditt lag</p>
       <div class="qr"><img id="qr" alt="Lagets QR-kod"><p id="qrtext"></p></div></details>
     <button class="link" id="instlink" hidden>📲 Lägg Quizahoy på hemskärmen</button>
-    <button class="link" id="reset">Testfunktion: börja om på den här telefonen</button>`
+    <button class="link" id="reset" hidden>🧪 Börja om på den här telefonen</button>`
   const $ = id => document.getElementById(id)
 
   // --- Hämta data ---
   async function loadTeam() {
-    const { data } = await sb.from('teams').select('id, name, join_code, quiz_id, flag, flag_open, flag_ready').eq('id', me.team_id).single()
+    const { data } = await sb.from('teams').select('id, name, join_code, quiz_id, flag, flag_open, flag_ready, roster_rev').eq('id', me.team_id).single()
     S.team = data
     await loadOthers()
-    const { data: z } = await sb.from('quizzes').select('join_code, reactions_on').eq('id', data.quiz_id).single()
+    const { data: z } = await sb.from('quizzes').select('join_code, reactions_on, test_mode').eq('id', data.quiz_id).single()
     S.code = z?.join_code
     S.reactOn = z?.reactions_on !== false
+    setTest(z?.test_mode)
     saveTeam(S.code, data.join_code, data.name); teamUrl(data.join_code)
   }
   // Vad storbilden visar just nu (används för att visa ställningen i mobilen)
@@ -180,6 +182,28 @@ function teamView(app, me, user) {
     const { data } = await sb.from('members').select('id, name, joined_at, ashore, user_id').eq('team_id', me.team_id).order('joined_at')
     S.members = data || []
     checkMoved()
+    if (data && !S.members.some(m => m.id === me.member_id)) checkHostMoved()
+  }
+  // Testläget: bara då syns "Börja om på den här telefonen" (och ett litet Test-märke)
+  function setTest(on) {
+    S.test = !!on
+    if ($('reset')) $('reset').hidden = !S.test
+    if ($('testtag')) $('testtag').hidden = !S.test
+  }
+  // Har värdarna flyttat mig till ett annat lag? Då byter telefonen lag av sig själv.
+  async function checkHostMoved() {
+    if (moved || !S.code) return
+    const { data: now } = await sb.rpc('my_team', { p_quiz_code: S.code })
+    if (!now || now.team_id === me.team_id) return
+    const { data: t } = await sb.from('teams').select('name, join_code').eq('id', now.team_id).maybeSingle()
+    if (!t || moved) return
+    moved = true
+    try { sb.removeChannel(S.ch) } catch {}
+    saveTeam(S.code, t.join_code, t.name)
+    app.innerHTML = `<p class="kick">Quizahoy</p><h1>Du har bytt lag</h1>
+      <p>Värdarna har flyttat dig till <b>${esc(t.name)}</b>. Välkommen ombord!</p>
+      <a class="pri btn" href="?lag=${encodeURIComponent(t.join_code)}">Till ${esc(t.name)}</a>`
+    setTimeout(() => { location.href = location.pathname + '?lag=' + encodeURIComponent(t.join_code) }, 2500)
   }
   // Har jag fortsatt på en annan telefon (eller i appen på hemskärmen)? Då lämnar den här sidan över.
   let moved = false
@@ -827,7 +851,11 @@ function teamView(app, me, user) {
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rounds', filter: `quiz_id=eq.${S.team.quiz_id}` }, async () => { await loadRounds(); await loadPlay(); drawPlay(); drawFlag(); S.drawInstall?.() })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'teams', filter: `quiz_id=eq.${S.team.quiz_id}` }, p => {
         const row = p.new; if (!row?.id) return
-        if (row.id === me.team_id) { S.team = { ...S.team, ...row, flag: flagPending ? S.team.flag : row.flag } }
+        if (row.id === me.team_id) {
+          // Någon har flyttats in i eller ut ur laget av värdarna
+          if (row.roster_rev !== undefined && row.roster_rev !== S.team.roster_rev) loadMembers().then(() => { if (!moved) { drawHeader(); updateAll() } })
+          S.team = { ...S.team, ...row, flag: flagPending ? S.team.flag : row.flag }
+        }
         else { S.others = (S.others || []).filter(t => t.id !== row.id); S.others.push(row) }
         drawHeader()
       })
@@ -850,6 +878,7 @@ function teamView(app, me, user) {
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'quizzes', filter: `id=eq.${S.team.quiz_id}` }, async p => {
         if (p.new && 'reactions_on' in p.new) rx.set(p.new.reactions_on !== false)
+        if (p.new && 'test_mode' in p.new) setTest(p.new.test_mode)
         await Promise.all([loadDisplay(), loadTimers()]); updateAll(); S.drawInstall?.()
       })
       .subscribe(status => {

@@ -98,15 +98,16 @@ async function hostView(app, quizCode, user) {
     onRelease: () => { if (renderLater) { renderLater = false; render() } }
   })
 
-  const { data: quiz } = await sb.from('quizzes').select('id, title, join_code, display, reactions_on').eq('join_code', quizCode).maybeSingle()
+  const { data: quiz } = await sb.from('quizzes').select('id, title, join_code, display, reactions_on, test_mode').eq('join_code', quizCode).maybeSingle()
   if (!quiz) { app.innerHTML = `${hostTabs('kor')}<h1>Hittar inget quiz med koden ${esc(quizCode)}</h1><a class="link" href="/?vard">Till Mina quiz</a>`; return }
   const cam = cameraPanel()
   S.quiz = quiz
   localStorage.setItem('senaste-quiz', quiz.join_code)
 
   async function load() {
-    const { data: z } = await sb.from('quizzes').select('display, reactions_on').eq('id', quiz.id).single()
+    const { data: z } = await sb.from('quizzes').select('display, reactions_on, test_mode').eq('id', quiz.id).single()
     quiz.display = z?.display || { mode: 'lobby' }
+    quiz.test_mode = !!z?.test_mode
     quiz.reactions_on = z?.reactions_on !== false
     const [r, t] = await Promise.all([
       sb.from('rounds').select('id, position, title, status').eq('quiz_id', quiz.id).order('position'),
@@ -118,7 +119,7 @@ async function hostView(app, quizCode, user) {
     S.questions = q.data || []
     const qids = S.questions.map(x => x.id)
     const [m, a, v, g] = await Promise.all([
-      tids.length ? sb.from('members').select('id, team_id, name').in('team_id', tids) : { data: [] },
+      tids.length ? sb.from('members').select('id, team_id, name, joined_at').in('team_id', tids).order('joined_at') : { data: [] },
       qids.length ? sb.from('answers').select('team_id, question_id, vals, locked_at').in('question_id', qids) : { data: [] },
       qids.length ? sb.from('votes').select('team_id, question_id, member_id').in('question_id', qids) : { data: [] },
       qids.length ? sb.from('grades').select('team_id, question_id, final, points, graded').in('question_id', qids) : { data: [] }
@@ -346,18 +347,37 @@ async function hostView(app, quizCode, user) {
     return n ? `<td>${n} ${n === 1 ? 'röst' : 'röster'}</td>` : '<td class="mut">–</td>'
   }
 
+  // Värdarna flyttar en person till ett annat lag (deltagarna kan inte byta lag själva)
+  function moveBox() {
+    if (S.teams.length < 2 || !S.members.length) return ''
+    const busy = S.rounds.some(r => r.status === 'open')
+    return `<details class="qrd movebox" id="d-move"><summary>↔ Flytta en person till ett annat lag</summary>
+      ${busy ? '<p class="mut small">En runda är öppen. Det går att flytta ändå, men personens röster och godkännanden i det gamla laget försvinner.</p>' : ''}
+      ${S.teams.map(t => { const ms = S.members.filter(m => m.team_id === t.id); if (!ms.length) return ''
+        return `<div class="moveteam"><b>${esc(t.name)}</b>${ms.map(m => `<div class="moverow"><span>${esc(m.name)}</span>
+          <select data-mv="${m.id}" aria-label="Flytta ${esc(m.name)} till"><option value="">Flytta till…</option>${S.teams.filter(x => x.id !== t.id).map(x => {
+            const n = S.members.filter(y => y.team_id === x.id).length
+            return `<option value="${x.id}" ${n >= 5 ? 'disabled' : ''}>${esc(x.name)}${n >= 5 ? ' (fullt)' : ` (${n} pers)`}</option>` }).join('')}</select>
+          <button class="${armed['mv' + m.id] ? 'veto' : 'sec'} small" data-act="move" data-m="${m.id}">${armed['mv' + m.id] ? 'Säker? Tryck igen' : 'Flytta'}</button></div>`).join('')}</div>` }).join('')}
+      <p class="mut small">Personen hamnar sist i det nya laget och telefonen byter lag av sig själv.</p></details>`
+  }
+  const moveTo = {}   // vald destination per person, så valet överlever en omritning
+
   function render() {
     if (mixer.busy) { renderLater = true; return }   // vänta tills volymreglaget släpps
     // Behåll det som är utfällt och det som är ifyllt när sidan ritas om
     const openD = [...app.querySelectorAll('details[id]')].filter(d => d.open).map(d => d.id)
     const status = { draft: 'Inte öppnad', open: 'Öppen', closed: 'Stängd' }
+    document.body.classList.toggle('testmode', !!quiz.test_mode)
     app.innerHTML = `${hostTabs('kor')}
+      ${quiz.test_mode ? '<div class="testband">🧪 TESTLÄGE <span>Lagens mobiler kan börja om. Stängs av när du nollställer.</span></div>' : ''}
       <div class="hosthead"><div><p class="kick">Kör quiz</p><h1>${esc(quiz.title)}</h1></div>
         <p class="mut">Inloggad som ${esc(user.email)} · <button class="link" id="out">Logga ut</button></p></div>
       <div class="quizbar">
         <label for="pick" class="mut">Quiz:</label>
         <select id="pick">${quizzes.map(z => `<option value="${esc(z.join_code)}" ${z.id === quiz.id ? 'selected' : ''}>${esc(z.title)}${z.quiz_date ? ' · ' + esc(z.quiz_date) : ''}</option>`).join('')}</select>
         <a class="link" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}&presentation">Presentation och frågor</a>
+        <button class="${quiz.test_mode ? 'testbtn on' : 'sec'} small" data-act="testmode" aria-pressed="${!!quiz.test_mode}" title="Testläge: lagens mobiler får knappen Börja om på den här telefonen">🧪 Testläge: ${quiz.test_mode ? 'På' : 'Av'}</button>
       </div>
       <div class="colbtns"><button class="${hide.left ? 'sec' : 'veto'} small" data-act="col" data-v="left" aria-pressed="${!hide.left}">◧ Storbilden</button><button class="${hide.right ? 'sec' : 'veto'} small" data-act="col" data-v="right" aria-pressed="${!hide.right}">Svar och rättning ◨</button></div>
       <div class="hostcols${hide.left ? ' noleft' : ''}${hide.right ? ' noright' : ''}"><div class="hleft">
@@ -384,6 +404,7 @@ async function hostView(app, quizCode, user) {
           ${go || t.flag_ready ? `<button class="link" data-act="hflag" data-t="${t.id}" data-v="${t.flag_open && go ? 'lock' : 'unlock'}" title="${t.flag_open && go ? 'Lås flaggan igen' : 'Låt kaptenen ändra flaggan'}">${t.flag_open && go ? '🔒' : '🔓'}</button>` : ''}
           ${t.flag ? `<button class="link" data-act="hflag" data-t="${t.id}" data-v="reset" title="Ta bort flaggan så att kaptenen gör en ny">↺</button>` : ''}</span>` }).join('') || '<span class="mut">Inga lag än</span>'}</div>
         ${S.teams.length ? `<p class="mut small">${S.rounds.some(r => r.status !== 'draft') ? '' : `${S.teams.filter(t => t.flag_ready).length} av ${S.teams.length} lag har hissat flaggan. `}Kaptenen hissar flaggan när laget är redo, annars låses den när första rundan öppnas. 🔓 låter ett lag ändra sin flagga igen och ↺ tar bort den.</p>` : ''}
+        ${moveBox()}
         <div class="reactrow"><span><b>Reaktioner</b> <span class="mut">❤️ 👍 😂 🔥 👏 från mobilerna till storbilden</span></span>
           <button class="${quiz.reactions_on ? 'pri' : 'sec'} small" data-act="reactions" aria-pressed="${quiz.reactions_on}">${quiz.reactions_on ? 'På' : 'Av'}</button></div>
         <details class="qrd" id="d-qr"><summary>Visa QR-kod för att gå med i quizet</summary>
@@ -416,6 +437,10 @@ async function hostView(app, quizCode, user) {
     document.getElementById('audioslot').append(mixer.panel)
     document.getElementById('camslot').append(cam.panel); cam.update()
     openD.forEach(id => { const d = document.getElementById(id); if (d) d.open = true })
+    app.querySelectorAll('select[data-mv]').forEach(sel => {
+      if (moveTo[sel.dataset.mv]) sel.value = moveTo[sel.dataset.mv]
+      sel.onchange = () => { moveTo[sel.dataset.mv] = sel.value }
+    })
     // Från presentatören: "Nollställ i Kör quiz" öppnar rutan och visar den
     if (location.hash === '#nollstall') {
       history.replaceState(null, '', location.pathname + location.search)
@@ -501,6 +526,21 @@ async function hostView(app, quizCode, user) {
       armed['f' + b.dataset.t] = false
       b.disabled = true
       try { await call('host_flag', { p_team: b.dataset.t, p_action: b.dataset.v }) } catch {}
+      await load(); render(); return
+    }
+    if (act === 'testmode') {
+      b.disabled = true
+      try { await call('set_test_mode', { p_quiz: quiz.id, p_on: !quiz.test_mode }); quiz.test_mode = !quiz.test_mode; toast(quiz.test_mode ? 'Testläget är på' : 'Testläget är av') } catch {}
+      render(); return
+    }
+    if (act === 'move') {
+      const mid = b.dataset.m, to = moveTo[mid]
+      if (!to) { toast('Välj först vilket lag personen ska till'); return }
+      const k = 'mv' + mid
+      if (!armed[k]) { armed[k] = true; render(); setTimeout(() => { if (armed[k]) { armed[k] = false; render() } }, 4000); return }
+      armed[k] = false; b.disabled = true
+      const who = S.members.find(m => m.id === mid)?.name, dest = S.teams.find(t => t.id === to)?.name
+      try { await call('move_member', { p_member: mid, p_team: to }); delete moveTo[mid]; toast(`${who} är flyttad till ${dest}`) } catch {}
       await load(); render(); return
     }
     if (act === 'reactions') {
