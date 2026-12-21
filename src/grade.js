@@ -50,10 +50,44 @@ export function segMatch(q, final, facit) {
   return to.map((f, r) => ({ to: f, cells: cell(r, f) }))
 }
 
+// Kasta in: para ihop lagets förslag med facit. Varje rätt svar i facit kan bara tas en gång,
+// och varje förslag räknas bara en gång. Exakta träffar paras först, sedan stavfel.
+// Svarar { hits: för varje facit-rad indexet på lagets förslag (eller -1), of: för varje förslag facit-raden (eller -1), typo: [index] }
+export function brainMatch(final, facit) {
+  const T = (final || []).map(String), F = (facit || []).map(String)
+  const hits = F.map(() => -1), of = T.map(() => -1)
+  const ok = T.map(t => F.map(f => close(t, f)))
+  // Alla par som räknas som rätt, med avståndet, så att de närmaste paras först
+  const pairs = []
+  T.forEach((t, i) => F.forEach((f, j) => { if (ok[i][j].ok) pairs.push([ok[i][j].exact ? 0 : 1 + lev(norm(t), norm(f)) / Math.max(1, norm(f).length), i, j]) }))
+  pairs.sort((a, b) => a[0] - b[0])
+  for (const [, i, j] of pairs) if (of[i] < 0 && hits[j] < 0) { of[i] = j; hits[j] = i }
+  // Försök flytta en tidigare ihopparning om det ger fler träffar (sällsynt, men rättvist)
+  const tryAug = (i, seen) => {
+    for (let j = 0; j < F.length; j++) if (ok[i][j].ok && !seen[j]) {
+      seen[j] = true
+      if (hits[j] < 0 || tryAug(hits[j], seen)) { hits[j] = i; of[i] = j; return true }
+    }
+    return false
+  }
+  T.forEach((_, i) => { if (of[i] < 0) tryAug(i, []) })
+  return { hits, of, typo: T.map((_, i) => i).filter(i => of[i] >= 0 && !ok[i][of[i]].exact) }
+}
+export const brainBonus = layout => Number(layout?.brain?.bonus) || 0
+// Högsta poäng på en fråga
+export const maxPoints = (q, facit) => isBrain(q) ? (facit || []).length + brainBonus(q.layout) : q.kind === 'text' && !isPin(q) && !isSld(q) ? (q.fields || []).length || 1 : 1
+
 // Förslag för ett lags slutliga svar: { points, note }
 export function suggest(q, final, facit) {
   if (final == null) return { points: 0, note: 'Blankt' }
   if (q.kind === 'mc') return { points: final === facit ? 1 : 0, note: '' }
+  if (isBrain(q)) {
+    // Kasta in: en poäng per träff, aldrig minus. Alla rätt ger jackpot-bonusen.
+    const list = final.filter(x => String(x).trim()), m = brainMatch(list, facit), n = m.hits.filter(i => i >= 0).length
+    const jackpot = n > 0 && n === (facit || []).length, bonus = jackpot ? brainBonus(q.layout) : 0
+    const typos = m.typo.map(i => list[i])
+    return { points: n + bonus, note: [`${n} av ${(facit || []).length} rätt`, jackpot ? `🎉 Jackpot${bonus ? ` +${fx(bonus)}` : ''}` : '', typos.length ? `Stavfel godkänt: ${typos.join(', ')}` : ''].filter(Boolean).join(' · '), brain: m, list, jackpot }
+  }
   if (isPin(q)) {
     // Fäst svar: inom den gröna ringen full poäng, inom den gula halv
     const d = pinDist(q.layout, final, facit), [, , g, y] = (facit || []).map(Number)
@@ -106,6 +140,7 @@ export const isSeg = q => !!q?.layout?.cols
 export const isOrd = q => !!q?.layout?.order
 export const isSld = q => !!q?.layout?.slider
 export const isPin = q => !!q?.layout?.pin
+export const isBrain = q => !!q?.layout?.brain
 // Fäst svar: avståndet mellan nålen och rätt punkt, i procent av bildens bredd
 export function pinDist(layout, vals, facit) {
   const x = Number(vals?.[0]), y = Number(vals?.[1]), fx = Number(facit?.[0]), fy = Number(facit?.[1])
@@ -116,6 +151,6 @@ export function pinDist(layout, vals, facit) {
 export const sldFmt = (layout, v, noUnit) => v == null || v === '' || !Number.isFinite(Number(v)) ? '–'
   : String(Math.round(Number(v) * 1e6) / 1e6).replace('.', ',') + (!noUnit && layout?.slider?.unit ? ' ' + layout.slider.unit : '')
 // En textrad per rad (segment) eller per sak i ordningen
-export const lines = (layout, vals) => layout?.pin ? [vals?.length ? '📍 Nål på bilden' : '–'] : layout?.slider ? [sldFmt(layout, vals?.[0])] : layout?.order ? (vals || []).map(v => v || '–') : segLines(layout, vals)
+export const lines = (layout, vals) => layout?.brain ? (vals || []).filter(v => String(v).trim()) : layout?.pin ? [vals?.length ? '📍 Nål på bilden' : '–'] : layout?.slider ? [sldFmt(layout, vals?.[0])] : layout?.order ? (vals || []).map(v => v || '–') : segLines(layout, vals)
 // Samma som text: numrerade rader, men reglagets tal utan nummer
 export const linesTxt = (layout, vals, sep = '\n') => layout?.pin ? lines(layout, vals)[0] : layout?.slider ? sldFmt(layout, vals?.[0]) : lines(layout, vals).map((l, i) => `${i + 1}. ${l}`).join(sep)

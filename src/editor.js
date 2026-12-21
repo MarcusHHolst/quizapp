@@ -29,6 +29,13 @@ export function check(rounds) {
         else if (!(step > 0) || (max - min) / step > 100000) errs.push(`${Q}: reglagets steg är för litet`)
         else if (v == null || v < min || v > max) errs.push(`${Q}: rätt svar måste ligga mellan ${min} och ${max}`)
         else if (!(g >= 0) || !(y >= g)) errs.push(`${Q}: halv poäng måste ha minst lika stort spann som full poäng`)
+      } else if (q.layout?.brain) {
+        const { max, bonus } = q.layout.brain
+        if (!q.facit.length) errs.push(`${Q}: skriv minst ett rätt svar i listan`)
+        if (q.facit.length > 50) errs.push(`${Q}: högst 50 rätta svar`)
+        if (new Set(q.facit.map(o => o.toLowerCase())).size !== q.facit.length) errs.push(`${Q}: två rätta svar är likadana`)
+        if (max != null && !(max >= 1 && max <= 200)) errs.push(`${Q}: spärren ska vara mellan 1 och 200 förslag (eller tom)`)
+        if (!(bonus >= 0 && bonus <= 10) || bonus * 2 % 1) errs.push(`${Q}: bonusen ska vara 0–10 poäng (halva går bra)`)
       } else if (q.layout?.order) {
         if (q.facit.length < 2) errs.push(`${Q}: minst 2 saker att sortera`)
         if (new Set(q.facit.map(o => o.toLowerCase())).size !== q.facit.length) errs.push(`${Q}: två saker är likadana`)

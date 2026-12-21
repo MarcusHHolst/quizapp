@@ -7,9 +7,9 @@ import { snapshot, diffOps, applyOps } from './deckops.js'
 import { createCollab } from './collab.js'
 import { check, clean } from './editor.js'
 import { toSave } from './quizformat.js'
-import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, pinBoardHTML, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN } from './qcards.js'
+import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, pinBoardHTML, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML } from './qcards.js'
 import { sldFmt } from './grade.js'
-import { FONTS, TRANSITIONS, slideHTML, showSlideIn, blankSlide, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, textItem, setKind, applyBinds, quizFromDeck, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uploadVideo, parseVideoLink, videoItem, VIDEO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
+import { FONTS, TRANSITIONS, slideHTML, showSlideIn, blankSlide, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, BRAIN_MAX, textItem, setKind, applyBinds, quizFromDeck, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uploadVideo, parseVideoLink, videoItem, VIDEO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const round = v => Math.round(v * 100) / 100
@@ -190,6 +190,7 @@ export async function presenterView(app, quiz, user) {
       if (q.kind === 'pin') { const z = { ...deckToQuiz(structuredClone(q)), id: 'pv' }; $('o-pv').innerHTML = q.img ? pinHTML(z, [], { me: 'pv', nameOf: () => '', colorOf: () => '' }) : ''; $('s-pv').textContent = EMPTY_PIN; $('b-pv').innerHTML = '<button class="pri">➕ Lägg ett förslag</button>' }
       else if (q.kind === 'sld') { const z = { ...deckToQuiz(structuredClone(q)), id: 'pv' }; $('o-pv').innerHTML = sldHTML(z, [], { me: 'pv', nameOf: () => '', colorOf: () => '' }); $('s-pv').textContent = EMPTY_SLD; $('b-pv').innerHTML = '<button class="pri">➕ Lägg ett förslag</button>' }
       else if (q.kind === 'ord') { const z = deckToQuiz(structuredClone(q)); $('o-pv').innerHTML = ordHTML({ id: 'pv' }, z.options, false); $('s-pv').textContent = EMPTY_ORD }
+      else if (q.kind === 'brain') { const z = { ...deckToQuiz(structuredClone(q)), id: 'pv' }; $('o-pv').innerHTML = brainListHTML(z, [], [], { me: 'pv', nameOf: () => '' }); $('s-pv').textContent = EMPTY_BRAIN; $('b-pv').innerHTML = '<button class="sec">✋ Jag är klar</button>' }
       else if (q.kind === 'text' || q.kind === 'seg') $('s-pv').textContent = EMPTY_TEXT
       else { $('o-pv').innerHTML = optsHTML({ kind: 'mc', options: q.kind === 'tf' ? [...TF] : q.options.filter(o => o.trim()), id: 'pv' }, [], null, () => ''); $('s-pv').textContent = EMPTY_MC }
     }
@@ -306,6 +307,18 @@ export async function presenterView(app, quiz, user) {
             <label><span class="sdot g"></span>Hel poäng inom ± <input data-f="sl" data-p="green" value="${esc(q.green)}" inputmode="decimal" ${dis}></label>
             <label><span class="sdot y"></span>Halv poäng inom ± <input data-f="sl" data-p="yellow" value="${esc(q.yellow)}" inputmode="decimal" ${dis}></label></div>
           <div id="sldhint"></div>`
+        : q.kind === 'brain' ? (() => { const n = q.items.filter(x => x.trim()).length, bon = Number(String(q.bonus ?? '').replace(',', '.')) || 0, mx = String(q.max ?? '').trim()
+          return `
+          <label>Alla rätta svar <span class="mut">(t.ex. alla artister som hörs)</span></label>
+          ${q.items.map((o, i) => `<div class="frow"><span class="mut ordnr">${i + 1}</span>
+            <input data-f="oitem" data-k="${i}" value="${esc(o)}" placeholder="Rätt svar" aria-label="Rätt svar ${i + 1}" ${dis}>
+            ${!dis && q.items.length > 1 ? `<button class="ico" data-a="idel" data-k="${i}" aria-label="Ta bort">✕</button>` : ''}</div>`).join('')}
+          ${q.items.length < BRAIN_MAX && !dis ? '<button class="link" data-a="iadd">+ Ett rätt svar till</button>' : ''}
+          <div class="sldset">
+            <label>🎉 Jackpot-bonus vid alla rätt <input data-f="bset" data-p="bonus" value="${esc(q.bonus)}" inputmode="decimal" ${dis}> p</label>
+            <label>🚧 Max antal förslag per lag <input data-f="bset" data-p="max" value="${esc(q.max)}" inputmode="numeric" placeholder="Obegränsat" ${dis}></label></div>
+          <p class="mut">Laget kastar in ett förslag i taget i en gemensam lista. 1 p per träff, fel gissningar ger 0, aldrig minus.
+            Totalt ${n} p${bon ? ` + ${String(bon).replace('.', ',')} p i bonus om laget har alla rätt` : ''}. ${mx ? `Högst ${esc(mx)} förslag per lag (gäller hela laget tillsammans).` : 'Inget tak, laget får gissa hur mycket som helst.'}</p>` })()
         : q.kind === 'ord' ? `
           <label>Sakerna i rätt ordning <span class="mut">(lagen får dem blandade)</span></label>
           ${q.items.map((o, i) => `<div class="frow"><span class="mut ordnr">${i + 1}</span>
@@ -513,6 +526,7 @@ export async function presenterView(app, quiz, user) {
     if (f === 'oitem') q.items[k] = v
     if (f === 'sl') { q[e.target.dataset.p] = v; drawSldHint() }
     if (f === 'pn') q[e.target.dataset.p] = v
+    if (f === 'bset') q[e.target.dataset.p] = v
     if (f === 'sfacit') q.facit[k][+e.target.dataset.j] = v
     if (f === 'srows' || f === 'sany' || f === 'oall') return   // sparas när rutan ändrats klart (change)
     changed(); drawStage(); drawThumb(cur)
@@ -537,7 +551,7 @@ export async function presenterView(app, quiz, user) {
     edit(() => { q.x = r((e.clientX - b.left) / b.width * 100); q.y = r((e.clientY - b.top) / b.height * 100) })
   })
   $('panel').addEventListener('change', e => {
-    if (e.target.dataset.f === 'pn') { drawPanel(); return }
+    if (e.target.dataset.f === 'pn' || e.target.dataset.f === 'bset') { drawPanel(); return }
     if (e.target.dataset.f === 'timeron') { const s = slide(); if (s) edit(() => { if (e.target.checked) s.timer = 60; else delete s.timer }); return }
     if (e.target.dataset.f === 'timer') { drawPanel(); return }
     const f = e.target.dataset.f, q = slide()?.q; if (!q) return

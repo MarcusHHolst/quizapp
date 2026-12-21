@@ -828,6 +828,39 @@ body.kor.testmode{box-shadow:inset 0 0 0 6px #ff8a00}
 .movebox .moverow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 4px 10px}
 .movebox .moverow span{min-width:90px}
 .movebox select{width:auto;min-height:36px;margin:0}
+/* Kasta in: skrivrutan som töms, räknaren och lagets gemensamma lista */
+.brainform{display:flex;gap:8px;align-items:stretch;margin:4px 0}
+.brainform input{flex:1;min-width:0}
+.brainform .pri{width:auto;margin:0;flex:none;padding:10px 16px}
+.brainform[hidden]{display:none}
+.bcount{font-size:13px;color:var(--mut);margin:2px 0 4px;min-height:1em}
+.bcount.full{color:var(--red);font-weight:700}
+.brainlist{list-style:none;margin:6px 0;padding:0;display:flex;flex-direction:column;gap:5px}
+.brainlist li{display:flex;align-items:center;gap:8px;background:var(--soft);border:2px solid var(--line);border-radius:12px;padding:4px 10px;min-height:44px;animation:pop .3s cubic-bezier(.2,1.6,.4,1) both}
+.brainlist li.mine{border-color:var(--yel)}
+.brainlist .bt{flex:1;min-width:0;font-weight:600;overflow-wrap:break-word}
+.brainlist small{color:var(--mut);flex:none}
+.brainlist .ico{min-height:32px;min-width:32px;padding:0;flex:none}
+.bchips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.bchips .sgc{white-space:normal}
+/* Kasta in på storbilden: facit ett i taget med lagens flaggor */
+body.big .bfacit{margin:0 0 1vw;padding-left:3vw;font-size:2vw;font-weight:700;display:grid;grid-template-columns:1fr;column-gap:3vw;row-gap:.3vw}
+body.big .bfacit.c2{grid-template-columns:1fr 1fr;font-size:1.8vw}
+body.big .bfacit.c3{grid-template-columns:1fr 1fr 1fr;font-size:1.5vw}
+body.big .bfacit li{display:list-item}
+body.big .bfacit li>span:first-child{margin-right:1vw}
+body.big .bwho .flag{height:.9em;width:auto;vertical-align:-.1em;margin-right:.3em}
+body.big .ra.jack,body.big .ra.jack b{color:#fff;text-shadow:0 .1vw .4vw #0006}
+body.big .anim .bfacit li{animation:pop .5s cubic-bezier(.2,1.6,.4,1) both}
+body.big .ra.jack{background:linear-gradient(90deg,#14894f,#c99a00,#14894f);box-shadow:0 0 2vw #ffcf3399}
+body.big .anim .ra.jack{animation:pop .5s cubic-bezier(.2,1.6,.4,1) both,jackglow 1s ease-in-out 3 alternate}
+@keyframes jackglow{to{box-shadow:0 0 4vw #ffcf33}}
+body.big .jackconf i{animation-name:none}
+body.big .anim .jackconf i{animation-name:fall;animation-iteration-count:2}
+body.big main>div:has(.jackconf){position:relative;overflow:hidden}
+body.big .brainrev .ra{padding:.4vw 1.5vw;margin:.5vw 0;grid-template-columns:minmax(0,26vw) minmax(0,1fr) auto}
+body.big .brainrev .ra .flag{height:2.4vw;width:auto;vertical-align:middle;margin-right:.8vw}
+body.big .brainrev .ra>b:first-child{display:flex;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Gemensam knappkänsla i värdvyn och mobilerna (inte storbilden, body.big):
    musen över = lite ljusare, lyfts och skugga. Klick = trycks ner. Avstängd = grå och stilla. */
 body:not(.big){-webkit-tap-highlight-color:transparent}

@@ -6,6 +6,19 @@ import { esc } from './ui.js'
 export const isTF = q => q.kind === 'mc' && q.options?.length === 2 && q.options[0] === 'Sant' && q.options[1] === 'Falskt'
 
 export function cardHTML(q, label) {
+  if (q.layout?.brain) {
+    // Kasta in: en ruta att skriva i, som töms efter varje förslag, och lagets gemensamma lista
+    const { max, bonus } = q.layout.brain
+    return `
+    <div class="card brain" id="c-${q.id}"><div class="ql">${esc(label)}</div>
+      <p class="mut segnote">Kasta in ett förslag i taget. 1 p per träff, fel gissningar ger aldrig minus.${Number(bonus) ? ` Alla rätt ger ${esc(String(bonus).replace('.', ','))} p i bonus! 🎉` : ''}</p>
+      <form class="brainform" data-bq="${q.id}" autocomplete="off">
+        <input id="bi-${q.id}" maxlength="100" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" placeholder="Skriv ett förslag" aria-label="Ditt förslag">
+        <button class="pri" type="submit" id="bb-${q.id}">Kasta in</button></form>
+      <div class="bcount" id="bc-${q.id}">${max ? `0 av ${max} förslag` : ''}</div>
+      <ul class="brainlist" id="o-${q.id}"></ul>
+      <p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div>`
+  }
   if (q.layout?.slider || q.layout?.pin) return `
     <div class="card" id="c-${q.id}"><div class="ql">${esc(label)}</div>
       <div class="sldwrap" id="o-${q.id}"></div>
@@ -44,6 +57,14 @@ export const optsHTML = (q, votes, mine, nameOf) => q.options.map((o, i) => {
   const who = votes.filter(v => v.choice === o).map(v => esc(nameOf(v.member_id)))
   return `<button class="opt${mine === o ? ' sel' : ''}${isTF(q) ? (i ? ' no' : ' yes') : ''}" data-act="vote" data-q="${q.id}" data-i="${i}">${isTF(q) ? (i ? '✗ ' : '✓ ') : ''}${esc(o)}<span>${who.length ? who.join(', ') : '&nbsp;'}</span></button>`
 }).join('')
+
+// Kasta in: lagets lista, senaste förslaget överst. Bara ens egna förslag har ett kryss.
+// o: { me, nameOf, locked }
+export function brainListHTML(q, vals, owners, o) {
+  return (vals || []).map((v, i) => ({ v, m: owners?.[i] })).filter(x => String(x.v).trim()).reverse().map(({ v, m }) => `
+    <li class="${m === o.me ? 'mine' : ''}"><span class="bt">${esc(v)}</span><small>${m === o.me ? 'du' : esc(o.nameOf(m) || '')}</small>${m === o.me && !o.locked ? `<button class="ico" data-act="bdel" data-q="${q.id}" data-t="${esc(v)}" aria-label="Ta bort ${esc(v)}">✕</button>` : ''}</li>`).join('')
+}
+export const EMPTY_BRAIN = 'Alla i laget kan kasta in förslag. Listan syns direkt för hela laget.'
 
 export const EMPTY_TEXT = 'Skriv svaret här. Alla i laget ser det direkt.'
 export const EMPTY_MC = 'Alla markerar det de tror på. Majoriteten vinner.'
