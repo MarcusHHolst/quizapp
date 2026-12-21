@@ -95,7 +95,8 @@ export const QTYPES = [
   ['ord', '↕️', 'Ordning', 'Laget sorterar saker i rätt ordning'],
   ['sld', '🎚️', 'Reglage', 'Laget gissar ett tal, t.ex. ett årtal, på ett reglage'],
   ['pin', '📍', 'Fäst svar', 'Laget sätter en nål på en bild, t.ex. en karta'],
-  ['brain', '💡', 'Kasta in', 'Laget kastar in hur många förslag som helst, t.ex. artisterna i kakafonin. En poäng per träff']]
+  ['brain', '💡', 'Kasta in', 'Laget kastar in hur många förslag som helst, t.ex. artisterna i kakafonin. En poäng per träff'],
+  ['buzz', '⚡', 'Snabbhet', 'Snabbast vinner: kaptenen drar i spaken när ni släpper den. Ropa ut eller skriv först']]
 export const ORD_MAX = 10, BRAIN_MAX = 50
 export const SEG_MAX_ROWS = 10, SEG_MAX_COLS = 4
 // Sant/falskt är ett flerval med två fasta alternativ, så lagen och rättningen behandlar det som flerval
@@ -108,6 +109,7 @@ export const blankQ = (kind = 'text', label = '') => kind === 'mc'
   : kind === 'sld' ? { kind: 'sld', label, fields: [], options: [], facit: '', min: 1950, max: 2025, step: 1, unit: '', answer: '', green: 0, yellow: 2 }
   : kind === 'ord' ? { kind: 'ord', label, fields: [], options: [], facit: '', items: ['', '', ''], all: false }
   : kind === 'brain' ? { kind: 'brain', label, fields: [], options: [], facit: '', items: ['', '', ''], max: '', bonus: 1 }
+  : kind === 'buzz' ? { kind: 'buzz', label, fields: [], options: [], facit: '', answer: '', mode: 'shout', pts: 1 }
   : kind === 'seg' ? segFix({ kind: 'seg', label, fields: [], options: [], cols: ['Artist', 'Låt'], rows: 8, any: true, facit: [] })
   : { kind: 'text', label, fields: ['Svar'], facit: [''], options: [] }
 // Segment: se till att facit är ett rutnät med rätt antal rader och kolumner
@@ -140,6 +142,12 @@ export function deckToQuiz(q) {
     const mx = n(q.max)
     return { kind: 'text', label: q.label, fields: ['Svar'], options: [], facit: (q.items || []).map(x => String(x).trim()).filter(Boolean),
       layout: { brain: { max: mx == null ? null : Math.round(mx), bonus: n(q.bonus) ?? 0 } } }
+  }
+  if (q.kind === 'buzz') {
+    // Snabbhetsfråga: ett svarsfält (används bara i Skriv först). Facit är en lapp till värdarna i Ropa ut.
+    const p = Number(String(q.pts ?? '').replace(',', '.'))
+    return { kind: 'text', label: q.label, fields: ['Svar'], options: [], facit: [String(q.answer || '').trim()],
+      layout: { buzz: { mode: q.mode === 'write' ? 'write' : 'shout', pts: String(q.pts ?? '').trim() !== '' && Number.isFinite(p) ? p : 1 } } }
   }
   if (q.kind === 'ord') {
     const items = (q.items || []).map(x => String(x).trim()).filter(Boolean)
@@ -218,6 +226,7 @@ export function slidesFromQuiz(rounds) {
       s.q = q.layout?.pin ? { kind: 'pin', label, fields: [], options: [], facit: '', img: q.layout.pin.img, ar: q.layout.pin.ar, x: q.facit[0], y: q.facit[1], green: q.facit[2], yellow: q.facit[3] }
         : q.layout?.slider ? { kind: 'sld', label, fields: [], options: [], facit: '', ...q.layout.slider, answer: q.facit[0], green: q.facit[1], yellow: q.facit[2] }
         : q.layout?.order ? { kind: 'ord', label, fields: [], options: [], facit: '', items: [...q.facit], all: !!q.layout.all }
+        : q.layout?.buzz ? { kind: 'buzz', label, fields: [], options: [], facit: '', answer: q.facit[0] || '', mode: q.layout.buzz.mode, pts: q.layout.buzz.pts ?? 1 }
         : q.layout?.brain ? { kind: 'brain', label, fields: [], options: [], facit: '', items: [...q.facit], max: q.layout.brain.max ?? '', bonus: q.layout.brain.bonus ?? 0 }
         : q.layout ? segFix({ kind: 'seg', label, fields: [], options: [], cols: [...q.layout.cols], rows: q.layout.rows, any: !!q.layout.any,
             facit: Array.from({ length: q.layout.rows }, (_, r) => q.facit.slice(r * nc, r * nc + nc)) })

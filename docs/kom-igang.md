@@ -182,3 +182,16 @@ Flaggorna är större på rundstatus, ställningen och prispallen.
 `supabase/migrations/028_kasta_in.sql` ska köras. Den lägger till frågetypen 💡 **Kasta in**, t.ex. för kakafonin. Alla i laget kastar in ett förslag i taget i en gemensam lista. Bara den som skrev ett förslag kan ta bort det. Laget är klart när alla har tryckt **Jag är klar** eller när kaptenen trycker **Lås listan**.
 
 I presentationens panel skriver du alla rätta svar som en lista. Varje träff ger 1 p (stavfel godkänns som vanligt), fel gissningar ger 0. Du kan sätta en **jackpot-bonus** för alla rätt och en **spärr** för hur många förslag ett lag får kasta in (tomt = obegränsat). Vid rättningen syns lagets förslag som brickor, och du klickar på en bricka för att ge eller ta bort dess poäng. På storbilden kommer facit ett i taget med flaggorna på lagen som hade det, och en jackpot får fanfar och konfetti.
+
+## Snabbhetsfrågan med kaptenens spak
+
+`supabase/migrations/029_snabbhetsfraga.sql` ska köras **innan** koden publiceras. Den lägger till frågetypen ⚡ **Snabbhet** (Simons idé). Snabbast vinner: bara kaptenen har spaken, resten av laget ser den grå.
+
+I presentationens panel väljer du hur laget svarar:
+
+- **🗣️ Ropa ut**: kaptenen drar och laget ropar svaret. Ni trycker **✅ Rätt** eller **❌ Fel** i Kör quiz. Fel går vidare till nästa lag i kön. Rätt svar är bara en lapp till er och får vara tomt.
+- **✍️ Skriv först**: laget skriver i ett delat fält och godkänner som vanligt (kaptenen kan lägga veto). Spaken är grå tills svaret är låst. Appen rättar i dragordning med stavfelstolerans och går vidare av sig själv vid fel. Ni kan alltid trycka Rätt/Fel själva eller **↩ Ångra**.
+
+Spaken är låst tills ni trycker **⚡ Släpp spaken** i Kör quiz (rutan dyker upp när frågeslajden visas). Servern sätter tiden när draget kommer fram, så alla mäts med samma klocka. På storbilden hörs lagets eget ljud (kanonskott, mistlur, skeppsklocka, båtsmanspipa, gonggong, trumpetstöt, ångvissla, trumma, i den ordning lagen gick med) och flaggan sveper in stort, sedan syns kön längst ner: "👉 Kraken svarar", "❌ Fel! Nästa på tur: Skutan", "✅ Rätt! Skutan tar poängen". **♻️ Lås spaken och töm kön** börjar om om ni släppte den för tidigt.
+
+Fel ger alltid 0. Rätt ger frågans poäng (standard 1, ändras i panelen). I rättningen står varje lags plats och tid, och rutan **Egna** tar vilken poäng som helst mellan 0 och 10 (halva går bra), t.ex. en halv poäng för "nästan".

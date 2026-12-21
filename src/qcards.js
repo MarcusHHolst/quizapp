@@ -19,6 +19,19 @@ export function cardHTML(q, label) {
       <ul class="brainlist" id="o-${q.id}"></ul>
       <p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div>`
   }
+  if (q.layout?.buzz) {
+    // Snabbhetsfrågan: spaken (bara kaptenen kan dra), och i Skriv först ett vanligt delat svarsfält ovanför
+    const write = q.layout.buzz.mode === 'write'
+    return `
+    <div class="card buzzc" id="c-${q.id}"><div class="ql">${esc(label)}</div>
+      <p class="mut segnote">${write ? '⚡ Snabbast vinner. Skriv och lås svaret tillsammans, sedan drar kaptenen i spaken.' : '⚡ Snabbast vinner. Kaptenen drar i spaken och laget ropar ut svaret.'}</p>
+      ${write ? `<label for="f-${q.id}-0">Svar</label>
+        <input id="f-${q.id}-0" data-q="${q.id}" data-k="0" maxlength="100" autocomplete="off" autocapitalize="sentences">
+        <div class="typing" id="t-${q.id}-0"></div>
+        <p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div>` : `<p class="st" id="s-${q.id}" hidden></p><div class="row" id="b-${q.id}" hidden></div>`}
+      <div class="lever" id="lv-${q.id}"></div>
+      <ol class="bqueue" id="bq-${q.id}"></ol></div>`
+  }
   if (q.layout?.slider || q.layout?.pin) return `
     <div class="card" id="c-${q.id}"><div class="ql">${esc(label)}</div>
       <div class="sldwrap" id="o-${q.id}"></div>
@@ -65,6 +78,21 @@ export function brainListHTML(q, vals, owners, o) {
     <li class="${m === o.me ? 'mine' : ''}"><span class="bt">${esc(v)}</span><small>${m === o.me ? 'du' : esc(o.nameOf(m) || '')}</small>${m === o.me && !o.locked ? `<button class="ico" data-act="bdel" data-q="${q.id}" data-t="${esc(v)}" aria-label="Ta bort ${esc(v)}">✕</button>` : ''}</li>`).join('')
 }
 export const EMPTY_BRAIN = 'Alla i laget kan kasta in förslag. Listan syns direkt för hela laget.'
+
+// Spaken. o: { qid, state: 'locked' | 'wait' | 'ready' | 'pulled' | 'done', msg, big }
+// Bara 'ready' går att dra i. 'pulled' visar spaken nere.
+export function leverHTML(o) {
+  return `<div class="lvwrap ${o.state}">
+    <button class="lvbtn" data-act="pull" data-q="${o.qid}" ${o.state === 'ready' ? '' : 'disabled'} aria-label="Dra i spaken">
+      <span class="lvslot"><span class="lvhandle"></span></span><span class="lvtxt">${esc(o.big || '')}</span></button>
+    <p class="lvmsg">${o.msg || ''}</p></div>`
+}
+// Kön: lagen i den ordning de drog, med tid och rätt/fel
+export function queueHTML(queue, o) {
+  return queue.map((x, i) => `<li class="${x.team_id === o.me ? 'mine' : ''}${x === o.turn ? ' turn' : ''}${x.result ? ' ' + x.result : ''}">
+    <span class="bzn">${i + 1}</span><span class="bzt">${esc(o.nameOf(x.team_id))}${x.team_id === o.me ? ' (ni)' : ''}</span>
+    <span class="bzms">${esc(o.fmt(x.ms))}</span><span class="bzres">${x.result === 'right' ? '✅' : x.result === 'wrong' ? '❌' : x === o.turn ? '👉' : ''}</span></li>`).join('')
+}
 
 export const EMPTY_TEXT = 'Skriv svaret här. Alla i laget ser det direkt.'
 export const EMPTY_MC = 'Alla markerar det de tror på. Majoriteten vinner.'

@@ -36,6 +36,10 @@ export function check(rounds) {
         if (new Set(q.facit.map(o => o.toLowerCase())).size !== q.facit.length) errs.push(`${Q}: två rätta svar är likadana`)
         if (max != null && !(max >= 1 && max <= 200)) errs.push(`${Q}: spärren ska vara mellan 1 och 200 förslag (eller tom)`)
         if (!(bonus >= 0 && bonus <= 10) || bonus * 2 % 1) errs.push(`${Q}: bonusen ska vara 0–10 poäng (halva går bra)`)
+      } else if (q.layout?.buzz) {
+        const { mode, pts } = q.layout.buzz
+        if (mode === 'write' && !String(q.facit[0] || '').trim()) errs.push(`${Q}: skriv rätt svar (appen rättar i dragordning)`)
+        if (!(pts >= 0.5 && pts <= 10) || pts * 2 % 1) errs.push(`${Q}: poängen för rätt svar ska vara ½–10`)
       } else if (q.layout?.order) {
         if (q.facit.length < 2) errs.push(`${Q}: minst 2 saker att sortera`)
         if (new Set(q.facit.map(o => o.toLowerCase())).size !== q.facit.length) errs.push(`${Q}: två saker är likadana`)

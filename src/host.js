@@ -2,7 +2,8 @@
 import QRCode from 'qrcode'
 import { sb } from './supabase.js'
 import { esc, nice, toast, call } from './ui.js'
-import { suggest, fx, show, lines, linesTxt, isSeg, isSld, isPin, isBrain, brainBonus, maxPoints, sldFmt } from './grade.js'
+import { suggest, fx, show, lines, linesTxt, isSeg, isSld, isPin, isBrain, isBuzz, brainBonus, maxPoints, sldFmt } from './grade.js'
+import { fetchBuzz, listenBuzz, buzzInfo, fmtMs, buzzSuggest, buzzTextOk, SOUND_NAMES } from './buzz.js'
 import { pinBoardHTML } from './qcards.js'
 import { flagSVG } from './flag.js'
 import { listQuizzes } from './editor.js'
@@ -66,7 +67,7 @@ function loginView(app) {
 
 // ---------- Värdvyn ----------
 async function hostView(app, quizCode, user) {
-  const S = { quiz: null, rounds: [], teams: [], members: [], questions: [], answers: [], votes: [], grades: [], facit: {}, deck: { slides: [] }, timers: [], toff: 0 }
+  const S = { quiz: null, rounds: [], teams: [], members: [], questions: [], answers: [], votes: [], grades: [], facit: {}, deck: { slides: [] }, timers: [], toff: 0, buzz: null }
   const armed = {}   // "Säker?"-läge på stäng-knappen
   // Två spalter: vänster styr storbilden, höger är svar och rättning. Var och en går att fälla ihop.
   const hide = JSON.parse(localStorage.getItem('korspalter') || '{}')
@@ -127,8 +128,9 @@ async function hostView(app, quizCode, user) {
     S.members = m.data || []; S.answers = a.data || []; S.votes = v.data || []; S.grades = g.data || []
     const tm = await fetchTimers(quiz.id)
     if (tm) { S.timers = tm.list; S.toff = tm.off }
-    // Facit hämtas bara för stängda rundor
-    for (const r of S.rounds.filter(r => r.status === 'closed' && !S.facit[r.id])) {
+    S.buzz = await fetchBuzz(quiz.id) || S.buzz
+    // Facit hämtas för stängda rundor, och för öppna rundor med snabbhetsfrågor (för rättningen i dragordning)
+    for (const r of S.rounds.filter(r => (r.status === 'closed' || (r.status === 'open' && S.questions.some(q => q.round_id === r.id && isBuzz(q)))) && !S.facit[r.id])) {
       const f = await call('host_facit', { p_round: r.id })
       S.facit[r.id] = Object.fromEntries((f || []).map(x => [x.question_id, x.facit]))
     }
@@ -208,12 +210,57 @@ async function hostView(app, quizCode, user) {
     return `<button class="sec small" data-act="tstart" data-q="${q.id}" data-s="${secs || 60}">⏱️ Starta timern (${fmtSecs(secs || 60)})</button>`
   }
 
+  // Snabbhetsfrågan: släpp spaken, se kön och tryck Rätt eller Fel på laget som har turen
+  const teamName = id => S.teams.find(t => t.id === id)?.name || 'Ett lag'
+  function buzzPanel(q) {
+    const B = buzzInfo(S.buzz, q.id), write = q.layout.buzz.mode === 'write', facit = S.facit[q.round_id]?.[q.id]
+    const ansOf = id => S.answers.find(a => a.team_id === id && a.question_id === q.id)
+    const row = (x, i) => {
+      const a = ansOf(x.team_id), txt = write ? (a?.locked_at ? a.vals?.[0] || '' : '') : ''
+      return `<li class="${x === B.turn ? 'turn' : ''}${x.result ? ' ' + x.result : ''}"><span class="bzn">${i + 1}</span><span class="bzt">${esc(teamName(x.team_id))}${txt ? ` <span class="mut">“${esc(txt)}”</span>` : ''}</span>
+        <span class="bzms">${fmtMs(x.ms)}</span><span class="bzres">${x.result === 'right' ? '✅' : x.result === 'wrong' ? '❌' : x === B.turn ? '👉' : ''}</span></li>` }
+    const auto = write && B.turn && autoAt[`${q.id}:${B.turn.team_id}`] && !noAuto.has(`${q.id}:${B.turn.team_id}`)
+    return `<div class="bzpanel">
+      <div class="bzhead"><b>⚡ Snabbhetsfråga</b> <span class="mut">${write ? '✍️ Skriv först' : '🗣️ Ropa ut'}${facit?.[0] ? ` · Facit: <b>${esc(facit[0])}</b>` : ''}</span></div>
+      ${!B.open ? `<button class="pri bzbig" data-act="bzrel" data-q="${q.id}">⚡ Släpp spaken</button>
+          <p class="mut small">Spaken är låst. Släpp den när ni har läst frågan, då kan kaptenerna dra.</p>`
+        : `<p class="bzstate">${B.right ? `✅ <b>${esc(teamName(B.right.team_id))}</b> svarade rätt. Frågan är avgjord.`
+          : B.turn ? `👉 <b>${esc(teamName(B.turn.team_id))}</b> har turen${auto ? ' · appen kollar svaret…' : ''}`
+          : B.queue.length ? 'Alla i kön har svarat fel. Spaken är fri för resten av lagen.' : '⚡ Spaken är fri. Väntar på första draget…'}</p>
+          ${B.queue.length ? `<ol class="bqueue host">${B.queue.map(row).join('')}</ol>` : ''}
+          ${B.turn ? `<div class="row bzjudge"><button class="bzok" data-act="bzjudge" data-q="${q.id}" data-t="${B.turn.team_id}" data-v="right">✅ Rätt</button>
+            <button class="bzno" data-act="bzjudge" data-q="${q.id}" data-t="${B.turn.team_id}" data-v="wrong">❌ Fel</button></div>` : ''}
+          <div class="row">${B.last ? `<button class="link small" data-act="bzundo" data-q="${q.id}">↩ Ångra senaste ${B.last.result === 'right' ? 'Rätt' : 'Fel'}</button>` : ''}
+            <button class="${armed['bz' + q.id] ? 'veto' : 'link'} small" data-act="bzreset" data-q="${q.id}">${armed['bz' + q.id] ? 'Säker? Kön töms' : '♻️ Lås spaken och töm kön'}</button></div>`}
+      <p class="mut small">Lagens ljud: ${S.teams.map((t, i) => `${esc(t.name)} ${SOUND_NAMES[i % SOUND_NAMES.length].toLowerCase()}`).join(' · ') || 'inga lag än'}</p></div>`
+  }
+  // Skriv först: appen rättar laget som har turen, en liten stund efter att det blev dess tur
+  // (så att storbilden hinner visa flaggan). Ångrar ni ett beslut rättar appen inte det laget igen.
+  const autoAt = {}, noAuto = new Set()
+  function autoJudge() {
+    for (const q of S.questions.filter(q => isBuzz(q) && q.layout.buzz.mode === 'write' && S.rounds.find(r => r.id === q.round_id)?.status === 'open')) {
+      const B = buzzInfo(S.buzz, q.id), facit = S.facit[q.round_id]?.[q.id]
+      if (!B.turn || !facit) continue
+      const key = `${q.id}:${B.turn.team_id}`
+      if (autoAt[key] || noAuto.has(key)) continue
+      const a = S.answers.find(x => x.team_id === B.turn.team_id && x.question_id === q.id)
+      if (!a?.locked_at) continue
+      const ok = buzzTextOk(a.vals, facit), team = B.turn.team_id
+      autoAt[key] = setTimeout(async () => {
+        if (noAuto.has(key) || buzzInfo(S.buzz, q.id).turn?.team_id !== team) { delete autoAt[key]; return }
+        try { await call('buzz_judge', { p_question: q.id, p_team: team, p_result: ok ? 'right' : 'wrong' }) } catch {}
+        await load(); render()
+      }, 2500)
+    }
+  }
+
   function roundInfo(s, prep) {
     const r = roundOf(s) || (s?.ref?.r ? S.rounds.find(x => x.position === s.ref.r) : null)
     if (!r) return ''
     const other = S.rounds.find(x => x.status === 'open' && x.id !== r.id)
     return `<div class="rnow"><span>${s.kind === 'question' ? `<b>Fråga ${s.ref.q}</b> i ` : ''}<b>${esc(r.title)}</b> · ${{ draft: 'inte öppnad', open: 'öppen, lagen svarar', closed: 'stängd' }[r.status]}</span>
         ${slideTimer(s, prep)}
+        ${!prep && r.status === 'open' && isBuzz(questionOf(s)) ? buzzPanel(questionOf(s)) : ''}
         ${r.status === 'draft' && other ? `<span class="msg">${esc(other.title)} är fortfarande öppen. Stäng den, så öppnas ${esc(r.title)} ${prep ? 'när den visas' : 'direkt'}.</span>
             <button class="${armed[other.id] ? 'veto' : 'sec'} small" data-act="close" data-r="${other.id}">${armed[other.id] ? 'Säker? Tryck igen för att stänga' : `Stäng ${esc(other.title)}`}</button>`
         : r.status === 'draft' ? `<button class="pri small" data-act="open" data-r="${r.id}">Öppna rundan</button>`
@@ -288,8 +335,9 @@ async function hostView(app, quizCode, user) {
         <p>Facit: <b>${esc(facitTxt)}</b></p>
         ${isPin(q) && facit ? `<div class="pingrade">${pinBoardHTML(q.layout, facit, S.teams.map(t => { const f = grade(t, q)?.final; return { label: t.name, x: f?.[0], y: f?.[1] } }))}</div>` : ''}
         ${S.teams.map(t => {
-          const g = grade(t, q), s = suggest(q, g?.final ?? null, facit)
+          const g = grade(t, q), s = sugg(q, t, g, facit)
           const cur = g?.graded ? Number(g.points) : null
+          if (isBuzz(q)) return buzzGrade(q, t, g, s, cur, locked)
           if (isSeg(q)) return segGrade(q, t, g, s, cur, mx, locked)
           if (isBrain(q)) return brainGrade(q, t, g, s, cur, mx, locked, facit || [])
           return `<div class="gr"><div><b>${esc(t.name)}</b><div>${esc(show(q, g?.final ?? null))}</div>
@@ -313,6 +361,19 @@ async function hostView(app, quizCode, user) {
     const left = S.teams.length * qs.length - S.grades.filter(g => g.graded && qs.some(q => q.id === g.question_id)).length
     return `${open}
       ${left ? '' : '<p class="ok">Alla svar i rundan är rättade.</p>'}`
+  }
+
+  // Rättningsförslaget: på snabbhetsfrågan avgör spaken (Rätt eller Fel), annars appens vanliga förslag
+  const sugg = (q, t, g, facit) => isBuzz(q) ? buzzSuggest(q, S.buzz, t.id) : suggest(q, g?.final ?? null, facit)
+  // Snabbhetsfrågan: platsen i kön, rätt/fel och en ruta för egna poäng (t.ex. en halv poäng för "nästan")
+  function buzzGrade(q, t, g, s, cur, locked) {
+    const B = buzzInfo(S.buzz, q.id), m = B.queue.find(x => x.team_id === t.id), i = B.queue.indexOf(m) + 1
+    const pts = Number(q.layout.buzz.pts) || 1, shown = cur ?? s.points, write = q.layout.buzz.mode === 'write'
+    const info = m ? `⚡ ${i}:${i < 3 ? 'a' : 'e'} på spaken (${fmtMs(m.ms)})${m.result === 'right' ? ' · ✅ Rätt' : m.result === 'wrong' ? ' · ❌ Fel' : ' · inte bedömt'}` : 'Drog inte i spaken'
+    return `<div class="gr"><div><b>${esc(t.name)}</b><div>${write ? esc(show(q, g?.final ?? null)) + ' · ' : ''}${esc(info)}</div>
+        <small>${g?.graded ? 'Rättat' : `Förslag: ${fx(s.points)} p`}${s.note ? ' · ' + esc(s.note) : ''}</small></div>
+      <div class="pts">${[...new Set([0, pts])].map(x => `<button class="${x === cur ? 'on' : ''}${!g?.graded && x === s.points ? ' sug' : ''}" data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${x}" aria-label="${fx(x)} poäng" ${locked ? 'disabled' : ''}>${fx(x)}</button>`).join('')}
+        <label class="ownpts">Egna <input type="number" id="own-${t.id}-${q.id}" data-own="1" data-t="${t.id}" data-q="${q.id}" min="0" max="10" step="0.5" value="${shown}" inputmode="decimal" aria-label="Egna poäng för ${esc(t.name)}" ${locked ? 'disabled' : ''}></label></div></div>`
   }
 
   // Segment: lagets rutnät i färg (grönt rätt, gult stavfel, rött fel). Klicka på en ruta för att ge
@@ -355,6 +416,12 @@ async function hostView(app, quizCode, user) {
       if (f == null) return '<td class="mut">Blankt</td>'
       return `<td>${esc(Array.isArray(f) ? f.filter(Boolean).join(' · ') : f)}</td>`
     }
+    if (isBuzz(q)) {
+      const B = buzzInfo(S.buzz, q.id), m = B.queue.find(x => x.team_id === t.id), i = B.queue.indexOf(m) + 1
+      const a = S.answers.find(x => x.team_id === t.id && x.question_id === q.id)
+      if (m) return `<td>${i}. ${fmtMs(m.ms)} ${m.result === 'right' ? '✅' : m.result === 'wrong' ? '❌' : ''}</td>`
+      return q.layout.buzz.mode === 'write' && a?.locked_at ? '<td class="s-L">Låst</td>' : '<td class="mut">–</td>'
+    }
     if (q.kind === 'text') {
       const a = S.answers.find(x => x.team_id === t.id && x.question_id === q.id)
       if (a?.locked_at) return '<td class="s-L">Låst</td>'
@@ -385,6 +452,7 @@ async function hostView(app, quizCode, user) {
     if (mixer.busy) { renderLater = true; return }   // vänta tills volymreglaget släpps
     // Behåll det som är utfällt och det som är ifyllt när sidan ritas om
     const openD = [...app.querySelectorAll('details[id]')].filter(d => d.open).map(d => d.id)
+    const ae = document.activeElement, own = ae?.dataset?.own ? { id: ae.id, v: ae.value } : null   // rutan för egna poäng som du skriver i
     const status = { draft: 'Inte öppnad', open: 'Öppen', closed: 'Stängd' }
     document.body.classList.toggle('testmode', !!quiz.test_mode)
     app.innerHTML = `${hostTabs('kor')}
@@ -440,7 +508,8 @@ async function hostView(app, quizCode, user) {
           ${r.status === 'closed' ? grading(r, qs) : r.status === 'draft' ? '' : `
           <div class="scroll"><table><thead><tr><th>Lag</th>${qs.map((q, i) => `<th>F${i + 1}</th>`).join('')}</tr></thead>
           <tbody>${S.teams.map(t => `<tr><td>${esc(t.name)}</td>${qs.map(q => cell(r, q, t)).join('')}</tr>`).join('')}</tbody></table></div>
-          <p class="mut">Svaren är dolda tills rundan stängs.</p>`}
+          <p class="mut">Svaren är dolda tills rundan stängs.</p>
+          ${r.status === 'open' ? qs.filter(q => isBuzz(q) && q.id !== questionOf(S.deck.slides[slideIdx()])?.id).map(q => `<p class="mut small">F${q.position}:</p>${buzzPanel(q)}`).join('') : ''}`}
         </section>`
       }).join('')}
       ${S.rounds.length ? '' : `<section class="box"><h2>Inga frågor än</h2><p>Bygg frågorna i presentationen, så dyker rundorna upp här.</p>
@@ -455,6 +524,8 @@ async function hostView(app, quizCode, user) {
     document.getElementById('audioslot').append(mixer.panel)
     document.getElementById('camslot').append(cam.panel); cam.update()
     openD.forEach(id => { const d = document.getElementById(id); if (d) d.open = true })
+    if (own) { const el = document.getElementById(own.id); if (el && !el.disabled) { el.value = own.v; el.focus() } }
+    autoJudge()
     app.querySelectorAll('select[data-mv]').forEach(sel => {
       if (moveTo[sel.dataset.mv]) sel.value = moveTo[sel.dataset.mv]
       sel.onchange = () => { moveTo[sel.dataset.mv] = sel.value }
@@ -504,7 +575,7 @@ async function hostView(app, quizCode, user) {
   async function approveQuestion(qid) {
     const q = S.questions.find(x => x.id === qid); if (!q) return 0
     const items = S.teams.map(t => [t, grade(t, q)]).filter(([, g]) => g && !g.graded)
-      .map(([t, g]) => ({ team_id: t.id, question_id: q.id, points: suggest(q, g.final, S.facit[q.round_id]?.[q.id]).points }))
+      .map(([t, g]) => ({ team_id: t.id, question_id: q.id, points: sugg(q, t, g, S.facit[q.round_id]?.[q.id]).points }))
     if (!items.length) return 0
     return call('apply_suggestions', { p_round: q.round_id, p_items: items })
   }
@@ -512,6 +583,27 @@ async function hostView(app, quizCode, user) {
   app.addEventListener('click', async e => {
     const b = e.target.closest('[data-act]'); if (!b) return
     const id = b.dataset.r, act = b.dataset.act
+    if (act === 'bzreset' && !armed['bz' + b.dataset.q]) {
+      armed['bz' + b.dataset.q] = true; render()
+      setTimeout(() => { armed['bz' + b.dataset.q] = false; render() }, 4000)
+      return
+    }
+    if (['bzrel', 'bzjudge', 'bzundo', 'bzreset'].includes(act)) {
+      const qid = b.dataset.q
+      armed['bz' + qid] = false
+      b.disabled = true
+      try {
+        if (act === 'bzrel') await call('buzz_release', { p_question: qid })
+        if (act === 'bzjudge') { noAuto.add(`${qid}:${b.dataset.t}`); await call('buzz_judge', { p_question: qid, p_team: b.dataset.t, p_result: b.dataset.v }) }
+        if (act === 'bzundo') {
+          const last = buzzInfo(S.buzz, qid).last
+          if (last) noAuto.add(`${qid}:${last.team_id}`)   // appen ska inte rätta om det ni just ångrade
+          await call('buzz_undo', { p_question: qid })
+        }
+        if (act === 'bzreset') { await call('buzz_reset', { p_question: qid }); Object.keys(autoAt).filter(k => k.startsWith(qid)).forEach(k => { clearTimeout(autoAt[k]); delete autoAt[k] }); [...noAuto].filter(k => k.startsWith(qid)).forEach(k => noAuto.delete(k)) }
+      } catch {}
+      await load(); render(); return
+    }
     if (act === 'bigscreen') { openBigScreen(`/?storbild${quizCode !== 'test' ? '&quiz=' + encodeURIComponent(quizCode) : ''}`, document.getElementById('screenpick')); return }
     if (act === 'camera') { cam.toggle(); return }
     if (act === 'col') {
@@ -646,6 +738,16 @@ async function hostView(app, quizCode, user) {
     if (b.dataset.act === 'close' && quiz.display?.mode === 'slide') await afterShow(S.deck.slides[slideIdx()])
   })
 
+  // Egna poäng på snabbhetsfrågan: skrivs i rutan och sparas när du lämnar den eller trycker Enter
+  app.addEventListener('change', async e => {
+    const el = e.target.closest('input[data-own]'); if (!el) return
+    const v = Math.max(0, Math.min(10, Math.round(Number(String(el.value).replace(',', '.')) * 2) / 2))
+    if (!Number.isFinite(v)) { render(); return }
+    el.disabled = true
+    try { await call('set_points', { p_team: el.dataset.t, p_question: el.dataset.q, p_points: v }) } catch {}
+    await load(); render()
+  })
+
   // Live: ladda om när något händer, men högst några gånger i sekunden
   let t
   const soon = () => { clearTimeout(t); t = setTimeout(async () => { await load(); render() }, 250) }
@@ -657,6 +759,7 @@ async function hostView(app, quizCode, user) {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'votes' }, soon)
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'quizzes', filter: `id=eq.${quiz.id}` }, soon)
     .subscribe()
+  listenBuzz(quiz.id, soon, 'spak-vard')
 
   // Bläddra med piltangenterna eller en klicker när presentationen visas
   document.addEventListener('keydown', e => {
