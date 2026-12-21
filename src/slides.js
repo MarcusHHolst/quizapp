@@ -5,12 +5,15 @@
 //   { id, kind: 'slide' | 'question' | 'round', bg: '#6e0a1d', bgImage: 'https://…' | null,
 //     q: { kind: 'text' | 'mc', label, fields, facit, options },   (bara frågeslajdar, med facit)
 //     title: 'Runda 2',                                              (bara rundstart)
-//     ref: { r: 2, q: 3 },   (räknas ut: vilken runda och fråga slajden hör till)
+//     ref: { r: 2, q: 3, n: 9, g: 1 },   (räknas ut: runda och fråga i databasen, frågans löpande nummer
+//                                         genom hela quizet, och vilken rundstart i ordningen den hör till)
+//     solo: true,   (frågan ligger efter en rundstart men hör inte till den: rundan har slutat)
 //     items: [ { type: 'text',  x, y, w, h, text, size, color, align, bold },
 //              { type: 'image', x, y, w, h, src, fit: 'contain' | 'cover' } ] }
 // x, y, w och h är procent av bildens bredd och höjd. size är procent av bredden,
 // så texten blir lika stor i förhållande till bilden på en mobil som på projektorn.
 import { sb } from './supabase.js'
+import { stripNo, isSolo, soloTitle } from './numbers.js'
 import { esc } from './ui.js'
 
 export const DEFAULT_BG = '#6e0a1d'
@@ -191,37 +194,49 @@ export function applyBinds(deck) {
     if (!it.bind) continue
     if (it.bind === 'label' && s.q) it.text = s.q.label || 'Skriv frågan i panelen till höger'
     if (it.bind === 'options' && s.q) it.text = s.q.kind === 'tf' ? 'Sant eller falskt?' : s.q.kind === 'mc' ? s.q.options.filter(o => o.trim()).map((o, k) => `${'ABCDEF'[k]}. ${o}`).join('\n') : ''
-    if (it.bind === 'nr') it.text = s.kind === 'question' && s.ref?.q ? `Fråga ${s.ref.q}` : 'Fråga'
+    if (it.bind === 'nr') it.text = s.kind === 'question' && s.ref?.n ? `Fråga ${s.ref.n}` : 'Fråga'
     if (it.bind === 'title') it.text = s.kind === 'round' ? (s.title || 'Rundans namn') : it.text
   }
 }
 
 // Läs ut rundor och frågor ur presentationen, och märk varje slajd med vilken runda och fråga den hör till.
-// Allt fram till nästa rundstart hör till samma runda.
+// En fråga utan rundstart blir sin egen runda. Efter en rundstart hör frågorna till den rundan, fram till
+// nästa rundstart eller den första frågan som är markerad solo (då är frågorna efter den också ensamma).
+// Numren är löpande genom hela quizet.
 export function quizFromDeck(deck) {
   const rounds = []
-  let r = null
+  let r = null, n = 0, g = 0, ended = false
   for (const s of deck.slides) {
     s.ref = null
-    if (s.kind === 'round') { r = { title: s.title || '', questions: [] }; rounds.push(r); s.ref = { r: rounds.length } }
+    if (s.kind === 'round') { r = { title: s.title || '', questions: [] }; rounds.push(r); ended = false; s.ref = { r: rounds.length, g: ++g } }
     else if (s.kind === 'question') {
-      if (!r) { r = { title: 'Runda 1', questions: [] }; rounds.push(r) }
-      const q = s.q || blankQ()
-      r.questions.push(deckToQuiz(q))
-      s.ref = { r: rounds.length, q: r.questions.length }
-    } else if (r) s.ref = { r: rounds.length }
+      n++
+      if (r?.questions.length && s.solo) { r = null; ended = true }
+      if (ended) s.solo = true; else delete s.solo
+      const q = deckToQuiz(s.q || blankQ())
+      if (r) { r.questions.push(q); s.ref = { r: rounds.length, q: r.questions.length, n, g } }
+      else { rounds.push({ title: soloTitle(n), solo: true, questions: [q] }); s.ref = { r: rounds.length, q: 1, n } }
+    } else if (rounds.length) s.ref = { r: rounds.length }
   }
   return rounds
 }
 
-// Gör om frågorna i quizet (från frågeredigeraren) till slajdar: en rundstart per runda och en frågeslajd per fråga
+// En fråga som läggs till eller flyttas hamnar i samma runda som frågan (eller rundstarten) närmast före
+export function settle(deck, i) {
+  const s = deck.slides[i]; if (s?.kind !== 'question') return
+  const prev = deck.slides.slice(0, i).findLast(x => x.kind === 'question' || x.kind === 'round')
+  if (prev?.solo && prev.kind === 'question') s.solo = true; else delete s.solo
+}
+
+// Gör om frågorna i quizet (från frågeredigeraren) till slajdar: en frågeslajd per fråga, och en rundstart före frågor som hör ihop
 export function slidesFromQuiz(rounds) {
   const out = []
   rounds.forEach(r => {
-    const rs = blankSlide('round'); rs.title = r.title; setKind(rs, 'round'); out.push(rs)
+    const solo = isSolo(r.title, r.questions.length)
+    if (!solo) { const rs = blankSlide('round'); rs.title = r.title; setKind(rs, 'round'); out.push(rs) }
     r.questions.forEach(q => {
       const s = blankSlide('question')
-      const label = q.label.replace(/^Fråga \d+ · /, '')
+      const label = stripNo(q.label)
       const nc = q.layout?.cols?.length || 1
       s.q = q.layout?.pin ? { kind: 'pin', label, fields: [], options: [], facit: '', img: q.layout.pin.img, ar: q.layout.pin.ar, x: q.facit[0], y: q.facit[1], green: q.facit[2], yellow: q.facit[3] }
         : q.layout?.slider ? { kind: 'sld', label, fields: [], options: [], facit: '', ...q.layout.slider, answer: q.facit[0], green: q.facit[1], yellow: q.facit[2] }
@@ -232,6 +247,7 @@ export function slidesFromQuiz(rounds) {
             facit: Array.from({ length: q.layout.rows }, (_, r) => q.facit.slice(r * nc, r * nc + nc)) })
         : q.kind === 'mc' ? { kind: deckQ(q), label, fields: [], facit: q.facit, options: [...q.options] }
         : { kind: 'text', label, fields: [...q.fields], facit: [...q.facit], options: [] }
+      if (solo && out.some(x => x.kind === 'round')) s.solo = true
       setKind(s, 'question'); out.push(s)
     })
   })

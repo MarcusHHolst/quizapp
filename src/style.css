@@ -950,3 +950,11 @@ ol.bqueue li.right{background:#1f8a5233}
 .rnow .bzpanel{flex:1 1 100%;width:100%}
 .bzjudge .bzok{background:#1f8a52;color:#fff}
 .bzjudge .bzno{background:var(--red);color:#fff}
+
+/* En fråga som är sin egen runda: kompaktare ruta i Kör quiz, och kryssrutan "Hör till rundan" i presentatören */
+.box.solo{padding:12px 16px;margin:10px 0}
+.box.solo h2{font-size:20px}
+.box.solo>p{margin:6px 0 0}
+.qpanel .chk{display:flex;gap:8px;align-items:center;font-weight:700;color:var(--ink)}
+.qpanel .chk input{width:auto;min-height:0;flex:none}
+.older{margin:20px 0 8px}

@@ -9,7 +9,8 @@ import { check, clean } from './editor.js'
 import { toSave } from './quizformat.js'
 import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, pinBoardHTML, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML, leverHTML } from './qcards.js'
 import { sldFmt } from './grade.js'
-import { FONTS, TRANSITIONS, slideHTML, showSlideIn, blankSlide, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, BRAIN_MAX, textItem, setKind, applyBinds, quizFromDeck, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uploadVideo, parseVideoLink, videoItem, VIDEO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
+import { stripNo } from './numbers.js'
+import { FONTS, TRANSITIONS, slideHTML, showSlideIn, blankSlide, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, BRAIN_MAX, textItem, setKind, applyBinds, quizFromDeck, settle, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uploadVideo, parseVideoLink, videoItem, VIDEO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const round = v => Math.round(v * 100) / 100
@@ -28,7 +29,7 @@ export async function presenterView(app, quiz, user) {
   deck.slides.forEach(s => s.items.forEach((it, k) => { it.id ||= `${s.id}-${k}` }))
   const started = src.some(r => r.status !== 'draft')   // quizet har börjat: frågorna är låsta
   const oldCount = src.reduce((n, r) => n + r.questions.length, 0)
-  let synced = JSON.stringify(toSave(clean(src.map(r => ({ title: r.title, questions: r.questions.map(q => ({ ...q, label: q.label.replace(/^Fråga \d+ · /, '') })) })))))
+  let synced = JSON.stringify(toSave(clean(src.map(r => ({ title: r.title, questions: r.questions.map(q => ({ ...q, label: stripNo(q.label) })) })))))
   let cur = 0, sel = -1, editing = false, askImport = null
   const history = [], future = []
   quizFromDeck(deck); applyBinds(deck)
@@ -131,8 +132,8 @@ export async function presenterView(app, quiz, user) {
   }
 
   // ---------- Rita ----------
-  const badge = s => (kindOf(s) === 'question' ? `<span class="tbadge q">${s.ref ? `R${s.ref.r} · F${s.ref.q}` : 'Fråga'}</span>`
-    : kindOf(s) === 'round' ? `<span class="tbadge r">Runda ${s.ref?.r || ''}</span>` : '')
+  const badge = s => (kindOf(s) === 'question' ? `<span class="tbadge q">${s.ref ? `${s.ref.g ? `R${s.ref.g} · ` : ''}F${s.ref.n}` : 'Fråga'}</span>`
+    : kindOf(s) === 'round' ? `<span class="tbadge r">Runda ${s.ref?.g || ''}</span>` : '')
     + (s.audio?.length ? `<span class="tbadge a" title="${s.audio.length} ljudfil${s.audio.length > 1 ? 'er' : ''}">🔊${s.audio.length > 1 ? s.audio.length : ''}</span>` : '')
     + (kindOf(s) === 'question' && s.timer ? `<span class="tbadge a" title="Timer ${s.timer} sekunder">⏱️</span>` : '')
   const locked = s => started && kindOf(s) !== 'slide'
@@ -155,8 +156,8 @@ export async function presenterView(app, quiz, user) {
     const s = slide()
     if (!s) {
       $('stage').innerHTML = `<div class="pempty"><h2>Här bygger du quizet</h2>
-        <p>Lägg till slajdar till vänster. Börja gärna med en rundstart och sedan frågorna. ${oldCount && !deck.quizInSlides ? `Du kan också hämta in de ${oldCount} frågor som redan finns i quizet.` : ''}</p>
-        <div class="row">${oldCount && !deck.quizInSlides ? `<button class="pri small" data-a="import">Hämta in quizets ${oldCount} frågor</button>` : `<button class="pri small" data-a="add" data-v="round">+ Rundstart</button>`}
+        <p>Lägg till slajdar till vänster. Frågorna numreras av sig själva. Hör några frågor ihop, till exempel en kakafoni, kan du lägga en rundstart före dem. ${oldCount && !deck.quizInSlides ? `Du kan också hämta in de ${oldCount} frågor som redan finns i quizet.` : ''}</p>
+        <div class="row">${oldCount && !deck.quizInSlides ? `<button class="pri small" data-a="import">Hämta in quizets ${oldCount} frågor</button>` : `<button class="pri small" data-a="add" data-v="question">+ Fråga</button>`}
           <button class="sec" data-a="add" data-v="slide">+ Vanlig slajd</button></div></div>`
       drawPhone(); return
     }
@@ -178,12 +179,12 @@ export async function presenterView(app, quiz, user) {
     if (s && kindOf(s) === 'question' && s.q) {
       const d = s.q, q = { ...deckToQuiz(structuredClone(d)), id: 'pv' }
       q.options = q.options.filter(o => o.trim())
-      card = cardHTML(q, `Fråga ${s.ref?.q || ''} · ${d.label || 'Frågan'}`).replace('class="card"', 'class="card now"')
+      card = cardHTML(q, `Fråga ${s.ref?.n || ''} · ${d.label || 'Frågan'}`).replace('class="card"', 'class="card now"')
     }
     el.innerHTML = `<div class="phtop">Quiz<span>ahoy</span></div><div class="phbody">
         <p class="kick">Ditt lag</p><div class="mslide"></div>${card ||
         `<p class="mut phnote">${s ? (kindOf(s) === 'round' ? 'Rundstarten visas bara som bild. Frågorna dyker upp under bilden när ni öppnar rundan i Kör quiz.' : 'En vanlig slajd visas bara som bild i telefonen.') : ''}</p>`}
-        ${card ? '<p class="mut phnote">I telefonen ligger rundans alla frågor under varandra. Frågan som visas på storbilden får en gul ram.</p>' : ''}</div>`
+        ${card && s.ref?.g ? '<p class="mut phnote">I telefonen ligger rundans alla frågor under varandra. Frågan som visas på storbilden får en gul ram.</p>' : ''}</div>`
     if (s) showSlideIn(el.querySelector('.mslide'), s, { animate: false, simple: true })
     if (card) {
       const q = s.q
@@ -269,13 +270,15 @@ export async function presenterView(app, quiz, user) {
         <button class="pri" data-a="import">Hämta in dem som slajdar först</button>
         <button class="sec" data-a="replace">Börja om här, de gamla ersätts</button>
         <button class="link" data-a="noask">Avbryt</button></div>`
-    else if (k === 'slide') body = '<p class="mut">En vanlig slajd visas bara, det finns inget att svara på. Gör den till en fråga eller en rundstart ovanför.</p>'
+    else if (k === 'slide') body = '<p class="mut">En vanlig slajd visas bara, det finns inget att svara på. Gör den till en fråga ovanför, eller till en rundstart om några frågor ska höra ihop.</p>'
     else if (k === 'round') body = `
-      <label for="pt">Rundans namn</label><input id="pt" data-f="title" value="${esc(s.title || '')}" placeholder="Runda 2: Film" ${dis}>
-      <p class="mut">Alla slajdar efter den här, fram till nästa rundstart, hör till rundan. ${(() => { const n = deck.slides.filter(x => kindOf(x) === 'question' && x.ref?.r === s.ref?.r).length; return `Rundan har ${n} ${n === 1 ? 'fråga' : 'frågor'}.` })()}</p>`
+      <label for="pt">Rundans namn</label><input id="pt" data-f="title" value="${esc(s.title || '')}" placeholder="Kakafonin" ${dis}>
+      <p class="mut">En rundstart är valfri. Den samlar frågorna efter den, så att lagen har alla framme samtidigt. ${(() => { const f = deck.slides.filter(x => kindOf(x) === 'question' && x.ref?.r === s.ref?.r).map(x => x.ref.n), n = f.length; return n ? `Rundan har ${n} ${n === 1 ? 'fråga' : 'frågor'}: Fråga ${f[0]}${n > 1 ? `–${f[n - 1]}` : ''}.` : 'Rundan har inga frågor än.' })()}</p>
+      <p class="mut">Ska rundan sluta tidigare? Välj den första frågan som inte ska vara med och bocka ur ”Hör till rundan”.</p>`
     else {
       const q = s.q
       body = `
+        ${groupBox(s, dis)}
         <label>Typ av fråga</label>
         <div class="qtypes">${QTYPES.map(([v, ic, l, d]) => `<button class="${q.kind === v ? 'on' : ''}" data-a="qkind" data-v="${v}" title="${d}" aria-pressed="${q.kind === v}" ${dis}><span class="qic">${ic}</span>${l}</button>`).join('')}</div>
         <label for="pl">Frågan <span class="mut">(syns också i mobilen)</span></label>
@@ -362,8 +365,8 @@ export async function presenterView(app, quiz, user) {
         <div class="tmrset"><label class="chk"><input type="checkbox" data-f="timeron" ${s.timer ? 'checked' : ''}> ⏱️ Timer på frågan</label>
           ${s.timer ? `<div class="tmrpick">${[20, 30, 45, 60, 90, 120].map(v => `<button class="${Number(s.timer) === v ? 'on' : ''}" data-a="tmrsec" data-v="${v}">${v < 60 ? v + ' s' : v % 60 ? `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}` : v / 60 + ' min'}</button>`).join('')}
             <label>eller <input type="number" min="5" max="3600" step="5" data-f="timer" value="${Number(s.timer)}" aria-label="Sekunder"> s</label></div>
-          <p class="mut">Timern startar när frågan visas på storbilden. När tiden är slut låses frågan: lagets låsta svar, annars majoriteten, annars kaptenens och sist styrmannens. Skeppsklockan slår två slag.</p>`
-          : '<p class="mut">Ingen timer. Frågan är öppen tills du stänger rundan.</p>'}</div>`
+          <p class="mut">Timern startar när frågan visas på storbilden. När tiden är slut låses frågan: lagets låsta svar, annars majoriteten, annars kaptenens och sist styrmannens. Skeppsklockan slår två slag.${s.ref?.g ? '' : ' Sedan stängs frågan av sig själv.'}</p>`
+          : `<p class="mut">Ingen timer. Frågan är öppen tills du stänger ${s.ref?.g ? 'rundan' : 'den'}.</p>`}</div>`
     }
     $('panel').innerHTML = `
       <div class="seg kinds">${KINDS.map(([v, l]) => `<button class="${k === v ? 'on' : ''}" data-a="kind" data-v="${v}" ${started && v !== k ? `disabled title="Låst: quizet har börjat"` : ''}>${l}</button>`).join('')}</div>
@@ -376,13 +379,23 @@ export async function presenterView(app, quiz, user) {
           <audio controls preload="none" src="${esc(a.url)}"></audio>
           <button class="ico" data-a="adel" data-k="${i}" aria-label="Ta bort ${esc(a.name)}" title="Ta bort">✕</button></div>`).join('')}
         ${s.audio?.length ? '' : `<p class="mut">Inget ljud än. Tryck på <b>+ Ljud</b> uppe till vänster eller dra in en ljudfil på slajden (högst ${AUDIO_MAX_MB} MB).</p>`}</div>
-      <h3>${k === 'question' ? `Fråga ${s.ref?.q || ''} i runda ${s.ref?.r || ''}` : k === 'round' ? `Runda ${s.ref?.r || ''}` : 'Vanlig slajd'}</h3>
+      <h3>${k === 'question' ? `Fråga ${s.ref?.n || ''}` : k === 'round' ? `Runda ${s.ref?.g || ''}` : 'Vanlig slajd'}</h3>
       ${body}<div id="qstatus"></div>`
     drawStatus(); drawSldHint()
   }
 
+  // Ligger frågan i en runda? Bocka ur för att avsluta rundan före den här frågan, bocka i för att ta med den.
+  const groupBefore = s => deck.slides.slice(0, deck.slides.indexOf(s)).findLast(x => kindOf(x) === 'round')
+  function groupBox(s, dis) {
+    const r = groupBefore(s)
+    if (!r) return '<p class="mut">Frågan öppnas för lagen när den visas på storbilden.</p>'
+    const first = s.ref?.g && s.ref.q === 1   // rundans första fråga hör alltid till den
+    return `<label class="chk"><input type="checkbox" data-a="ingroup" ${s.ref?.g ? 'checked' : ''} ${dis || (first ? 'disabled' : '')}> Hör till rundan ”${esc(r.title || 'Rundans namn')}”</label>
+      <p class="mut">${s.ref?.g ? first ? 'Rundans första fråga. Lagen ser rundans alla frågor samtidigt.' : 'Lagen ser rundans alla frågor samtidigt. Bocka ur om rundan ska sluta före den här frågan.' : 'Frågan står för sig själv och öppnas när den visas på storbilden.'}</p>`
+  }
+
   // Quizet har börjat: förklara direkt under knapparna varför det inte går att byta, och hur man låser upp
-  const lockBox = () => `<div class="plock"><p><b>🔒 Frågorna är låsta</b> eftersom en runda i quizet redan har öppnats. Då går det inte att göra slajdar till frågor eller rundstarter, eller ändra frågorna. Text, bilder och utseende går fortfarande att ändra.</p>
+  const lockBox = () => `<div class="plock"><p><b>🔒 Frågorna är låsta</b> eftersom quizet redan har börjat. Då går det inte att göra slajdar till frågor eller rundstarter, eller ändra frågorna. Text, bilder och utseende går fortfarande att ändra.</p>
       <p>Har du bara testkört? Nollställ svar och poäng i Kör quiz, så låses allt upp igen.</p>
       <a class="btnlink" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}#nollstall">Nollställ i Kör quiz</a></div>`
 
@@ -391,10 +404,10 @@ export async function presenterView(app, quiz, user) {
     const el = $('qstatus'); if (!el) return
     if (started) { el.innerHTML = ''; return }
     if (!deck.quizInSlides) { el.innerHTML = oldCount ? `<p class="mut">Quizets ${oldCount} frågor ligger än så länge i frågeredigeraren.</p>` : ''; return }
-    const rounds = quizFromDeck(deck), errs = check(rounds), n = rounds.reduce((x, r) => x + r.questions.length, 0)
+    const rounds = quizFromDeck(deck), errs = check(rounds), n = rounds.reduce((x, r) => x + r.questions.length, 0), g = rounds.filter(r => !r.solo).length
     el.innerHTML = errs.length
       ? `<p class="msg"><b>Inte klart än:</b> ${esc(errs[0])}${errs.length > 1 ? ` (och ${errs.length - 1} till)` : ''}. Frågorna sparas i quizet när allt är ifyllt.</p>`
-      : `<p class="ok">${rounds.length} ${rounds.length === 1 ? 'runda' : 'rundor'}, ${n} ${n === 1 ? 'fråga' : 'frågor'}${dirty || saving ? '' : ' · sparat i quizet ✓'}</p>`
+      : `<p class="ok">${n} ${n === 1 ? 'fråga' : 'frågor'}${g ? `, ${g} ${g === 1 ? 'samlad runda' : 'samlade rundor'}` : ''}${dirty || saving ? '' : ' · sparat i quizet ✓'}</p>`
   }
 
   function drawNotes() { const n = $('notes'); n.value = slide()?.notes || ''; n.disabled = !slide() }
@@ -410,6 +423,10 @@ export async function presenterView(app, quiz, user) {
     const s = at ?? slide()
     setKind(s, v)
     if (v === 'round' && !s.title) s.title = `Runda ${deck.slides.filter(x => kindOf(x) === 'round').length}`
+    const i = deck.slides.indexOf(s)
+    if (v === 'question') settle(deck, i)
+    // En ny rundstart samlar alla frågor efter sig, fram till nästa rundstart
+    if (v === 'round') for (const x of deck.slides.slice(i + 1)) { if (kindOf(x) === 'round') break; delete x.solo }
     deck.quizInSlides = true
   }
   // Första gången en fråga eller rundstart görs, och det redan finns frågor från frågeredigeraren: fråga först
@@ -445,14 +462,20 @@ export async function presenterView(app, quiz, user) {
       if (needAsk(v)) { askImport = { kind: v }; drawPanel(); return }
       return edit(() => { if (v === 'slide') s.kind = 'slide'; else makeKind(v) })
     }
-    if (a === 'up' || a === 'down') return edit(() => { const j = cur + (a === 'up' ? -1 : 1); [deck.slides[cur], deck.slides[j]] = [deck.slides[j], deck.slides[cur]]; cur = j })
-    if (a === 'dup') return edit(() => { deck.slides.splice(cur + 1, 0, { ...structuredClone(s), id: uid() }); cur++; sel = -1 })
+    if (a === 'up' || a === 'down') return edit(() => { const j = cur + (a === 'up' ? -1 : 1); [deck.slides[cur], deck.slides[j]] = [deck.slides[j], deck.slides[cur]]; cur = j; settle(deck, cur) })
+    if (a === 'dup') return edit(() => { deck.slides.splice(cur + 1, 0, { ...structuredClone(s), id: uid() }); cur++; sel = -1; settle(deck, cur) })
     if (a === 'del') {
       if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Säker?'; setTimeout(() => drawThumbs(), 3000); return }
       return edit(() => { deck.slides.splice(cur, 1); cur = clamp(cur, 0, Math.max(0, deck.slides.length - 1)); sel = -1 })
     }
     // Frågan i panelen
     const q = s.q
+    // Bocka ur: rundan slutar före den här frågan. Bocka i: den här (och de ensamma däremellan) kommer med i rundan.
+    if (a === 'ingroup') return edit(() => {
+      const r = groupBefore(s), i = deck.slides.indexOf(s)
+      if (s.ref?.g) s.solo = true
+      else for (const x of deck.slides.slice(deck.slides.indexOf(r) + 1, i + 1)) delete x.solo
+    })
     if (a === 'qkind' && q && q.kind !== b.dataset.v) return edit(() => { s.q = blankQ(b.dataset.v, q.label); setKind(s, 'question') })
     if (a === 'fadd') return edit(() => { if (q.fields.length === 1 && q.fields[0] === 'Svar') q.fields[0] = 'Låt'; q.fields.push(q.fields.length === 1 ? 'Artist' : ''); q.facit.push('') })
     if (a === 'fdel') return edit(() => { q.fields.splice(+b.dataset.k, 1); q.facit.splice(+b.dataset.k, 1); if (q.fields.length === 1) q.fields[0] = 'Svar' })
@@ -513,9 +536,9 @@ export async function presenterView(app, quiz, user) {
     // När quizet har börjat får rundor och frågor inte byta plats
     const was = JSON.stringify(quizFromDeck(deck))
     const moved = [...deck.slides]; moved.splice(to, 0, moved.splice(from, 1)[0])
-    if (started && JSON.stringify(quizFromDeck({ slides: moved })) !== was) { quizFromDeck(deck); toast('Quizet har börjat, så frågorna och rundorna kan inte flyttas'); return }
+    if (started && JSON.stringify(quizFromDeck({ slides: structuredClone(moved) })) !== was) { quizFromDeck(deck); toast('Quizet har börjat, så frågorna och rundorna kan inte flyttas'); return }
     quizFromDeck(deck)
-    edit(() => { deck.slides = moved; cur = to; sel = -1 })
+    edit(() => { deck.slides = moved; cur = to; sel = -1; settle(deck, to) })
   })
 
   // Skriva i panelen: uppdatera frågan utan att rita om panelen, så markören stannar kvar

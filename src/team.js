@@ -2,6 +2,7 @@
 import QRCode from 'qrcode'
 import { sb, ensurePlayer } from './supabase.js'
 import { esc, nice, toast, call, qlabel, vibb } from './ui.js'
+import { numberQuestions, revealedQuestion, findRevealed } from './numbers.js'
 import { fx, linesTxt, isOrd, isSld, isPin, isBrain, isBuzz, brainBonus, norm, sldFmt } from './grade.js'
 import { fetchBuzz, listenBuzz, buzzInfo, fmtMs } from './buzz.js'
 import { showSlideIn } from './slides.js'
@@ -166,6 +167,7 @@ function teamView(app, me, user) {
   // Vad storbilden visar just nu (används för att visa ställningen i mobilen)
   async function loadDisplay() {
     const { data } = await sb.rpc('public_display', { p_quiz_code: S.code })
+    if (data?.mode === 'reveal') data.qid = await revealedQuestion(data.quiz_id)
     S.display = data
   }
   // De andra lagens flaggor, så att kaptenen kan få en knuff om flaggan redan är tagen
@@ -226,8 +228,15 @@ function teamView(app, me, user) {
   async function loadPlay() {
     const r = current()
     if (!r) { S.questions = []; return }
-    const { data: qs } = await sb.from('questions').select('id, round_id, position, kind, label, fields, options, layout').eq('round_id', r.id).order('position')
-    S.questions = qs || []
+    // Numren räknas på hela quizet, men bara innehållet i de frågor som laget får se hämtas:
+    // den öppna rundans, eller alla stängda (så att avslöjandet hittar rätt fråga, vilken runda den än låg i)
+    const show = r.status === 'open' ? [r] : S.rounds.filter(x => x.status === 'closed')
+    const [{ data: all }, { data: qs }] = await Promise.all([
+      sb.from('questions').select('id, round_id, position').in('round_id', S.rounds.map(x => x.id)),
+      sb.from('questions').select('id, round_id, position, kind, label, fields, options, layout').in('round_id', show.map(x => x.id))
+    ])
+    const nrs = Object.fromEntries(numberQuestions(S.rounds, all || []).map(q => [q.id, q.nr]))
+    S.questions = (qs || []).map(q => ({ ...q, nr: nrs[q.id] })).sort((a, b) => a.nr - b.nr)
     const ids = S.questions.map(q => q.id)
     if (!ids.length) return
     const [a, v, p] = await Promise.all([
@@ -414,11 +423,11 @@ function teamView(app, me, user) {
         $('play').innerHTML = `<p class="mut">Väntar på att värdarna öppnar första rundan.</p>`
         $('qrbox').open = true
       } else if (r.status === 'open') {
-        $('kick').textContent = `${r.title} är öppen`
+        $('kick').textContent = `${r.name || r.title} är öppen`
         $('qrbox').open = false
         $('play').innerHTML = S.questions.map(buildCard).join('')
       } else {
-        $('kick').textContent = `${r.title} är stängd`
+        $('kick').textContent = `${r.name || r.title} är stängd`
         $('play').innerHTML = `<h2>Värdarna rättar</h2><p class="mut">Det här blev lagets svar:</p><div id="summary"></div>`
       }
     }
@@ -457,7 +466,7 @@ function teamView(app, me, user) {
     }
     // Visas en frågeslajd i den öppna rundan: markera frågan och scrolla dit
     const ref = d?.mode === 'slide' ? d.slide?.ref : null, r = current()
-    const q = ref?.q && r?.status === 'open' && r.position === ref.r ? S.questions[ref.q - 1] : null
+    const q = ref?.q && r?.status === 'open' ? S.questions.find(x => ref.n ? x.nr === ref.n : r.position === ref.r && x.position === ref.q) : null
     document.querySelectorAll('.card.now').forEach(c => { if (c.id !== `c-${q?.id}`) c.classList.remove('now') })
     const card = q && document.getElementById(`c-${q.id}`)
     if (card && !card.classList.contains('now')) { card.classList.add('now'); if (fresh) card.scrollIntoView({ behavior: 'smooth', block: 'center' }) }
@@ -490,7 +499,7 @@ function teamView(app, me, user) {
       // Värdarna avslöjar en fråga: visa ert svar mot facit, stort och i färg
       const d = S.display
       if (d?.mode === 'reveal') {
-        const q = S.questions.find(x => x.label === d.label)
+        const q = findRevealed(S.questions, d)
         const row = (d.rows || []).find(r => r.team === S.team.name)
         const brain = !!d.layout?.brain
         const max = brain ? (d.facit || []).length || 1 : d.kind === 'mc' || d.layout?.pin ? 1 : (d.fields || []).length || 1
@@ -504,7 +513,7 @@ function teamView(app, me, user) {
         const msg = pts == null ? 'Värdarna rättar fortfarande'
           : brain ? (pts >= max + brainBonus(d.layout) && pts > 0 ? `🎉 JACKPOT! Alla rätt, +${fx(pts)} p` : pts > 0 ? `+${fx(pts)} p` : 'Tyvärr, 0 p')
           : pts >= max ? `Rätt! +${fx(pts)} p` : pts > 0 ? `Delvis rätt, +${fx(pts)} p` : 'Tyvärr, 0 p'
-        top = `<div class="reveal ${cls}" data-k="${esc(d.label)}:${pts}">
+        top = `<div class="reveal ${cls}" data-k="${esc(q?.id || d.label)}:${pts}">
           <div class="ql">${esc(q ? qlabel(q) : d.label)}</div>
           ${d.layout?.pin ? pinBoardHTML(d.layout, d.facit, f?.length ? [{ label: 'Ert svar', x: f[0], y: f[1], cls }] : []) : `<p class="rl">Rätt svar</p><div class="rfacit">${esc(facit)}</div>`}
           ${d.layout?.pin ? '' : `<p class="rl">Ert svar</p><div class="rans">${esc(ans)}</div>`}
@@ -513,7 +522,9 @@ function teamView(app, me, user) {
       // Rita bara om avslöjandet när det är nytt, så animationen inte spelas om i onödan
       const oldKey = el.querySelector('.reveal')?.dataset.k, newKey = top.match(/data-k="([^"]*)"/)?.[1]
       if (oldKey && oldKey === newKey) top = el.querySelector('.reveal').outerHTML
-      el.innerHTML = top + S.questions.map(q => {
+      // Senaste rundan först, sedan de tidigare frågorna med den nyaste överst
+      const latest = S.questions.filter(q => q.round_id === r.id), older = S.questions.filter(q => q.round_id !== r.id).reverse()
+      const answer = q => {
         let txt = 'Blankt'
         if (isBuzz(q) && q.layout.buzz.mode !== 'write') {
           const B = buzzInfo(S.buzz, q.id), m = B.queue.find(x => x.team_id === me.team_id), i = B.queue.indexOf(m) + 1
@@ -525,7 +536,8 @@ function teamView(app, me, user) {
         const rv = revealed[q.id]
         const cls = !rv ? '' : rv.points >= rv.max ? ' c-right' : rv.points > 0 ? ' c-half' : ' c-wrong'
         return `<div class="card${cls}"><div class="ql">${esc(qlabel(q))}</div><div>${esc(txt)}</div>${rv ? `<div class="cpts">${fx(rv.points)} p</div>` : ''}</div>`
-      }).join('')
+      }
+      el.innerHTML = top + latest.map(answer).join('') + (older.length ? `<h3 class="older">Tidigare frågor</h3>${older.map(answer).join('')}` : '')
     }
   }
 
