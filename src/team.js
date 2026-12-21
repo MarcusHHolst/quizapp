@@ -3,13 +3,14 @@ import QRCode from 'qrcode'
 import { sb, ensurePlayer } from './supabase.js'
 import { esc, nice, toast, call, qlabel, vibb } from './ui.js'
 import { fx, linesTxt, isOrd, isSld, isPin, isBrain, isBuzz, brainBonus, norm, sldFmt } from './grade.js'
+import { answerHTML, fullPoints } from './facit.js'
 import { fetchBuzz, listenBuzz, buzzInfo, fmtMs } from './buzz.js'
 import { showSlideIn } from './slides.js'
 import { flagSVG, flagOf, sameFlag, patternInfo, FLAG_COLORS, FLAG_PATTERNS, FLAG_EMOJI_GROUPS } from './flag.js'
 import { fetchTimers, timerState, secsLeft, fmtSecs } from './timer.js'
 import { reactionBar } from './reactions.js'
 import { installCard, installLink } from './install.js'
-import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, sldSnap, MEMBER_COLORS, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML, pinBoardHTML, leverHTML, queueHTML } from './qcards.js'
+import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, sldSnap, MEMBER_COLORS, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML, leverHTML, queueHTML } from './qcards.js'
 
 // Telefonen kommer ihåg vilket lag den är med i, så att man hamnar rätt även om fliken stängs,
 // sidan laddas om eller man öppnar Quizahoy från hemskärmen.
@@ -132,7 +133,7 @@ function teamView(app, me, user) {
   const timers = {}
   const flushers = {}  // sparningar som väntar; skickas direkt om sidan stängs eller telefonen låses
   const typing = {}    // vem som skriver i vilket fält just nu (från lagkamraterna)
-  const revealed = JSON.parse(localStorage.getItem(`avslojat-${me.team_id}`) || '{}')   // fråga -> {points, max}
+  const revealed = JSON.parse(localStorage.getItem(`avslojat-${me.team_id}`) || '{}')   // fråga -> {points, max, d, final, marks}, sparas först när frågan avslöjas
 
   app.innerHTML = `
     <div id="conn" class="conn" hidden></div>
@@ -226,8 +227,10 @@ function teamView(app, me, user) {
   async function loadPlay() {
     const r = current()
     if (!r) { S.questions = []; return }
-    const { data: qs } = await sb.from('questions').select('id, round_id, position, kind, label, fields, options, layout').eq('round_id', r.id).order('position')
+    const { data: qs } = await sb.from('questions').select('id, round_id, position, kind, label, fields, options, layout, revealed_at').eq('round_id', r.id).order('position')
     S.questions = qs || []
+    // Har quizet nollställts är frågan inte avslöjad längre. Då glömmer mobilen facit den sparat.
+    S.questions.forEach(q => { if (!q.revealed_at) delete revealed[q.id] })
     const ids = S.questions.map(q => q.id)
     if (!ids.length) return
     const [a, v, p] = await Promise.all([
@@ -492,26 +495,23 @@ function teamView(app, me, user) {
       if (d?.mode === 'reveal') {
         const q = S.questions.find(x => x.label === d.label)
         const row = (d.rows || []).find(r => r.team === S.team.name)
-        const brain = !!d.layout?.brain
-        const max = brain ? (d.facit || []).length || 1 : d.kind === 'mc' || d.layout?.pin ? 1 : (d.fields || []).length || 1
+        const brain = isBrain(d), max = fullPoints(d)
         const pts = row?.points == null ? null : Number(row.points)
-        if (q && pts != null) { revealed[q.id] = { points: pts, max }; localStorage.setItem(`avslojat-${me.team_id}`, JSON.stringify(revealed)) }
-        const f = row?.final
-        const segL = v => linesTxt(d.layout, v)
-        const ans = d.layout?.buzz && d.layout.buzz.mode !== 'write' ? '🗣️ Ropades ut' : f == null ? 'Blankt' : d.kind === 'mc' ? f : d.layout ? (f.some(Boolean) ? segL(f) : 'Blankt') : (f.filter(Boolean).join(' · ') || 'Blankt')
-        const facit = d.kind === 'mc' ? d.facit : d.layout ? segL(d.facit) : (d.facit || []).join(' · ')
+        if (q && pts != null) {
+          revealed[q.id] = { points: pts, max, final: row.final, marks: row.marks, d: { kind: d.kind, fields: d.fields, layout: d.layout, facit: d.facit } }
+          try { localStorage.setItem(`avslojat-${me.team_id}`, JSON.stringify(revealed)) } catch {}
+        }
         const cls = pts == null ? 'wait' : pts >= max ? 'right' : pts > 0 ? 'half' : 'wrong'
         const msg = pts == null ? 'Värdarna rättar fortfarande'
           : brain ? (pts >= max + brainBonus(d.layout) && pts > 0 ? `🎉 JACKPOT! Alla rätt, +${fx(pts)} p` : pts > 0 ? `+${fx(pts)} p` : 'Tyvärr, 0 p')
           : pts >= max ? `Rätt! +${fx(pts)} p` : pts > 0 ? `Delvis rätt, +${fx(pts)} p` : 'Tyvärr, 0 p'
-        top = `<div class="reveal ${cls}" data-k="${esc(d.label)}:${pts}">
+        top = `<div class="reveal ${cls}" data-k="${esc(`${d.label}:${pts}:${(row?.marks || []).join()}`)}">
           <div class="ql">${esc(q ? qlabel(q) : d.label)}</div>
-          ${d.layout?.pin ? pinBoardHTML(d.layout, d.facit, f?.length ? [{ label: 'Ert svar', x: f[0], y: f[1], cls }] : []) : `<p class="rl">Rätt svar</p><div class="rfacit">${esc(facit)}</div>`}
-          ${d.layout?.pin ? '' : `<p class="rl">Ert svar</p><div class="rans">${esc(ans)}</div>`}
+          ${answerHTML(d, row?.final, pts, row?.marks)}
           <div class="rres">${msg}</div></div>`
       }
       // Rita bara om avslöjandet när det är nytt, så animationen inte spelas om i onödan
-      const oldKey = el.querySelector('.reveal')?.dataset.k, newKey = top.match(/data-k="([^"]*)"/)?.[1]
+      const oldKey = el.querySelector('.reveal')?.dataset.k, newKey = (() => { const t = document.createElement('div'); t.innerHTML = top; return t.querySelector('.reveal')?.dataset.k })()
       if (oldKey && oldKey === newKey) top = el.querySelector('.reveal').outerHTML
       el.innerHTML = top + S.questions.map(q => {
         let txt = 'Blankt'
@@ -524,7 +524,7 @@ function teamView(app, me, user) {
         else { const res = mcResult(q); if (res.ans) txt = res.ans }
         const rv = revealed[q.id]
         const cls = !rv ? '' : rv.points >= rv.max ? ' c-right' : rv.points > 0 ? ' c-half' : ' c-wrong'
-        return `<div class="card${cls}"><div class="ql">${esc(qlabel(q))}</div><div>${esc(txt)}</div>${rv ? `<div class="cpts">${fx(rv.points)} p</div>` : ''}</div>`
+        return `<div class="card${cls}"><div class="ql">${esc(qlabel(q))}</div>${rv?.d ? answerHTML(rv.d, rv.final, rv.points, rv.marks, true) : `<div>${esc(txt)}</div>`}${rv ? `<div class="cpts">${fx(rv.points)} p</div>` : ''}</div>`
       }).join('')
     }
   }
