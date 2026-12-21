@@ -2,13 +2,13 @@
 import QRCode from 'qrcode'
 import { sb, ensurePlayer } from './supabase.js'
 import { esc, nice, toast, call, qlabel, vibb } from './ui.js'
-import { fx, linesTxt, isOrd, isSld, isPin, sldFmt } from './grade.js'
+import { fx, linesTxt, isOrd, isSld, isPin, isBrain, brainBonus, norm, sldFmt } from './grade.js'
 import { showSlideIn } from './slides.js'
 import { flagSVG, flagOf, sameFlag, patternInfo, FLAG_COLORS, FLAG_PATTERNS, FLAG_EMOJI_GROUPS } from './flag.js'
 import { fetchTimers, timerState, secsLeft, fmtSecs } from './timer.js'
 import { reactionBar } from './reactions.js'
 import { installCard, installLink } from './install.js'
-import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, sldSnap, MEMBER_COLORS, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, pinBoardHTML } from './qcards.js'
+import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, sldSnap, MEMBER_COLORS, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML, pinBoardHTML } from './qcards.js'
 
 // Telefonen kommer ihåg vilket lag den är med i, så att man hamnar rätt även om fliken stängs,
 // sidan laddas om eller man öppnar Quizahoy från hemskärmen.
@@ -484,7 +484,8 @@ function teamView(app, me, user) {
       if (d?.mode === 'reveal') {
         const q = S.questions.find(x => x.label === d.label)
         const row = (d.rows || []).find(r => r.team === S.team.name)
-        const max = d.kind === 'mc' || d.layout?.pin ? 1 : (d.fields || []).length || 1
+        const brain = !!d.layout?.brain
+        const max = brain ? (d.facit || []).length || 1 : d.kind === 'mc' || d.layout?.pin ? 1 : (d.fields || []).length || 1
         const pts = row?.points == null ? null : Number(row.points)
         if (q && pts != null) { revealed[q.id] = { points: pts, max }; localStorage.setItem(`avslojat-${me.team_id}`, JSON.stringify(revealed)) }
         const f = row?.final
@@ -492,7 +493,9 @@ function teamView(app, me, user) {
         const ans = f == null ? 'Blankt' : d.kind === 'mc' ? f : d.layout ? (f.some(Boolean) ? segL(f) : 'Blankt') : (f.filter(Boolean).join(' · ') || 'Blankt')
         const facit = d.kind === 'mc' ? d.facit : d.layout ? segL(d.facit) : (d.facit || []).join(' · ')
         const cls = pts == null ? 'wait' : pts >= max ? 'right' : pts > 0 ? 'half' : 'wrong'
-        const msg = pts == null ? 'Värdarna rättar fortfarande' : pts >= max ? `Rätt! +${fx(pts)} p` : pts > 0 ? `Delvis rätt, +${fx(pts)} p` : 'Tyvärr, 0 p'
+        const msg = pts == null ? 'Värdarna rättar fortfarande'
+          : brain ? (pts >= max + brainBonus(d.layout) && pts > 0 ? `🎉 JACKPOT! Alla rätt, +${fx(pts)} p` : pts > 0 ? `+${fx(pts)} p` : 'Tyvärr, 0 p')
+          : pts >= max ? `Rätt! +${fx(pts)} p` : pts > 0 ? `Delvis rätt, +${fx(pts)} p` : 'Tyvärr, 0 p'
         top = `<div class="reveal ${cls}" data-k="${esc(d.label)}:${pts}">
           <div class="ql">${esc(q ? qlabel(q) : d.label)}</div>
           ${d.layout?.pin ? pinBoardHTML(d.layout, d.facit, f?.length ? [{ label: 'Ert svar', x: f[0], y: f[1], cls }] : []) : `<p class="rl">Rätt svar</p><div class="rfacit">${esc(facit)}</div>`}
@@ -520,6 +523,25 @@ function teamView(app, me, user) {
     drawTimer(q)
     const isCap = captainId() === me.member_id
     const a = S.answers[q.id] || { vals: [], approved_by: [], locked_at: null }
+    if (isBrain(q)) {
+      const locked = !!a.locked_at, { vals, owners } = brainView(q), n = vals.filter(v => String(v).trim()).length, max = q.layout.brain.max
+      $(`o-${q.id}`).innerHTML = brainListHTML(q, vals, owners, { me: me.member_id, nameOf, locked })
+      const form = $(`c-${q.id}`).querySelector('.brainform'), full = !!max && n >= max
+      form.hidden = locked
+      $(`bb-${q.id}`).disabled = full
+      $(`bi-${q.id}`).placeholder = full ? 'Listan är full' : 'Skriv ett förslag'
+      $(`bc-${q.id}`).textContent = max ? `${n} av ${max} förslag${full ? ' · Fullt! Ta bort ett av dina för att kasta in ett nytt.' : ''}` : n ? `${n} ${n === 1 ? 'förslag' : 'förslag'}` : ''
+      $(`bc-${q.id}`).classList.toggle('full', full)
+      if (locked) { st.innerHTML = `<span class="ok">Låst: ${n} ${n === 1 ? 'förslag' : 'förslag'} (${esc(a.locked_reason)}).</span>`; bt.innerHTML = ''; return }
+      if (!n) { st.textContent = EMPTY_BRAIN; bt.innerHTML = ''; return }
+      const act = active(), ok = act.filter(m => (a.approved_by || []).includes(m.id))
+      st.textContent = `Klara: ${ok.length} av ${act.length}${ok.length ? ' (' + ok.map(m => m.id === me.member_id ? 'du' : m.name).join(', ') + ')' : ''}. Listan låses när alla är klara${isCap ? ' eller när du låser den.' : ' eller när kaptenen låser den.'}`
+      bt.innerHTML = ((a.approved_by || []).includes(me.member_id)
+        ? `<button class="sec" disabled>✓ Du är klar</button>`
+        : `<button class="pri" data-act="ok" data-q="${q.id}">✋ Jag är klar</button>`)
+        + (isCap ? `<button class="veto" data-act="veto" data-q="${q.id}">🔒 Lås listan</button>` : '')
+      return
+    }
     if (isSld(q) || isPin(q)) {
       const pin = isPin(q)
       const locked = !!a.locked_at, props = sldProps(q), mine = props.find(p => p.member_id === me.member_id)
@@ -751,6 +773,51 @@ function teamView(app, me, user) {
     addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp)
   })
 
+  // --- Kasta in: förslag som är på väg till databasen syns direkt, och borttagna försvinner direkt ---
+  const brainAdd = {}, brainDel = {}
+  function brainView(q) {
+    const a = S.answers[q.id] || {}, vals = [...(a.vals || [])], owners = [...(a.owners || [])]
+    for (const t of brainDel[q.id] || []) { const i = vals.findIndex((v, k) => v === t && owners[k] === me.member_id); if (i >= 0) { vals.splice(i, 1); owners.splice(i, 1) } }
+    for (const t of brainAdd[q.id] || []) if (!vals.some(v => v.toLowerCase() === t.toLowerCase())) { vals.push(t); owners.push(me.member_id) }
+    return { vals, owners }
+  }
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase() || (!!norm(a) && norm(a) === norm(b))
+  app.addEventListener('submit', async e => {
+    const form = e.target.closest('.brainform'); if (!form) return
+    e.preventDefault()
+    const qid = form.dataset.bq, q = S.questions.find(x => x.id === qid), inp = $(`bi-${qid}`)
+    const t = inp.value.trim().replace(/\s+/g, ' ').slice(0, 100)
+    if (!q || !t || S.answers[qid]?.locked_at) return
+    const { vals } = brainView(q), max = q.layout.brain.max
+    const dup = vals.find(v => same(v, t))
+    inp.value = ''; inp.focus()
+    if (dup) { toast(`"${dup}" finns redan i listan`); return }
+    if (max && vals.filter(v => String(v).trim()).length >= max) { toast(`Listan är full (${max} av ${max} förslag)`); return }
+    ;(brainAdd[qid] ??= []).push(t)
+    const a = S.answers[qid]; if (a) a.approved_by = (a.approved_by || []).filter(x => x !== me.member_id)
+    updateCard(q)
+    try {
+      const added = await call('brain_add', { p_question: qid, p_text: t })
+      const row = S.answers[qid] ??= { question_id: qid, vals: [], owners: [], approved_by: [], locked_at: null }
+      if (added && !(row.vals || []).some(v => v.toLowerCase() === t.toLowerCase())) { row.vals = [...(row.vals || []), t]; row.owners = [...(row.owners || []), me.member_id] }
+      if (added === false) toast(`"${t}" finns redan i listan`)
+    } catch {}
+    brainAdd[qid] = (brainAdd[qid] || []).filter(x => x !== t)
+    updateCard(q)
+  })
+  async function brainRemove(q, t) {
+    const a = S.answers[q.id]
+    if (!a || t == null || !(a.vals || []).some((v, j) => v === t && a.owners?.[j] === me.member_id)) return
+    ;(brainDel[q.id] ??= []).push(t); updateCard(q)
+    try {
+      await call('brain_remove', { p_question: q.id, p_text: t })
+      const k = (a.vals || []).findIndex((v, j) => v === t && a.owners?.[j] === me.member_id)
+      if (k >= 0) { a.vals = a.vals.filter((_, j) => j !== k); a.owners = a.owners.filter((_, j) => j !== k) }
+    } catch {}
+    brainDel[q.id] = (brainDel[q.id] || []).filter(x => x !== t)
+    updateCard(q)
+  }
+
   // --- Knappar ---
   app.addEventListener('click', async e => {
     const b = e.target.closest('[data-act]')
@@ -769,6 +836,7 @@ function teamView(app, me, user) {
       b.disabled = false; drawHeader(); updateAll(); return
     }
     if (b.dataset.act === 'sstep') { const p = sldProps(q).find(x => x.member_id === me.member_id); if (p) sldSet(q, [Number(p.vals[0]) + q.layout.slider.step * +b.dataset.d]); return }
+    if (b.dataset.act === 'bdel') { brainRemove(q, b.dataset.t); return }
     if (b.dataset.act === 'up' || b.dataset.act === 'down') { const i = +b.dataset.i; ordSet(q, move(ordCur(q), i, i + (b.dataset.act === 'up' ? -1 : 1))); return }
     b.disabled = true
     try {

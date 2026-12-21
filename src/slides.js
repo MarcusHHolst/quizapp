@@ -94,8 +94,9 @@ export const QTYPES = [
   ['seg', '▦', 'Segment', 'Ett rutnät av rutor, t.ex. 8 låtar med artist och låt'],
   ['ord', '↕️', 'Ordning', 'Laget sorterar saker i rätt ordning'],
   ['sld', '🎚️', 'Reglage', 'Laget gissar ett tal, t.ex. ett årtal, på ett reglage'],
-  ['pin', '📍', 'Fäst svar', 'Laget sätter en nål på en bild, t.ex. en karta']]
-export const ORD_MAX = 10
+  ['pin', '📍', 'Fäst svar', 'Laget sätter en nål på en bild, t.ex. en karta'],
+  ['brain', '💡', 'Kasta in', 'Laget kastar in hur många förslag som helst, t.ex. artisterna i kakafonin. En poäng per träff']]
+export const ORD_MAX = 10, BRAIN_MAX = 50
 export const SEG_MAX_ROWS = 10, SEG_MAX_COLS = 4
 // Sant/falskt är ett flerval med två fasta alternativ, så lagen och rättningen behandlar det som flerval
 export const TF = ['Sant', 'Falskt']
@@ -106,6 +107,7 @@ export const blankQ = (kind = 'text', label = '') => kind === 'mc'
   : kind === 'pin' ? { kind: 'pin', label, fields: [], options: [], facit: '', img: '', ar: 0.75, x: null, y: null, green: 4, yellow: 10 }
   : kind === 'sld' ? { kind: 'sld', label, fields: [], options: [], facit: '', min: 1950, max: 2025, step: 1, unit: '', answer: '', green: 0, yellow: 2 }
   : kind === 'ord' ? { kind: 'ord', label, fields: [], options: [], facit: '', items: ['', '', ''], all: false }
+  : kind === 'brain' ? { kind: 'brain', label, fields: [], options: [], facit: '', items: ['', '', ''], max: '', bonus: 1 }
   : kind === 'seg' ? segFix({ kind: 'seg', label, fields: [], options: [], cols: ['Artist', 'Låt'], rows: 8, any: true, facit: [] })
   : { kind: 'text', label, fields: ['Svar'], facit: [''], options: [] }
 // Segment: se till att facit är ett rutnät med rätt antal rader och kolumner
@@ -131,6 +133,13 @@ export function deckToQuiz(q) {
     const n = (x, d) => { const v = Number(String(x ?? '').replace(',', '.')); return String(x ?? '').trim() !== '' && Number.isFinite(v) ? v : d }
     return { kind: 'text', label: q.label, fields: ['Svar'], options: [], facit: [n(q.answer, null), n(q.green, 0), n(q.yellow, 0)],
       layout: { slider: { min: n(q.min, 0), max: n(q.max, 100), step: n(q.step, 1) || 1, unit: String(q.unit || '').trim() } } }
+  }
+  if (q.kind === 'brain') {
+    // Kasta in: facit är listan med alla rätta svar. Tom spärr = obegränsat antal förslag.
+    const n = x => { const v = Number(String(x ?? '').replace(',', '.')); return String(x ?? '').trim() !== '' && Number.isFinite(v) ? v : null }
+    const mx = n(q.max)
+    return { kind: 'text', label: q.label, fields: ['Svar'], options: [], facit: (q.items || []).map(x => String(x).trim()).filter(Boolean),
+      layout: { brain: { max: mx == null ? null : Math.round(mx), bonus: n(q.bonus) ?? 0 } } }
   }
   if (q.kind === 'ord') {
     const items = (q.items || []).map(x => String(x).trim()).filter(Boolean)
@@ -209,6 +218,7 @@ export function slidesFromQuiz(rounds) {
       s.q = q.layout?.pin ? { kind: 'pin', label, fields: [], options: [], facit: '', img: q.layout.pin.img, ar: q.layout.pin.ar, x: q.facit[0], y: q.facit[1], green: q.facit[2], yellow: q.facit[3] }
         : q.layout?.slider ? { kind: 'sld', label, fields: [], options: [], facit: '', ...q.layout.slider, answer: q.facit[0], green: q.facit[1], yellow: q.facit[2] }
         : q.layout?.order ? { kind: 'ord', label, fields: [], options: [], facit: '', items: [...q.facit], all: !!q.layout.all }
+        : q.layout?.brain ? { kind: 'brain', label, fields: [], options: [], facit: '', items: [...q.facit], max: q.layout.brain.max ?? '', bonus: q.layout.brain.bonus ?? 0 }
         : q.layout ? segFix({ kind: 'seg', label, fields: [], options: [], cols: [...q.layout.cols], rows: q.layout.rows, any: !!q.layout.any,
             facit: Array.from({ length: q.layout.rows }, (_, r) => q.facit.slice(r * nc, r * nc + nc)) })
         : q.kind === 'mc' ? { kind: deckQ(q), label, fields: [], facit: q.facit, options: [...q.options] }

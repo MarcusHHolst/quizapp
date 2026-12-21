@@ -3,7 +3,7 @@
 import QRCode from 'qrcode'
 import { sb } from './supabase.js'
 import { esc } from './ui.js'
-import { fx, lines, sldFmt } from './grade.js'
+import { fx, lines, sldFmt, brainMatch, brainBonus } from './grade.js'
 import { pinBoardHTML } from './qcards.js'
 import { flagSVG } from './flag.js'
 import { showSlideIn, activateVideos, controlVideo, setVideoVolume } from './slides.js'
@@ -11,7 +11,7 @@ import { bigScreenChrome } from './screen.js'
 import { cameraReceiver } from './camera.js'
 import { createHarbor } from './harbor.js'
 import { reactionStream } from './reactions.js'
-import { fetchTimers, timerState, secsLeft, fmtSecs, shipBell, unlockAudio } from './timer.js'
+import { fetchTimers, timerState, secsLeft, fmtSecs, shipBell, unlockAudio, fanfare } from './timer.js'
 
 export async function bigScreen(app, quizCode) {
   document.body.classList.add('big')
@@ -72,7 +72,10 @@ export async function bigScreen(app, quizCode) {
       return
     }
     lastSlide = null; lastSlideKey = null
+    jackAt = null
     app.innerHTML = `<div class="${fresh ? 'anim' : ''}">${draw(data)}</div>`
+    // Jackpot på Kasta in: fanfar när lagets rad dyker upp
+    if (fresh && jackAt != null) { const at = jackAt; setTimeout(() => { if (!fanfare()) needSound() }, at * 1000) }
   }
 
   // Lagens flaggor (lag utan egen flagga får en utifrån namnet)
@@ -164,6 +167,22 @@ export async function bigScreen(app, quizCode) {
           ${d.rows.map((r, i) => { const p = pts(r)
             return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${tf(r.team)}${esc(r.team)}</b><span>${has(r) ? esc(sldFmt(d.layout, r.final[0])) : 'Blankt'}</span><b>${p == null ? '' : (p >= 1 ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}`
       }
+      // Kasta in: facit ett i taget, med flaggorna på lagen som hade just det. Sedan lagens poäng, och fanfar vid jackpot.
+      if (d.layout?.brain) {
+        const facit = d.facit || [], N = facit.length, bonus = brainBonus(d.layout), per = N > 12 ? 0.5 : 0.8
+        const got = d.rows.map(r => brainMatch((r.final || []).filter(x => String(x).trim()), facit).hits)
+        const tEnd = 0.8 + N * per + 0.4
+        const pts = r => r.points == null ? null : Number(r.points)
+        const jack = r => { const p = pts(r); return p != null && p > 0 && p >= N + bonus }
+        const cls = p => p == null ? '' : p >= N ? 'right' : p > 0 ? 'half' : 'wrong'
+        const first = d.rows.findIndex(jack)
+        if (first >= 0) jackAt = tEnd + first * 0.6
+        return `<div class="brainrev"><p class="sub">${esc(d.label.replace(/^Fråga \d+ · /, ''))}</p>
+          <ol class="bfacit${N > 12 ? ' c3' : N > 4 ? ' c2' : ''}">${facit.map((f, j) => `<li style="animation-delay:${0.8 + j * per}s"><span>${esc(f)}</span><span class="bwho">${d.rows.filter((_, i) => got[i][j] >= 0).map(r => tf(r.team, 'fchip')).join('')}</span></li>`).join('')}</ol>
+          ${d.rows.map((r, i) => { const p = pts(r), has = (r.final || []).some(x => String(x).trim())
+            return `<div class="ra ${cls(p)}${jack(r) ? ' jack' : ''}" style="animation-delay:${tEnd + i * 0.6}s"><b>${tf(r.team)}${esc(r.team)}</b><span>${!has ? 'Blankt' : jack(r) ? '🎉 JACKPOT! Alla rätt' : p == null ? '' : `${fx(Math.min(p, N))} av ${N} rätt`}</span><b>${p == null ? '' : (p >= N ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}
+          ${first >= 0 ? `<div class="confetti jackconf">${confettiHTML(jackAt)}</div>` : ''}</div>`
+      }
       // Segment: facit som en numrerad lista, och för lagen bara hur många rutor de fick rätt
       if (d.layout) {
         const pts = r => r.points == null ? null : Number(r.points)
@@ -188,6 +207,12 @@ export async function bigScreen(app, quizCode) {
     }
     return ''
   }
+
+  let jackAt = null   // när fanfaren ska spelas (sekunder efter att avslöjandet ritats), eller null
+  const confettiHTML = start => Array.from({ length: 90 }, (_, i) => {
+    const c = ['#ffcf33', '#ffffff', '#ff5c7a', '#5fd39b', '#7ab8ff'][i % 5]
+    return `<i style="left:${Math.random() * 100}%;background:${c};animation-delay:${start + Math.random() * 1.5}s;animation-duration:${3 + Math.random() * 3}s;transform:rotate(${Math.random() * 360}deg)"></i>`
+  }).join('')
 
   // Prispallen: 3:e plats först, sedan 2:a, sedan trumvirvel och vinnaren med konfetti
   function podium(rows) {

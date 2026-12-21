@@ -2,7 +2,7 @@
 import QRCode from 'qrcode'
 import { sb } from './supabase.js'
 import { esc, nice, toast, call } from './ui.js'
-import { suggest, fx, show, lines, linesTxt, isSeg, isSld, isPin, sldFmt } from './grade.js'
+import { suggest, fx, show, lines, linesTxt, isSeg, isSld, isPin, isBrain, brainBonus, maxPoints, sldFmt } from './grade.js'
 import { pinBoardHTML } from './qcards.js'
 import { flagSVG } from './flag.js'
 import { listQuizzes } from './editor.js'
@@ -278,7 +278,7 @@ async function hostView(app, quizCode, user) {
     const focusId = qs.find(q => !done(q))?.id   // frågan som är aktuell just nu
     const open = qs.map((q, i) => {
       const facit = S.facit[r.id]?.[q.id]
-      const mx = q.kind === 'text' && !isPin(q) ? q.fields.length : 1, steps = []
+      const mx = isBrain(q) ? maxPoints(q, facit) : q.kind === 'text' && !isPin(q) ? q.fields.length : 1, steps = []
       for (let x = 0; x <= mx; x += 0.5) steps.push(x)
       const shown = disp.mode === 'reveal' && disp.question === q.id
       const locked = done(q) && !unlocked[q.id]
@@ -291,6 +291,7 @@ async function hostView(app, quizCode, user) {
           const g = grade(t, q), s = suggest(q, g?.final ?? null, facit)
           const cur = g?.graded ? Number(g.points) : null
           if (isSeg(q)) return segGrade(q, t, g, s, cur, mx, locked)
+          if (isBrain(q)) return brainGrade(q, t, g, s, cur, mx, locked, facit || [])
           return `<div class="gr"><div><b>${esc(t.name)}</b><div>${esc(show(q, g?.final ?? null))}</div>
               <small>${g?.graded ? 'Rättat' : `Förslag: ${fx(s.points)} p`}${s.note && s.note !== 'Blankt' ? ' · ' + esc(s.note) : ''}</small></div>
             <div class="pts">${steps.map(x => `<button class="${x === cur ? 'on' : ''}${!g?.graded && x === s.points ? ' sug' : ''}" data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${x}" aria-label="${fx(x)} poäng" ${locked ? 'disabled' : ''}>${fx(x)}</button>`).join('')}</div></div>`
@@ -328,6 +329,23 @@ async function hostView(app, quizCode, user) {
     return `<div class="gr segr"><div><b>${esc(t.name)}</b> <small>${g?.graded ? 'Rättat' : `Förslag: ${fx(s.points)} p`}${s.note && s.note !== 'Blankt' ? ' · ' + esc(s.note) : ''}</small>${grid}</div>
       <div class="segpts"><button data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${Math.max(0, shown - 0.5)}" aria-label="Ta bort en halv poäng" ${locked || shown <= 0 ? 'disabled' : ''}>−½</button>
         <b class="${g?.graded ? '' : 'sug'}">${fx(shown)} <small>av ${mx}</small></b>
+        <button data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${Math.min(mx, shown + 0.5)}" aria-label="Lägg till en halv poäng" ${locked || shown >= mx ? 'disabled' : ''}>+½</button></div></div>`
+  }
+
+  // Kasta in: lagets förslag som brickor (grönt träff, gult stavfel, rött miss). Klicka på en bricka för att
+  // ge eller ta bort dess poäng. När alla rätt i facit är tagna läggs jackpot-bonusen till av sig själv.
+  function brainGrade(q, t, g, s, cur, mx, locked, facit) {
+    const list = s.list || [], m = s.brain || { of: [] }, over = segOver(t, q), shown = cur ?? s.points
+    const good = list.map((_, i) => over[i] ?? m.of[i] >= 0), n = Math.min(facit.length, good.filter(Boolean).length)
+    const missing = facit.filter((_, j) => !(m.hits?.[j] >= 0))
+    const chips = !list.length ? '<div class="mut">Blankt</div>' : `<div class="bchips">${list.map((v, i) => {
+      const typo = m.of[i] >= 0 && over[i] == null && (m.typo || []).includes(i)
+      return `<button class="sgc ${good[i] ? (typo ? 'typo' : 'ok') : 'no'}" data-act="braincell" data-t="${t.id}" data-q="${q.id}" data-k="${i}" data-good="${good[i] ? 1 : 0}" data-cur="${shown}" data-n="${n}"
+        title="${m.of[i] >= 0 ? 'Facit: ' + esc(facit[m.of[i]]) : 'Finns inte i facit'}" ${locked ? 'disabled' : ''}>${esc(v)}</button>` }).join('')}</div>`
+    return `<div class="gr segr"><div><b>${esc(t.name)}</b> <small>${g?.graded ? 'Rättat' : `Förslag: ${fx(s.points)} p`}${s.note && s.note !== 'Blankt' ? ' · ' + esc(s.note) : ''}</small>${chips}
+        ${list.length && missing.length && missing.length < facit.length ? `<small class="mut">Saknas: ${missing.map(esc).join(', ')}</small>` : ''}</div>
+      <div class="segpts"><button data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${Math.max(0, shown - 0.5)}" aria-label="Ta bort en halv poäng" ${locked || shown <= 0 ? 'disabled' : ''}>−½</button>
+        <b class="${g?.graded ? '' : 'sug'}">${fx(shown)} <small>av ${fx(mx)}</small></b>
         <button data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${Math.min(mx, shown + 0.5)}" aria-label="Lägg till en halv poäng" ${locked || shown >= mx ? 'disabled' : ''}>+½</button></div></div>`
   }
 
@@ -510,6 +528,20 @@ async function hostView(app, quizCode, user) {
       if (d.media) delete d.media   // en gammal video ska inte starta igen när vi kommer tillbaka
       quiz.display = d; render()
       try { await call('set_display', { p_quiz: quiz.id, p_display: d }) } catch {}
+      await load(); render(); return
+    }
+    if (act === 'braincell') {
+      const t = S.teams.find(x => x.id === b.dataset.t), q = S.questions.find(x => x.id === b.dataset.q)
+      const facit = S.facit[q.round_id]?.[q.id] || [], N = facit.length, mx = maxPoints(q, facit), bonus = brainBonus(q.layout)
+      const good = b.dataset.good === '1', k = b.dataset.k, n = Number(b.dataset.n), n2 = Math.min(N, Math.max(0, n + (good ? -1 : 1)))
+      const o = segOver(t, q); o[k] = !good; localStorage.setItem(segKey(t, q), JSON.stringify(o))
+      // En poäng per träff, och jackpot-bonusen följer med när alla rätt är tagna
+      let v = Number(b.dataset.cur) + (n2 - n)
+      if (n2 === N && n < N) v += bonus
+      if (n === N && n2 < N) v -= bonus
+      v = Math.max(0, Math.min(mx, v))
+      b.disabled = true
+      try { await call('set_points', { p_team: t.id, p_question: q.id, p_points: v }) } catch {}
       await load(); render(); return
     }
     if (act === 'segcell') {

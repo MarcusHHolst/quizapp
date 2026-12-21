@@ -54,3 +54,24 @@ export function shipBell() {
   strike(t); strike(t + 0.42)
   return ctx.state === 'running'
 }
+
+// Fanfar när ett lag tar jackpot på Kasta in: ta-ta-ta-taaa i mässing. Också den räknas fram i webbläsaren.
+export function fanfare() {
+  unlockAudio()
+  if (!ctx) return false
+  const out = ctx.createGain(); out.gain.value = 0.22; out.connect(ctx.destination)
+  const note = (f, at, len) => {
+    for (const det of [-6, 6]) {
+      const o = ctx.createOscillator(), g = ctx.createGain(), lp = ctx.createBiquadFilter()
+      o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det
+      lp.type = 'lowpass'; lp.frequency.setValueAtTime(900, at); lp.frequency.linearRampToValueAtTime(2600, at + 0.06)
+      g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.5, at + 0.03)
+      g.gain.setValueAtTime(0.5, at + len - 0.08); g.gain.exponentialRampToValueAtTime(0.0001, at + len + 0.25)
+      o.connect(lp); lp.connect(g); g.connect(out); o.start(at); o.stop(at + len + 0.3)
+    }
+  }
+  const t = ctx.currentTime + 0.05, G4 = 392, C5 = 523.25, E5 = 659.25, G5 = 783.99, C6 = 1046.5
+  note(G4, t, 0.14); note(C5, t + 0.16, 0.14); note(E5, t + 0.32, 0.14); note(G5, t + 0.48, 0.34); note(E5, t + 0.86, 0.14); note(G5, t + 1.02, 0.14)
+  note(C6, t + 1.18, 1.1); note(G5, t + 1.18, 1.1); note(E5, t + 1.18, 1.1)
+  return ctx.state === 'running'
+}

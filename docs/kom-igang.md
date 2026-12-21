@@ -176,3 +176,9 @@ När flaggan är klar trycker kaptenen **🏴‍☠️ Hissa flaggan, vi är red
 Flaggorna är större på rundstatus, ställningen och prispallen.
 
 **Reaktioner:** alla i lagen har en rad med ❤️ 👍 😂 🔥 👏 längst ner i mobilen. Reaktionerna flyter upp längs högerkanten på storbilden och tonar bort. Varje telefon kan skicka en reaktion varannan sekund, och knappen **Reaktioner På/Av** under Lag i Kör quiz stänger av dem för alla. Reaktionerna sparas inte, de går direkt via Supabase Realtime.
+
+## Kasta in (brainstorm-frågan)
+
+`supabase/migrations/028_kasta_in.sql` ska köras. Den lägger till frågetypen 💡 **Kasta in**, t.ex. för kakafonin. Alla i laget kastar in ett förslag i taget i en gemensam lista. Bara den som skrev ett förslag kan ta bort det. Laget är klart när alla har tryckt **Jag är klar** eller när kaptenen trycker **Lås listan**.
+
+I presentationens panel skriver du alla rätta svar som en lista. Varje träff ger 1 p (stavfel godkänns som vanligt), fel gissningar ger 0. Du kan sätta en **jackpot-bonus** för alla rätt och en **spärr** för hur många förslag ett lag får kasta in (tomt = obegränsat). Vid rättningen syns lagets förslag som brickor, och du klickar på en bricka för att ge eller ta bort dess poäng. På storbilden kommer facit ett i taget med flaggorna på lagen som hade det, och en jackpot får fanfar och konfetti.
