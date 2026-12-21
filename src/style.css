@@ -167,7 +167,7 @@ select{font:inherit;font-size:16px;min-height:40px;padding:6px 10px;border:2px s
 .c-right .cpts{color:var(--grn)}
 /* Avslöjande på storbilden */
 body.big .ra{align-items:center;border-radius:1vw;padding:1vw 1.5vw;margin:.8vw 0;border:0;background:#ffffff14}
-body.big .ra.right{background:#14894f}
+body.big .ra.right{background:#14894f;color:#fff}
 body.big .ra.half{background:#b7791f}
 body.big .ra.wrong{background:#ffffff10;color:#ffd7de}
 body.big .ra.right b:last-child,body.big .ra.half b:last-child{color:#fff}
@@ -952,6 +952,14 @@ ol.bqueue li.right{background:#1f8a5233}
 .rnow .bzpanel{flex:1 1 100%;width:100%}
 .bzjudge .bzok{background:#1f8a52;color:#fff}
 .bzjudge .bzno{background:var(--red);color:#fff}
+
+/* En fråga som är sin egen runda: kompaktare ruta i Kör quiz, och kryssrutan "Hör till rundan" i presentatören */
+.box.solo{padding:12px 16px;margin:10px 0}
+.box.solo h2{font-size:20px}
+.box.solo>p{margin:6px 0 0}
+.qpanel .chk{display:flex;gap:8px;align-items:center;font-weight:700;color:var(--ink)}
+.qpanel .chk input{width:auto;min-height:0;flex:none}
+.older{margin:20px 0 8px}
 
 /* Facit del för del i mobilen: alltid ✓ ½ ✗ bredvid färgen, så att det syns även för den som är färgblind */
 .fparts{list-style:none;margin:6px 0;padding:0;display:flex;flex-direction:column;gap:5px;color:var(--ink);font-size:17px}

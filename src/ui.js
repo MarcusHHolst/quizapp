@@ -1,5 +1,6 @@
 // Små hjälpfunktioner som både lagets vy och värdvyn använder
 import { sb } from './supabase.js'
+import { stripNo } from './numbers.js'
 
 // Gör text ofarlig innan den sätts in i sidan
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
@@ -26,7 +27,7 @@ export async function call(fn, args) {
 }
 
 // Frågans rubrik med nummer, t.ex. "Fråga 2 · Vem sjöng Euphoria?"
-export const qlabel = q => /^Fråga \d+/.test(q.label) ? q.label : `Fråga ${q.position} · ${q.label}`
+export const qlabel = q => `Fråga ${q.nr ?? q.position} · ${stripNo(q.label)}`
 
 // En lätt vibb när man trycker på en viktig knapp. Fungerar på Android; iPhone tillåter inte vibration från webbsidor och gör då ingenting.
 let lastVibe = 0

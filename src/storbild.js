@@ -12,6 +12,7 @@ import { cameraReceiver } from './camera.js'
 import { createHarbor } from './harbor.js'
 import { reactionStream } from './reactions.js'
 import { fetchTimers, timerState, secsLeft, fmtSecs, shipBell, unlockAudio, fanfare, teamSound, wrongBuzz } from './timer.js'
+import { numberQuestions, revealedQuestion, findRevealed, stripNo } from './numbers.js'
 import { fetchBuzz, listenBuzz, buzzInfo, queueOf, fmtMs } from './buzz.js'
 
 export async function bigScreen(app, quizCode) {
@@ -32,6 +33,12 @@ export async function bigScreen(app, quizCode) {
     if (quizId) { if (data.mode === 'slide' || data.mode === 'reveal') await loadBuzz(); drawBuzz() }
     if (data.quiz_id) loadTimers(data.quiz_id)
     if (data.quiz_id && data.mode !== 'slide' && data.mode !== 'camera') await loadFlags(data.quiz_id)
+    // Avslöjandet: ta reda på vilken fråga det är, så att rätt nummer syns
+    if (data.mode === 'reveal') {
+      const [, qid] = await Promise.all([loadQs(data.quiz_id), revealedQuestion(data.quiz_id)])
+      data.qid = qid
+      const q = findRevealed(allQs, data); data.nr = q?.nr; data.qid = q?.id
+    }
     const key = JSON.stringify(data) + JSON.stringify(teamList)
     if (key === last) return
     last = key
@@ -39,8 +46,8 @@ export async function bigScreen(app, quizCode) {
     if (!quizId) { quizId = data.quiz_id; listen(); startReactions(); startBuzz(); cameraReceiver(quizId, camVideo, s => camView.classList.toggle('live', s === 'connected')) }
     if (!qr) qr = await QRCode.toDataURL(`${location.origin}/${quizCode !== 'test' ? '?quiz=' + quizCode : ''}`, { margin: 1, width: 600 })
     // Animera bara när en ny fråga avslöjas, inte varje gång en poäng ändras
-    const fresh = data.mode === 'reveal' && data.label !== lastQ
-    lastQ = data.mode === 'reveal' ? data.label : null
+    const fresh = data.mode === 'reveal' && (data.qid || data.label) !== lastQ
+    lastQ = data.mode === 'reveal' ? data.qid || data.label : null
     // Kameran ligger ovanpå allt. Slajden töms så att en video under inte spelar vidare.
     document.body.classList.toggle('cammode', data.mode === 'camera')
     if (data.mode === 'camera') {
@@ -130,6 +137,8 @@ export async function bigScreen(app, quizCode) {
     document.addEventListener('keydown', () => h.remove(), { once: true })
   }
 
+  // Frågan med sitt nummer, t.ex. "Fråga 7 · Vem sjöng Euphoria?"
+  const qtitle = d => `${d.nr ? `Fråga ${d.nr} · ` : ''}${stripNo(d.label)}`
   function draw(d) {
     if (d.mode === 'lobby') {
       // Lag som har hissat flaggan guppar i hamnen (se harbor.js). Här syns bara de som inte är klara än.
@@ -151,7 +160,7 @@ export async function bigScreen(app, quizCode) {
       // Fäst svar: bilden med ringarna och lagens nålar
       if (d.layout?.pin) {
         const pts = r => r.points == null ? null : Number(r.points), cls = p => p == null ? '' : p >= 1 ? 'right' : p > 0 ? 'half' : 'wrong'
-        return `<p class="sub">${esc(d.label.replace(/^Fråga \d+ · /, ''))}</p>
+        return `<p class="sub">${esc(qtitle(d))}</p>
           <div class="bpin">${pinBoardHTML(d.layout, d.facit, d.rows.map((r, i) => ({ label: r.team, x: r.final?.[0], y: r.final?.[1], cls: cls(pts(r)), delay: 0.8 + i * 0.6 })))}
           <div>${d.rows.map((r, i) => { const p = pts(r)
             return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${tf(r.team)}${esc(r.team)}</b><span>${r.final?.length ? '' : 'Blankt'}</span><b>${p == null ? '' : (p >= 1 ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}</div></div>`
@@ -163,7 +172,7 @@ export async function bigScreen(app, quizCode) {
         const band = (lo, hi, c) => `<div class="bsband ${c}" style="left:${pc(lo)}%;width:${pc(hi) - pc(lo)}%"></div>`
         const pts = r => r.points == null ? null : Number(r.points), cls = p => p == null ? '' : p >= 1 ? 'right' : p > 0 ? 'half' : 'wrong'
         const has = r => r.final != null && r.final[0] != null && r.final[0] !== ''
-        return `<p class="sub">${esc(d.label.replace(/^Fråga \d+ · /, ''))}</p><div class="facit">${esc(sldFmt(d.layout, f))}</div>
+        return `<p class="sub">${esc(qtitle(d))}</p><div class="facit">${esc(sldFmt(d.layout, f))}</div>
           <div class="bsld">${band(f - y, f + y, 'y')}${band(f - g, f + g, 'g')}<div class="bsf" style="left:${pc(f)}%"></div>
             ${d.rows.filter(has).map((r, i) => `<div class="bsm ${cls(pts(r))}" style="left:${pc(r.final[0])}%;--k:${i % 3};animation-delay:${0.8 + i * 0.6}s"><span>${esc(r.team)}</span></div>`).join('')}</div>
           <div class="bsends"><span>${esc(sldFmt(d.layout, sl.min))}</span><span>${esc(sldFmt(d.layout, sl.max))}</span></div>
@@ -180,7 +189,7 @@ export async function bigScreen(app, quizCode) {
         const cls = p => p == null ? '' : p >= N ? 'right' : p > 0 ? 'half' : 'wrong'
         const first = d.rows.findIndex(jack)
         if (first >= 0) jackAt = tEnd + first * 0.6
-        return `<div class="brainrev"><p class="sub">${esc(d.label.replace(/^Fråga \d+ · /, ''))}</p>
+        return `<div class="brainrev"><p class="sub">${esc(qtitle(d))}</p>
           <ol class="bfacit${N > 12 ? ' c3' : N > 4 ? ' c2' : ''}">${facit.map((f, j) => `<li style="animation-delay:${0.8 + j * per}s"><span>${esc(f)}</span><span class="bwho">${d.rows.filter((_, i) => got[i][j] >= 0).map(r => tf(r.team, 'fchip')).join('')}</span></li>`).join('')}</ol>
           ${d.rows.map((r, i) => { const p = pts(r), has = (r.final || []).some(x => String(x).trim())
             return `<div class="ra ${cls(p)}${jack(r) ? ' jack' : ''}" style="animation-delay:${tEnd + i * 0.6}s"><b>${tf(r.team)}${esc(r.team)}</b><span>${!has ? 'Blankt' : jack(r) ? '🎉 JACKPOT! Alla rätt' : p == null ? '' : `${fx(Math.min(p, N))} av ${N} rätt`}</span><b>${p == null ? '' : (p >= N ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}
@@ -188,11 +197,11 @@ export async function bigScreen(app, quizCode) {
       }
       // Snabbhetsfrågan: facit, och lagen i den ordning de drog i spaken, med tid och rätt/fel
       if (d.layout?.buzz) {
-        const bq = buzzQs.find(x => x.label === d.label), queue = bq ? queueOf(B, bq.id) : []
+        const bq = findRevealed(buzzQs, d), queue = bq ? queueOf(B, bq.id) : []
         const pos = r => queue.findIndex(x => x.team_id === r.team_id)
         const rows = [...d.rows].sort((a, b) => (pos(a) < 0 ? 99 : pos(a)) - (pos(b) < 0 ? 99 : pos(b)))
         const pts = r => r.points == null ? null : Number(r.points), cls = p => p == null ? '' : p >= (Number(d.layout.buzz.pts) || 1) ? 'right' : p > 0 ? 'half' : 'wrong'
-        return `<p class="sub">${esc(d.label.replace(/^Fråga \d+ · /, ''))}</p>${d.facit?.[0] ? `<div class="facit">${esc(d.facit[0])}</div>` : ''}
+        return `<p class="sub">${esc(qtitle(d))}</p>${d.facit?.[0] ? `<div class="facit">${esc(d.facit[0])}</div>` : ''}
           ${rows.map((r, i) => { const p = pts(r), k = pos(r), m = queue[k]
             return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${tf(r.team)}${esc(r.team)}</b><span>${m ? `⚡ ${k + 1}:${k < 2 ? 'a' : 'e'} · ${fmtMs(m.ms)}${m.result === 'right' ? ' · Rätt' : m.result === 'wrong' ? ' · Fel' : ''}` : 'Drog inte'}${d.layout.buzz.mode === 'write' && r.final?.[0] ? ` · ”${esc(r.final[0])}”` : ''}</span><b>${p == null ? '' : (p >= (Number(d.layout.buzz.pts) || 1) ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}`
       }
@@ -200,7 +209,7 @@ export async function bigScreen(app, quizCode) {
       if (d.layout) {
         const pts = r => r.points == null ? null : Number(r.points)
         const cls = p => p == null ? '' : p >= max ? 'right' : p > 0 ? 'half' : 'wrong'
-        return `<p class="sub">${esc(d.label.replace(/^Fråga \d+ · /, ''))}</p>
+        return `<p class="sub">${esc(qtitle(d))}</p>
           <ol class="segfacit c${(d.facit || []).length > (d.layout.order ? 5 : 10) ? 2 : 1}">${lines(d.layout, d.facit).map(l => `<li>${esc(l)}</li>`).join('')}</ol>
           ${d.rows.map((r, i) => { const p = pts(r)
             return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${tf(r.team)}${esc(r.team)}</b><span>${r.final == null || !r.final.some(Boolean) ? 'Blankt' : p == null ? '' : `${fx(p)} av ${max} ${d.layout.order ? 'på rätt plats' : 'rätt'}`}</span><b>${p == null ? '' : (p >= max ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}`
@@ -208,7 +217,7 @@ export async function bigScreen(app, quizCode) {
       const facit = d.kind === 'mc' ? d.facit : (d.facit || []).join(' · ')
       const ans = f => f == null ? 'Blankt' : d.kind === 'mc' ? f : f.filter(Boolean).join(' · ') || 'Blankt'
       const cls = p => p == null ? '' : p >= max ? 'right' : p > 0 ? 'half' : 'wrong'
-      return `<p class="sub">${esc(d.label.replace(/^Fråga \d+ · /, ''))}</p><div class="facit">${esc(facit)}</div>
+      return `<p class="sub">${esc(qtitle(d))}</p><div class="facit">${esc(facit)}</div>
         ${d.rows.map((r, i) => { const p = r.points == null ? null : Number(r.points)
           return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${tf(r.team)}${esc(r.team)}</b><span>${esc(ans(r.final))}</span><b>${p == null ? '' : (p >= max ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}`
     }
@@ -250,7 +259,7 @@ export async function bigScreen(app, quizCode) {
   // ---------- Snabbhetsfrågan ----------
   // När frågeslajden visas ligger spaken och kön längst ner på storbilden. Drar ett lag hörs lagets eget ljud
   // och flaggan sveper in stort mitt på skärmen, sedan glider den ner i kön.
-  let shown = null, B = null, buzzQs = [], buzzTeams = [], qsAt = 0, seenBuzz = null, seenRes = null, seenFor = null
+  let shown = null, B = null, allQs = [], buzzQs = [], buzzTeams = [], qsAt = 0, seenBuzz = null, seenRes = null, seenFor = null
   const bbox = document.createElement('div'); bbox.id = 'buzzbox'; bbox.hidden = true
   const sweep = document.createElement('div'); sweep.id = 'buzzsweep'
   document.body.append(bbox, sweep)
@@ -258,15 +267,20 @@ export async function bigScreen(app, quizCode) {
     listenBuzz(quizId, async () => { await loadBuzz(); drawBuzz() }, 'spak-storbild')
     await loadBuzz(); drawBuzz()
   }
-  async function loadBuzz() {
+  // Quizets frågor med sina löpande nummer
+  async function loadQs(id) {
     // Frågorna och lagen hämtas om högst var 20:e sekund (de ändras sällan under kvällen)
     if (Date.now() - qsAt > 20000) {
       qsAt = Date.now()
-      const [r, t] = await Promise.all([sb.from('rounds').select('id, position, status').eq('quiz_id', quizId), sb.from('teams').select('id, name, flag').eq('quiz_id', quizId).order('created_at')])
+      const [r, t] = await Promise.all([sb.from('rounds').select('id, position, title, status').eq('quiz_id', id), sb.from('teams').select('id, name, flag').eq('quiz_id', id).order('created_at')])
       const rs = r.data || [], q = rs.length ? await sb.from('questions').select('id, round_id, position, label, layout').in('round_id', rs.map(x => x.id)) : { data: [] }
-      buzzQs = (q.data || []).filter(x => x.layout?.buzz).map(x => ({ ...x, r: rs.find(y => y.id === x.round_id)?.position }))
+      allQs = numberQuestions(rs, q.data || []).map(x => ({ ...x, r: rs.find(y => y.id === x.round_id)?.position }))
+      buzzQs = allQs.filter(x => x.layout?.buzz)
       buzzTeams = t.data || buzzTeams
     }
+  }
+  async function loadBuzz() {
+    await loadQs(quizId)
     const b = await fetchBuzz(quizId); if (b) B = b
   }
   const bName = id => buzzTeams.find(t => t.id === id)?.name || 'Ett lag'
@@ -274,7 +288,7 @@ export async function bigScreen(app, quizCode) {
   const bIdx = id => Math.max(0, buzzTeams.findIndex(t => t.id === id))
   function drawBuzz() {
     const ref = shown?.mode === 'slide' ? shown.slide?.ref : null
-    const q = ref?.q ? buzzQs.find(x => x.r === ref.r && x.position === ref.q) : null
+    const q = ref?.q ? buzzQs.find(x => ref.n ? x.nr === ref.n : x.r === ref.r && x.position === ref.q) : null
     if (!q) { bbox.hidden = true; seenFor = null; return }
     const I = buzzInfo(B, q.id)
     // Nya drag och nya beslut sedan förra gången: ljud och svep. Första gången för en fråga spelas inget upp.

@@ -11,6 +11,8 @@
 // Flerval: alternativen skiljs med "/" och det rätta har en * framför.
 // Tomma rader och rader som börjar med // hoppas över.
 
+import { stripNo, isSolo, soloTitle } from './numbers.js'
+
 export const EXAMPLE = `# Runda 1: Musikintro
 Låt och artist? = [Låt] Dancing Queen | [Artist] ABBA
 Vem sjöng Euphoria? = Loreen
@@ -19,8 +21,6 @@ Vilket år vann Loreen Eurovision med Euphoria? = 2010 / *2012 / 2014 / 2023
 # Runda 2: Film och tv
 Vilken serie kommer ljudet från? = [Serie] Twin Peaks
 `
-
-const stripNo = s => s.replace(/^Fråga \d+ · /, '')
 
 export function parse(text) {
   const rounds = [], errors = []
@@ -80,6 +80,12 @@ export function toText(rounds) {
 }
 
 // Det som skickas till databasen
+// En ensam fråga är sin egen runda och heter som sitt nummer i quizet
 export function toSave(rounds) {
-  return rounds.map(r => ({ title: r.title, questions: r.questions.map(({ kind, label, fields, options, facit, layout }) => ({ kind, label, fields, options, facit, ...(layout ? { layout } : {}) })) }))
+  let n = 0
+  return rounds.map(r => {
+    const title = isSolo(r.title, r.questions.length) ? soloTitle(n + 1) : r.title
+    n += r.questions.length
+    return { title, questions: r.questions.map(({ kind, label, fields, options, facit, layout }) => ({ kind, label, fields, options, facit, ...(layout ? { layout } : {}) })) }
+  })
 }

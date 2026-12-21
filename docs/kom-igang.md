@@ -195,3 +195,11 @@ I presentationens panel väljer du hur laget svarar:
 Spaken är låst tills ni trycker **⚡ Släpp spaken** i Kör quiz (rutan dyker upp när frågeslajden visas). Servern sätter tiden när draget kommer fram, så alla mäts med samma klocka. På storbilden hörs lagets eget ljud (kanonskott, mistlur, skeppsklocka, båtsmanspipa, gonggong, trumpetstöt, ångvissla, trumma, i den ordning lagen gick med) och flaggan sveper in stort, sedan syns kön längst ner: "👉 Kraken svarar", "❌ Fel! Nästa på tur: Skutan", "✅ Rätt! Skutan tar poängen". **♻️ Lås spaken och töm kön** börjar om om ni släppte den för tidigt.
 
 Fel ger alltid 0. Rätt ger frågans poäng (standard 1, ändras i panelen). I rättningen står varje lags plats och tid, och rutan **Egna** tar vilken poäng som helst mellan 0 och 10 (halva går bra), t.ex. en halv poäng för "nästan".
+
+## Rundstart är valfri, och frågorna numreras löpande
+
+Ingen migration behövs. En fråga som inte ligger under en rundstart är sin egen runda: den öppnas när den visas på storbilden och stängs när timern tar slut eller när du trycker **Stäng frågan**. En snabbhetsfråga väntar med att stängas tills laget som har turen är bedömt.
+
+Hör några frågor ihop, till exempel en kakafoni, lägger du en **rundstart** före dem. Då har lagen alla rundans frågor framme samtidigt, som förut. Rundan slutar vid nästa rundstart, eller vid den första frågan där du bockar ur **Hör till rundan** i panelen till höger.
+
+Frågorna heter Fråga 1, 2, 3 och så vidare genom hela quizet, oavsett rundor. Numren räknas om när du flyttar en slajd och är samma i presentationen, på storbilden, i mobilerna och i rättningen (`src/numbers.js`). Gamla presentationer får de nya numren första gången de öppnas.

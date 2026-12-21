@@ -2,21 +2,23 @@
 import { sb } from './supabase.js'
 import { esc, toast, call } from './ui.js'
 import { parse, toSave } from './quizformat.js'
+import { stripNo as strip, isSolo } from './numbers.js'
 
-const strip = s => s.replace(/^Fråga \d+ · /, '')
 const blankText = () => ({ kind: 'text', label: '', fields: ['Svar'], facit: [''], options: [] })
 const blankMc = () => ({ kind: 'mc', label: '', fields: [], facit: '', options: ['', '', ''] })
 
 // Vad som saknas innan det går att spara
 export function check(rounds) {
   const errs = []
-  if (!rounds.length) errs.push('Lägg till minst en runda')
+  if (!rounds.length) errs.push('Lägg till minst en fråga')
+  let n = 0   // frågans löpande nummer
   rounds.forEach((r, i) => {
+    const solo = r.solo || isSolo(r.title, r.questions.length)
     const R = r.title.trim() || `Runda ${i + 1}`
     if (!r.title.trim()) errs.push(`Runda ${i + 1} saknar namn`)
     if (!r.questions.length) errs.push(`${R} har inga frågor`)
-    r.questions.forEach((q, j) => {
-      const Q = `${R}, fråga ${j + 1}`
+    r.questions.forEach(q => {
+      const Q = solo ? `Fråga ${++n}` : `Fråga ${++n} (${R})`
       if (!q.label.trim()) errs.push(`${Q}: frågetexten saknas`)
       if (q.layout?.pin) {
         const [x, y, g, yl] = q.facit
@@ -145,7 +147,7 @@ export async function editorView(app, quiz) {
           <p class="mut hint">Klicka i rundeln framför det rätta svaret.</p>
           ${q.options.length < 6 && !started ? `<button class="link" data-a="oadd" ${at}>+ Ett alternativ till</button>` : ''}`
     return `<div class="eq">
-      <div class="eqhead"><b>Fråga ${j + 1}</b>
+      <div class="eqhead"><b>Fråga ${rounds.slice(0, i).reduce((s, r) => s + r.questions.length, 0) + j + 1}</b>
         <div class="seg">${started ? `<span class="mut">${q.kind === 'mc' ? 'Flerval' : 'Fritext'}</span>` : `
           <button class="${q.kind === 'text' ? 'on' : ''}" data-a="kind" data-k="text" ${at}>Fritext</button>
           <button class="${q.kind === 'mc' ? 'on' : ''}" data-a="kind" data-k="mc" ${at}>Flerval</button>`}</div>
