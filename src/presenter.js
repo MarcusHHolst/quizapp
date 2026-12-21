@@ -7,7 +7,7 @@ import { snapshot, diffOps, applyOps } from './deckops.js'
 import { createCollab } from './collab.js'
 import { check, clean } from './editor.js'
 import { toSave } from './quizformat.js'
-import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, pinBoardHTML, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML } from './qcards.js'
+import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, pinBoardHTML, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML, leverHTML } from './qcards.js'
 import { sldFmt } from './grade.js'
 import { FONTS, TRANSITIONS, slideHTML, showSlideIn, blankSlide, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, BRAIN_MAX, textItem, setKind, applyBinds, quizFromDeck, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uploadVideo, parseVideoLink, videoItem, VIDEO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
 
@@ -190,6 +190,7 @@ export async function presenterView(app, quiz, user) {
       if (q.kind === 'pin') { const z = { ...deckToQuiz(structuredClone(q)), id: 'pv' }; $('o-pv').innerHTML = q.img ? pinHTML(z, [], { me: 'pv', nameOf: () => '', colorOf: () => '' }) : ''; $('s-pv').textContent = EMPTY_PIN; $('b-pv').innerHTML = '<button class="pri">➕ Lägg ett förslag</button>' }
       else if (q.kind === 'sld') { const z = { ...deckToQuiz(structuredClone(q)), id: 'pv' }; $('o-pv').innerHTML = sldHTML(z, [], { me: 'pv', nameOf: () => '', colorOf: () => '' }); $('s-pv').textContent = EMPTY_SLD; $('b-pv').innerHTML = '<button class="pri">➕ Lägg ett förslag</button>' }
       else if (q.kind === 'ord') { const z = deckToQuiz(structuredClone(q)); $('o-pv').innerHTML = ordHTML({ id: 'pv' }, z.options, false); $('s-pv').textContent = EMPTY_ORD }
+      else if (q.kind === 'buzz') { $('lv-pv').innerHTML = leverHTML({ qid: 'pv', state: 'ready', big: 'DRA!', msg: '⚡ <b>Spaken är fri!</b> Så här ser kaptenen den. Resten av laget ser den grå.' }); if (q.mode === 'write') $('s-pv').textContent = EMPTY_TEXT }
       else if (q.kind === 'brain') { const z = { ...deckToQuiz(structuredClone(q)), id: 'pv' }; $('o-pv').innerHTML = brainListHTML(z, [], [], { me: 'pv', nameOf: () => '' }); $('s-pv').textContent = EMPTY_BRAIN; $('b-pv').innerHTML = '<button class="sec">✋ Jag är klar</button>' }
       else if (q.kind === 'text' || q.kind === 'seg') $('s-pv').textContent = EMPTY_TEXT
       else { $('o-pv').innerHTML = optsHTML({ kind: 'mc', options: q.kind === 'tf' ? [...TF] : q.options.filter(o => o.trim()), id: 'pv' }, [], null, () => ''); $('s-pv').textContent = EMPTY_MC }
@@ -307,6 +308,15 @@ export async function presenterView(app, quiz, user) {
             <label><span class="sdot g"></span>Hel poäng inom ± <input data-f="sl" data-p="green" value="${esc(q.green)}" inputmode="decimal" ${dis}></label>
             <label><span class="sdot y"></span>Halv poäng inom ± <input data-f="sl" data-p="yellow" value="${esc(q.yellow)}" inputmode="decimal" ${dis}></label></div>
           <div id="sldhint"></div>`
+        : q.kind === 'buzz' ? `
+          <label>Hur svarar laget?</label>
+          <div class="tfpick bzpick">${[['shout', '🗣️ Ropa ut', 'Kaptenen drar, laget ropar svaret. Ni trycker Rätt eller Fel i Kör quiz.'], ['write', '✍️ Skriv först', 'Laget skriver och låser svaret, sedan drar kaptenen. Appen rättar i dragordning.']].map(([v, l, d]) =>
+            `<button class="${q.mode === v ? 'on' : ''}" data-a="bzmode" data-v="${v}" aria-pressed="${q.mode === v}" title="${d}" ${dis}>${l}</button>`).join('')}</div>
+          <p class="mut">${q.mode === 'write' ? 'Alla i laget skriver i samma fält och godkänner (kaptenen kan lägga veto). Spaken är grå tills svaret är låst. Är första lagets svar fel går turen automatiskt vidare till nästa.' : 'Laget ropar ut svaret högt. Trycker ni ❌ Fel går turen vidare till nästa lag i kön, och storbilden visar vem som står på tur.'}</p>
+          <label>Rätt svar ${q.mode === 'write' ? '' : '<span class="mut">(bara för er, lagen ser det inte)</span>'}</label>
+          <input class="facit" data-f="bzans" value="${esc(q.answer || '')}" placeholder="${q.mode === 'write' ? 'Rätt svar' : 'Valfritt, en lapp till er'}" aria-label="Rätt svar" ${dis}>
+          <div class="sldset"><label>⚡ Poäng för rätt svar <input data-f="bset" data-p="pts" value="${esc(q.pts)}" inputmode="decimal" ${dis}> p</label></div>
+          <p class="mut">Spaken är låst tills ni släpper den i Kör quiz. Bara kaptenen kan dra, och servern tar tiden. Fel svar ger alltid 0. I rättningen kan ni skriva egna poäng per lag.</p>`
         : q.kind === 'brain' ? (() => { const n = q.items.filter(x => x.trim()).length, bon = Number(String(q.bonus ?? '').replace(',', '.')) || 0, mx = String(q.max ?? '').trim()
           return `
           <label>Alla rätta svar <span class="mut">(t.ex. alla artister som hörs)</span></label>
@@ -454,6 +464,7 @@ export async function presenterView(app, quiz, user) {
     if (a === 'scoldel') return edit(() => { const j = +b.dataset.k; q.cols.splice(j, 1); q.facit.forEach(r => r.splice(j, 1)); segFix(q) })
     if (a === 'pinimg') { $('fpin')?.click(); return }
     if (a === 'tfright') return edit(() => { q.facit = b.dataset.v })
+    if (a === 'bzmode') return edit(() => { q.mode = b.dataset.v === 'write' ? 'write' : 'shout' })
     if (a === 'tmrsec') return edit(() => { s.timer = +b.dataset.v })
     if (a === 'oadd') return edit(() => { q.options.push('') })
     if (a === 'odel') return edit(() => { if (q.facit === q.options[+b.dataset.k]) q.facit = ''; q.options.splice(+b.dataset.k, 1) })
@@ -527,6 +538,7 @@ export async function presenterView(app, quiz, user) {
     if (f === 'sl') { q[e.target.dataset.p] = v; drawSldHint() }
     if (f === 'pn') q[e.target.dataset.p] = v
     if (f === 'bset') q[e.target.dataset.p] = v
+    if (f === 'bzans') q.answer = v
     if (f === 'sfacit') q.facit[k][+e.target.dataset.j] = v
     if (f === 'srows' || f === 'sany' || f === 'oall') return   // sparas när rutan ändrats klart (change)
     changed(); drawStage(); drawThumb(cur)

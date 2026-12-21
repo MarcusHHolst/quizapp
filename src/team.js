@@ -2,13 +2,14 @@
 import QRCode from 'qrcode'
 import { sb, ensurePlayer } from './supabase.js'
 import { esc, nice, toast, call, qlabel, vibb } from './ui.js'
-import { fx, linesTxt, isOrd, isSld, isPin, isBrain, brainBonus, norm, sldFmt } from './grade.js'
+import { fx, linesTxt, isOrd, isSld, isPin, isBrain, isBuzz, brainBonus, norm, sldFmt } from './grade.js'
+import { fetchBuzz, listenBuzz, buzzInfo, fmtMs } from './buzz.js'
 import { showSlideIn } from './slides.js'
 import { flagSVG, flagOf, sameFlag, patternInfo, FLAG_COLORS, FLAG_PATTERNS, FLAG_EMOJI_GROUPS } from './flag.js'
 import { fetchTimers, timerState, secsLeft, fmtSecs } from './timer.js'
 import { reactionBar } from './reactions.js'
 import { installCard, installLink } from './install.js'
-import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, sldSnap, MEMBER_COLORS, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML, pinBoardHTML } from './qcards.js'
+import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, sldSnap, MEMBER_COLORS, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML, pinBoardHTML, leverHTML, queueHTML } from './qcards.js'
 
 // Telefonen kommer ihåg vilket lag den är med i, så att man hamnar rätt även om fliken stängs,
 // sidan laddas om eller man öppnar Quizahoy från hemskärmen.
@@ -126,7 +127,7 @@ async function done(app, me) {
 
 // ---------- Lagets vy ----------
 function teamView(app, me, user) {
-  const S = { team: null, members: [], online: new Set(), synced: false, rounds: [], questions: [], answers: {}, votes: [], props: [], built: null, code: null, display: null, timers: [], toff: 0 }
+  const S = { team: null, members: [], online: new Set(), synced: false, rounds: [], questions: [], answers: {}, votes: [], props: [], built: null, code: null, display: null, timers: [], toff: 0, buzz: null }
   const pending = {}   // fält som jag håller på att skriva i och som inte sparats än
   const timers = {}
   const flushers = {}  // sparningar som väntar; skickas direkt om sidan stängs eller telefonen låses
@@ -244,6 +245,13 @@ function teamView(app, me, user) {
     const t = await fetchTimers(S.team.quiz_id)
     if (t) { S.timers = t.list; S.toff = t.off }
   }
+
+  // Snabbhetsfrågan: spaken och kön (samma för alla lag)
+  async function loadBuzz() {
+    const b = await fetchBuzz(S.team.quiz_id)
+    if (b) S.buzz = b
+  }
+  const teamName = id => id === me.team_id ? S.team?.name : (S.others || []).find(t => t.id === id)?.name || 'Ett lag'
 
   // --- Vem är aktiv, kapten och styrman ---
   // Den som har gått i land (Lämna skutan) räknas som borta tills hen tar tillbaka rodret
@@ -490,7 +498,7 @@ function teamView(app, me, user) {
         if (q && pts != null) { revealed[q.id] = { points: pts, max }; localStorage.setItem(`avslojat-${me.team_id}`, JSON.stringify(revealed)) }
         const f = row?.final
         const segL = v => linesTxt(d.layout, v)
-        const ans = f == null ? 'Blankt' : d.kind === 'mc' ? f : d.layout ? (f.some(Boolean) ? segL(f) : 'Blankt') : (f.filter(Boolean).join(' · ') || 'Blankt')
+        const ans = d.layout?.buzz && d.layout.buzz.mode !== 'write' ? '🗣️ Ropades ut' : f == null ? 'Blankt' : d.kind === 'mc' ? f : d.layout ? (f.some(Boolean) ? segL(f) : 'Blankt') : (f.filter(Boolean).join(' · ') || 'Blankt')
         const facit = d.kind === 'mc' ? d.facit : d.layout ? segL(d.facit) : (d.facit || []).join(' · ')
         const cls = pts == null ? 'wait' : pts >= max ? 'right' : pts > 0 ? 'half' : 'wrong'
         const msg = pts == null ? 'Värdarna rättar fortfarande'
@@ -507,7 +515,11 @@ function teamView(app, me, user) {
       if (oldKey && oldKey === newKey) top = el.querySelector('.reveal').outerHTML
       el.innerHTML = top + S.questions.map(q => {
         let txt = 'Blankt'
-        if (isSld(q) || isPin(q)) { const v = sldFinal(q); if (v != null) txt = isPin(q) ? '📍 Nålen är satt' : sldFmt(q.layout, v[0]) }
+        if (isBuzz(q) && q.layout.buzz.mode !== 'write') {
+          const B = buzzInfo(S.buzz, q.id), m = B.queue.find(x => x.team_id === me.team_id), i = B.queue.indexOf(m) + 1
+          txt = m ? `⚡ Drog som ${i}:${i < 3 ? 'a' : 'e'} (${fmtMs(m.ms)})${m.result === 'right' ? ' · Rätt!' : m.result === 'wrong' ? ' · Fel' : ''}` : 'Drog inte i spaken'
+        }
+        else if (isSld(q) || isPin(q)) { const v = sldFinal(q); if (v != null) txt = isPin(q) ? '📍 Nålen är satt' : sldFmt(q.layout, v[0]) }
         else if (q.kind === 'text') { const v = S.answers[q.id]?.vals || []; if (v.some(x => x.trim())) txt = q.layout ? linesTxt(q.layout, v, ' · ') : q.fields.map((f, k) => `${f}: ${v[k] || '–'}`).join(' · ') }
         else { const res = mcResult(q); if (res.ans) txt = res.ans }
         const rv = revealed[q.id]
@@ -523,6 +535,10 @@ function teamView(app, me, user) {
     drawTimer(q)
     const isCap = captainId() === me.member_id
     const a = S.answers[q.id] || { vals: [], approved_by: [], locked_at: null }
+    if (isBuzz(q)) {
+      drawLever(q, a, isCap)
+      if (q.layout.buzz.mode !== 'write') return   // Ropa ut: bara spaken
+    }
     if (isBrain(q)) {
       const locked = !!a.locked_at, { vals, owners } = brainView(q), n = vals.filter(v => String(v).trim()).length, max = q.layout.brain.max
       $(`o-${q.id}`).innerHTML = brainListHTML(q, vals, owners, { me: me.member_id, nameOf, locked })
@@ -610,6 +626,48 @@ function teamView(app, me, user) {
       : `<span class="ok">Lagets svar: ${esc(res.ans)} (lika röster, kaptenen valde)</span>`
     bt.innerHTML = isCap ? res.tied.map(o => `<button class="${res.ans === o && !res.open ? 'veto' : 'sec'}" data-act="pick" data-q="${q.id}" data-i="${q.options.indexOf(o)}">Välj ${esc(o)}</button>`).join('') : ''
   }
+
+  // --- Snabbhetsfrågan: spaken ---
+  const pulling = {}   // frågor där kaptenen just har dragit och svaret från servern inte kommit än
+  function drawLever(q, a, isCap) {
+    const el = $(`lv-${q.id}`); if (!el) return
+    const B = buzzInfo(S.buzz, q.id), mine = B.queue.find(x => x.team_id === me.team_id), pos = B.queue.indexOf(mine) + 1
+    const write = q.layout.buzz.mode === 'write', nr = n => `${n}:${n < 3 ? 'a' : 'e'}`
+    let o
+    if (B.right) o = { state: B.right.team_id === me.team_id ? 'pulled win' : 'done', big: B.right.team_id === me.team_id ? '🎉' : '',
+      msg: B.right.team_id === me.team_id ? '🎉 Rätt! Ni tog poängen.' : `${esc(teamName(B.right.team_id))} svarade rätt och tog poängen.` }
+    else if (mine) o = { state: 'pulled', big: nr(pos),
+      msg: mine.result === 'wrong' ? '❌ Fel svar, turen gick vidare.'
+        : B.turn === mine ? `👉 <b>Er tur!</b> ${write ? 'Värdarna kollar ert svar.' : 'Ropa ut svaret nu!'}`
+        : `Ni drog som ${nr(pos)} (${fmtMs(mine.ms)}). ${B.turn ? `${esc(teamName(B.turn.team_id))} svarar först.` : ''}` }
+    else if (pulling[q.id]) o = { state: 'pulled', big: '…', msg: 'Drar…' }
+    else if (!B.open) o = { state: 'locked', big: '🔒', msg: 'Spaken är låst. Värdarna släpper den när frågan är ställd.' }
+    else if (write && !a.locked_at) o = { state: 'wait', big: 'DRA!', msg: `Skriv och lås ert svar först${isCap ? ', sedan kan du dra.' : `, sedan kan kaptenen ${esc(nameOf(captainId()))} dra.`}` }
+    else if (!isCap) o = { state: 'wait', big: 'DRA!', msg: `⚡ Spaken är fri! Bara kaptenen ${esc(nameOf(captainId()))} kan dra.` }
+    else o = { state: 'ready', big: 'DRA!', msg: '⚡ <b>Spaken är fri!</b> Dra så fort du kan.' }
+    const html = leverHTML({ qid: q.id, ...o })
+    if (el.dataset.k !== html) { el.dataset.k = html; el.innerHTML = html }
+    $(`c-${q.id}`)?.classList.toggle('buzzready', o.state === 'ready')
+    $(`bq-${q.id}`).innerHTML = queueHTML(B.queue, { me: me.team_id, turn: B.turn, nameOf: teamName, fmt: fmtMs })
+  }
+  async function pull(q) {
+    if (!q || pulling[q.id] || buzzInfo(S.buzz, q.id).queue.some(x => x.team_id === me.team_id)) return
+    pulling[q.id] = true; vibb(); updateCard(q)
+    try {
+      const ms = await call('buzz_pull', { p_question: q.id })
+      S.buzz ??= { state: {}, list: [] }
+      if (ms != null && !S.buzz.list.some(x => x.question_id === q.id && x.team_id === me.team_id))
+        S.buzz.list.push({ question_id: q.id, team_id: me.team_id, ms, at: new Date().toISOString(), result: null })
+    } catch {}
+    pulling[q.id] = false
+    await loadBuzz(); updateCard(q)
+  }
+  // Spaken reagerar redan när fingret nuddar skärmen, inte först när det släpper (varje tiondel räknas)
+  app.addEventListener('pointerdown', e => {
+    const b = e.target.closest('[data-act=pull]'); if (!b || b.disabled) return
+    e.preventDefault(); b.closest('.lvwrap')?.classList.add('down')
+    pull(S.questions.find(x => x.id === b.dataset.q))
+  })
 
   // --- Timern på frågekortet ---
   function drawTimer(q) {
@@ -837,6 +895,7 @@ function teamView(app, me, user) {
     }
     if (b.dataset.act === 'sstep') { const p = sldProps(q).find(x => x.member_id === me.member_id); if (p) sldSet(q, [Number(p.vals[0]) + q.layout.slider.step * +b.dataset.d]); return }
     if (b.dataset.act === 'bdel') { brainRemove(q, b.dataset.t); return }
+    if (b.dataset.act === 'pull') { pull(q); return }   // tangentbordet (fingret tas av pointerdown ovan)
     if (b.dataset.act === 'up' || b.dataset.act === 'down') { const i = +b.dataset.i; ordSet(q, move(ordCur(q), i, i + (b.dataset.act === 'up' ? -1 : 1))); return }
     b.disabled = true
     try {
@@ -892,7 +951,7 @@ function teamView(app, me, user) {
 
   // --- Live-uppdateringar ---
   async function refreshAll() {
-    await Promise.all([loadMembers(), loadRounds(), loadDisplay(), loadFlags(), loadTimers()])
+    await Promise.all([loadMembers(), loadRounds(), loadDisplay(), loadFlags(), loadTimers(), loadBuzz()])
     await loadPlay()
     drawHeader(); drawPlay(); S.drawInstall?.()
   }
@@ -954,6 +1013,9 @@ function teamView(app, me, user) {
         if (status === 'SUBSCRIBED') { setConn(true); ch.track({ at: Date.now() }); refreshAll() }
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') setConn(false)
       })
+
+    // Spaken och kön i snabbhetsfrågan
+    listenBuzz(S.team.quiz_id, async () => { await loadBuzz(); S.questions.filter(isBuzz).forEach(updateCard); updateAll() }, `spak-lag-${me.team_id}`)
 
     // "Jag är här" till databasen var 15:e sekund, och direkt när telefonen vaknar
     const beat = () => sb.rpc('heartbeat', { p_team: me.team_id })

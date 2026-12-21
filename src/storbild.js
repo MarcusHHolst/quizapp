@@ -11,7 +11,8 @@ import { bigScreenChrome } from './screen.js'
 import { cameraReceiver } from './camera.js'
 import { createHarbor } from './harbor.js'
 import { reactionStream } from './reactions.js'
-import { fetchTimers, timerState, secsLeft, fmtSecs, shipBell, unlockAudio, fanfare } from './timer.js'
+import { fetchTimers, timerState, secsLeft, fmtSecs, shipBell, unlockAudio, fanfare, teamSound, wrongBuzz } from './timer.js'
+import { fetchBuzz, listenBuzz, buzzInfo, queueOf, fmtMs } from './buzz.js'
 
 export async function bigScreen(app, quizCode) {
   document.body.classList.add('big')
@@ -27,13 +28,15 @@ export async function bigScreen(app, quizCode) {
     const { data, error } = await sb.rpc('public_display', { p_quiz_code: quizCode })
     if (error || !data) return
     mode = data.mode
+    shown = data
+    if (quizId) { if (data.mode === 'slide' || data.mode === 'reveal') await loadBuzz(); drawBuzz() }
     if (data.quiz_id) loadTimers(data.quiz_id)
     if (data.quiz_id && data.mode !== 'slide' && data.mode !== 'camera') await loadFlags(data.quiz_id)
     const key = JSON.stringify(data) + JSON.stringify(teamList)
     if (key === last) return
     last = key
     harbor.update(teamList, data.mode === 'lobby')
-    if (!quizId) { quizId = data.quiz_id; listen(); startReactions(); cameraReceiver(quizId, camVideo, s => camView.classList.toggle('live', s === 'connected')) }
+    if (!quizId) { quizId = data.quiz_id; listen(); startReactions(); startBuzz(); cameraReceiver(quizId, camVideo, s => camView.classList.toggle('live', s === 'connected')) }
     if (!qr) qr = await QRCode.toDataURL(`${location.origin}/${quizCode !== 'test' ? '?quiz=' + quizCode : ''}`, { margin: 1, width: 600 })
     // Animera bara när en ny fråga avslöjas, inte varje gång en poäng ändras
     const fresh = data.mode === 'reveal' && data.label !== lastQ
@@ -183,6 +186,16 @@ export async function bigScreen(app, quizCode) {
             return `<div class="ra ${cls(p)}${jack(r) ? ' jack' : ''}" style="animation-delay:${tEnd + i * 0.6}s"><b>${tf(r.team)}${esc(r.team)}</b><span>${!has ? 'Blankt' : jack(r) ? '🎉 JACKPOT! Alla rätt' : p == null ? '' : `${fx(Math.min(p, N))} av ${N} rätt`}</span><b>${p == null ? '' : (p >= N ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}
           ${first >= 0 ? `<div class="confetti jackconf">${confettiHTML(jackAt)}</div>` : ''}</div>`
       }
+      // Snabbhetsfrågan: facit, och lagen i den ordning de drog i spaken, med tid och rätt/fel
+      if (d.layout?.buzz) {
+        const bq = buzzQs.find(x => x.label === d.label), queue = bq ? queueOf(B, bq.id) : []
+        const pos = r => queue.findIndex(x => x.team_id === r.team_id)
+        const rows = [...d.rows].sort((a, b) => (pos(a) < 0 ? 99 : pos(a)) - (pos(b) < 0 ? 99 : pos(b)))
+        const pts = r => r.points == null ? null : Number(r.points), cls = p => p == null ? '' : p >= (Number(d.layout.buzz.pts) || 1) ? 'right' : p > 0 ? 'half' : 'wrong'
+        return `<p class="sub">${esc(d.label.replace(/^Fråga \d+ · /, ''))}</p>${d.facit?.[0] ? `<div class="facit">${esc(d.facit[0])}</div>` : ''}
+          ${rows.map((r, i) => { const p = pts(r), k = pos(r), m = queue[k]
+            return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${tf(r.team)}${esc(r.team)}</b><span>${m ? `⚡ ${k + 1}:${k < 2 ? 'a' : 'e'} · ${fmtMs(m.ms)}${m.result === 'right' ? ' · Rätt' : m.result === 'wrong' ? ' · Fel' : ''}` : 'Drog inte'}${d.layout.buzz.mode === 'write' && r.final?.[0] ? ` · ”${esc(r.final[0])}”` : ''}</span><b>${p == null ? '' : (p >= (Number(d.layout.buzz.pts) || 1) ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}`
+      }
       // Segment: facit som en numrerad lista, och för lagen bara hur många rutor de fick rätt
       if (d.layout) {
         const pts = r => r.points == null ? null : Number(r.points)
@@ -232,6 +245,69 @@ export async function bigScreen(app, quizCode) {
       <div class="stands">${slot(rows[1], 'p2', 3.5)}${slot(rows[0], 'p1', 8)}${slot(rows[2], 'p3', 1)}</div>
       ${rest.length ? `<p class="prest">${rest.map(r => `${place(r)}. ${tf(r.team, 'frest')}${esc(r.team)} · ${fx(Number(r.points))} p`).join(' &nbsp; ')}</p>` : ''}
       <div class="confetti">${confetti}</div></div>`
+  }
+
+  // ---------- Snabbhetsfrågan ----------
+  // När frågeslajden visas ligger spaken och kön längst ner på storbilden. Drar ett lag hörs lagets eget ljud
+  // och flaggan sveper in stort mitt på skärmen, sedan glider den ner i kön.
+  let shown = null, B = null, buzzQs = [], buzzTeams = [], qsAt = 0, seenBuzz = null, seenRes = null, seenFor = null
+  const bbox = document.createElement('div'); bbox.id = 'buzzbox'; bbox.hidden = true
+  const sweep = document.createElement('div'); sweep.id = 'buzzsweep'
+  document.body.append(bbox, sweep)
+  async function startBuzz() {
+    listenBuzz(quizId, async () => { await loadBuzz(); drawBuzz() }, 'spak-storbild')
+    await loadBuzz(); drawBuzz()
+  }
+  async function loadBuzz() {
+    // Frågorna och lagen hämtas om högst var 20:e sekund (de ändras sällan under kvällen)
+    if (Date.now() - qsAt > 20000) {
+      qsAt = Date.now()
+      const [r, t] = await Promise.all([sb.from('rounds').select('id, position, status').eq('quiz_id', quizId), sb.from('teams').select('id, name, flag').eq('quiz_id', quizId).order('created_at')])
+      const rs = r.data || [], q = rs.length ? await sb.from('questions').select('id, round_id, position, label, layout').in('round_id', rs.map(x => x.id)) : { data: [] }
+      buzzQs = (q.data || []).filter(x => x.layout?.buzz).map(x => ({ ...x, r: rs.find(y => y.id === x.round_id)?.position }))
+      buzzTeams = t.data || buzzTeams
+    }
+    const b = await fetchBuzz(quizId); if (b) B = b
+  }
+  const bName = id => buzzTeams.find(t => t.id === id)?.name || 'Ett lag'
+  const bFlag = (id, cls) => { const t = buzzTeams.find(x => x.id === id); return t ? flagSVG(t.flag, t.name, cls) : '' }
+  const bIdx = id => Math.max(0, buzzTeams.findIndex(t => t.id === id))
+  function drawBuzz() {
+    const ref = shown?.mode === 'slide' ? shown.slide?.ref : null
+    const q = ref?.q ? buzzQs.find(x => x.r === ref.r && x.position === ref.q) : null
+    if (!q) { bbox.hidden = true; seenFor = null; return }
+    const I = buzzInfo(B, q.id)
+    // Nya drag och nya beslut sedan förra gången: ljud och svep. Första gången för en fråga spelas inget upp.
+    const keys = new Set(I.queue.map(x => x.team_id)), res = new Set(I.queue.filter(x => x.result).map(x => x.team_id + x.result))
+    if (seenFor !== q.id) { seenFor = q.id; seenBuzz = keys; seenRes = res }
+    const fresh = I.queue.filter(x => !seenBuzz.has(x.team_id)), freshRes = I.queue.filter(x => x.result && !seenRes.has(x.team_id + x.result))
+    seenBuzz = keys; seenRes = res
+    fresh.forEach(x => sweepQ.push(x)); runSweeps()
+    freshRes.forEach(x => { if (x.result === 'right') { if (!fanfare()) needSound() } else if (!wrongBuzz()) needSound() })
+    const pos = x => I.queue.indexOf(x) + 1
+    const line = I.right ? `<div class="bzline right">✅ Rätt! <b>${esc(bName(I.right.team_id))}</b> tar poängen</div>`
+      : I.turn && I.last?.result === 'wrong' ? `<div class="bzline wrong">❌ Fel! Nästa på tur: ${bFlag(I.turn.team_id, 'fchip')}<b>${esc(bName(I.turn.team_id))}</b></div>`
+      : I.turn ? `<div class="bzline turn">👉 ${bFlag(I.turn.team_id, 'fchip')}<b>${esc(bName(I.turn.team_id))}</b> svarar</div>`
+      : I.queue.length ? '<div class="bzline wrong">❌ Fel! Spaken är fri för resten av lagen</div>'
+      : I.open ? '<div class="bzline free">⚡ SPAKEN ÄR FRI!</div>' : '<div class="bzline lock">🔒 Spaken släpps snart</div>'
+    bbox.hidden = false
+    bbox.className = I.open && !I.queue.length ? 'free' : ''
+    bbox.innerHTML = `${line}${I.queue.length ? `<ol>${I.queue.map(x => `<li class="${x === I.turn ? 'turn' : ''}${x.result ? ' ' + x.result : ''}${fresh.includes(x) ? ' new' : ''}">
+      <span class="bzn">${pos(x)}</span>${bFlag(x.team_id, 'fchip')}<span class="bzt">${esc(bName(x.team_id))}</span><span class="bzms">${fmtMs(x.ms)}</span><span class="bzres">${x.result === 'right' ? '✅' : x.result === 'wrong' ? '❌' : ''}</span></li>`).join('')}</ol>` : ''}`
+  }
+  // Flaggan sveper in stort mitt på skärmen och tonar sedan bort mot kön. Drar flera lag nästan samtidigt
+  // kommer de en i taget: den snabbaste får längst tid, de andra går lite fortare.
+  const sweepQ = []
+  let sweeping = false
+  function runSweeps() {
+    if (sweeping || !sweepQ.length) return
+    sweeping = true
+    const x = sweepQ.shift(), len = sweepQ.length ? 1500 : 2400
+    if (!teamSound(bIdx(x.team_id))) needSound()
+    const el = document.createElement('div'); el.className = 'bzsweep'; el.style.animationDuration = len + 'ms'
+    el.innerHTML = `${bFlag(x.team_id, 'fsweep')}<div class="bzsname">${esc(bName(x.team_id))}</div><div class="bzsms">${fmtMs(x.ms)}</div>`
+    sweep.append(el)
+    setTimeout(() => { el.remove(); sweeping = false; runSweeps() }, len)
   }
 
   // ---------- Timern ----------
