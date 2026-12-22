@@ -1,12 +1,17 @@
-// Mediefilerna: bilder, ljud och video laddas upp till Supabase Storage och får en rad i biblioteket
+// Mediefilerna laddas upp och får en rad i biblioteket
 // (tabellen media, se supabase/migrations/033_mediebibliotek.sql). Samma fil laddas aldrig upp två gånger:
 // varje fil har ett fingeravtryck (hash) och finns det redan används filen som ligger där.
 //
-// Var en fil ligger står i fältet store. En ny lagringsplats, som Cloudflare R2, läggs till i STORES.
+// Var en fil ligger står i fältet store:
+//   supabase  bilder, videornas stillbilder, och ljud och video från tiden före Cloudflare
+//   r2        ljud och video hos Cloudflare, genom programmet i cloudflare/media-worker.js
 import { sb } from './supabase.js'
 import { uid } from './slides.js'
 
-export const MAX_MB = { image: 10, audio: 25, video: 50 }
+export const MAX_MB = { image: 10, audio: 25, video: 200 }
+export const QUOTA = { supabase: 1024 ** 3, r2: 9e9 }   // Cloudflare ger 10 GB gratis, men vi säger stopp vid 9 (CAP i media-worker.js)
+const R2 = 'https://quizahoy-media.marcus-371.workers.dev'
+const BACKUP_MB = 50   // så stora filer tar Supabase emot, om Cloudflare inte svarar
 
 const bucket = () => sb.storage.from('media')
 const STORES = {
@@ -17,25 +22,61 @@ const STORES = {
     },
     url: path => bucket().getPublicUrl(path).data.publicUrl,
     async remove(paths) { const { error } = await bucket().remove(paths); if (error) throw error }
+  },
+  r2: {
+    // Stora filer skickas i bitar, så att ett hack i nätet bara kostar en bit
+    async put(path, blob, type, onPart = () => {}) {
+      const { id, part } = await r2('POST', '/start', { path, type, size: blob.size }), parts = []
+      try {
+        for (let at = 0; at < blob.size; at += part) {
+          onPart(at / blob.size)
+          parts.push(await r2('PUT', `/part?${new URLSearchParams({ path, id, n: parts.length + 1 })}`, blob.slice(at, at + part)))
+        }
+        onPart(1)
+        await r2('POST', '/done', { path, id, parts })
+      } catch (e) { r2('POST', '/abort', { path, id }).then(() => STORES.r2.remove([path])).catch(() => {}); throw e }
+    },
+    url: path => `${R2}/f/${path}`,
+    async remove(paths) { for (const p of paths) await r2('DELETE', `/f/${p}`) }
   }
 }
-const storeFor = () => 'supabase'   // vilken lagringsplats en ny fil hamnar på
+const storeFor = kind => kind === 'image' ? 'supabase' : 'r2'   // mobilerna laddar bilderna, så de ligger kvar hos Supabase
+
+// Anropa lagringen hos Cloudflare med värdens inloggning. Försöker några gånger om nätet hackar.
+async function r2(method, path, body) {
+  for (let i = 0; ; i++) {
+    let r = null
+    try {
+      const { data: { session } } = await sb.auth.getSession()
+      r = await fetch(R2 + path, { method, body: body && !(body instanceof Blob) ? JSON.stringify(body) : body,
+        headers: { authorization: `Bearer ${session?.access_token}`, apikey: import.meta.env.VITE_SUPABASE_KEY } })
+      const x = await r.json()
+      if (r.ok) return x
+      if (r.status < 500 || r.status === 507) throw Object.assign(new Error(x.error), { said: true })
+    } catch (e) { if (e.said) throw e }
+    if (i >= 3) throw Object.assign(new Error('Fick ingen kontakt med lagringen hos Cloudflare. Försök igen om en stund.'), { away: true })
+    await new Promise(ok => setTimeout(ok, 1000 * 2 ** i))
+  }
+}
 
 const rpc = async (fn, args) => { const { data, error } = await sb.rpc(fn, args); if (error) throw error; return data }
 // Raden från databasen, med adresserna som slajderna använder
 const withUrls = m => {
-  const at = p => p ? STORES[m.store].url(p) : null
-  return { ...m, url: at(m.path), poster: at(m.poster), thumb: at(m.thumb), files: [m.path, m.poster, m.thumb].filter(Boolean) }
+  const small = p => p ? STORES.supabase.url(p) : null   // stillbilden och den lilla bilden ligger alltid hos Supabase
+  return { ...m, url: STORES[m.store].url(m.path), poster: small(m.poster), thumb: small(m.thumb), extras: [m.poster, m.thumb].filter(Boolean) }
 }
 
 export async function listMedia() {
   const { used, files } = await rpc('media_list')
-  return { used: Number(used) || 0, files: files.filter(m => STORES[m.store]).map(withUrls) }
+  return { used: Number(used) || 0, files: files.filter(m => STORES[m.store]).map(withUrls) }   // used: utrymmet hos Supabase
 }
 export const renameMedia = (id, name) => rpc('media_rename', { p_id: id, p_name: name })
 // Databasen säger nej om filen används. Först därefter tas själva filen bort.
 export async function deleteMedia(m) {
-  if (await rpc('media_delete', { p_id: m.id })) await STORES[m.store].remove(m.files)
+  if (await rpc('media_delete', { p_id: m.id })) {
+    await STORES[m.store].remove([m.path])
+    if (m.extras.length) await STORES.supabase.remove(m.extras)
+  }
 }
 
 // ---------- Vad är det för fil? ----------
@@ -118,7 +159,7 @@ export async function uploadMedia(file, quizId, { only = null, onStep = () => {}
   if (only === 'image' && kind !== 'image') throw new Error('Det där är ingen bild')
   if (!kind) throw new Error(`${file.name} är varken bild, ljud eller video`)
   const max = MAX_MB[kind], tooBig = b => b.size > max * 1024 * 1024, mb = file.size / 1024 / 1024
-  if (kind !== 'image' && tooBig(file)) throw new Error(`${file.name} är ${Math.round(mb)} MB. Högst ${max} MB går${kind === 'video' ? ', så korta klippet eller exportera det i 720p' : ''}.`)
+  if (kind !== 'image' && tooBig(file)) throw new Error(`${file.name} är ${Math.round(mb)} MB. Högst ${max} MB går${kind === 'video' ? ', så korta klippet eller exportera det i 720p eller 1080p' : ''}.`)
   const name = nameOf(file)
   onStep(`Kollar ${name}…`)
   const img = kind === 'image' ? await readImage(file) : null
@@ -130,12 +171,29 @@ export async function uploadMedia(file, quizId, { only = null, onStep = () => {}
   if (same) return { ...withUrls(same), known: true }
 
   const poster = kind === 'video' ? await readVideo(file) : null
-  onStep(`Laddar upp ${name} (${mb < 1 ? `${Math.round(blob.size / 1024)} kB` : `${(blob.size / 1024 / 1024).toFixed(1).replace('.', ',')} MB`})…${mb > 10 ? ' Det kan ta en stund.' : ''}`)
-  const store = storeFor(kind), id = uid(), base = `${quizId}/${{ image: '', audio: 'ljud/', video: 'video/' }[kind]}${id}`
-  const row = { store, path: `${base}.${ext}`, kind, name, size: blob.size, hash, poster: null, thumb: null }
+  const size = blob.size < 1024 * 1024 ? `${Math.round(blob.size / 1024)} kB` : `${(blob.size / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
+  const step = (part = 0) => onStep(`Laddar upp ${name} (${size})…${part ? ` ${Math.round(part * 100)} %` : mb > 10 ? ' Det kan ta en stund.' : ''}`)
+  step()
+  const id = uid(), base = `${quizId}/${{ image: '', audio: 'ljud/', video: 'video/' }[kind]}${id}`
+  const row = { store: storeFor(kind), path: `${base}.${ext}`, kind, name, size: blob.size, hash, poster: null, thumb: null }
+  try { await STORES[row.store].put(row.path, blob, type, step) } catch (e) {
+    // Svarar inte Cloudflare får en mindre fil ligga hos Supabase i stället
+    if (!e.away || blob.size > BACKUP_MB * 1024 * 1024) throw e
+    row.store = 'supabase'; step(); await STORES.supabase.put(row.path, blob, type)
+  }
   // Stillbilden och den lilla bilden är bara extra. Kommer de inte upp går filen ändå att använda.
-  const extra = async (key, path, b) => { if (b) try { await STORES[store].put(path, b, b.type); row[key] = path } catch {} }
-  await Promise.all([STORES[store].put(row.path, blob, type), extra('poster', `${base}.jpg`, poster),
-    extra('thumb', `mini/${id}.${img?.thumb?.type === 'image/png' ? 'png' : 'jpg'}`, img?.thumb)])
-  return withUrls(await rpc('media_add', { p_file: row }).catch(() => row))
+  const extra = async (key, path, b) => { if (b) try { await STORES.supabase.put(path, b, b.type); row[key] = path } catch {} }
+  await Promise.all([extra('poster', `${base}.jpg`, poster), extra('thumb', `mini/${id}.${img?.thumb?.type === 'image/png' ? 'png' : 'jpg'}`, img?.thumb)])
+  return withUrls(await addRow(row))
+}
+// Filer hos Supabase hittar biblioteket själv i efterhand. En fil hos Cloudflare som inte kom med i listan
+// skulle bara ta plats utan att synas, så då tas den bort igen.
+async function addRow(row) {
+  for (let i = 0; ; i++) {
+    try { return await rpc('media_add', { p_file: row }) } catch (e) {
+      if (row.store === 'supabase') return row
+      if (i >= 2) { STORES.r2.remove([row.path]).catch(() => {}); throw e }
+      await new Promise(ok => setTimeout(ok, 1500))
+    }
+  }
 }

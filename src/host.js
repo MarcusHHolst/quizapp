@@ -9,10 +9,11 @@ import { pinBoardHTML, isIdle } from './qcards.js'
 import { livePanel, liveAsk, liveFacit, liveMissing, liveOptions } from './live.js'
 import { flagSVG } from './flag.js'
 import { listQuizzes } from './editor.js'
-import { slideHTML, audioClips, imageUrls, preload, quizFromDeck, applyBinds, liveSlide, uid } from './slides.js'
+import { slideHTML, audioClips, videoItems, imageUrls, preload, quizFromDeck, applyBinds, liveSlide, uid } from './slides.js'
 import { snapshot, diffOps } from './deckops.js'
 import { numberQuestions, slideNumbers, stripNo } from './numbers.js'
 import { createMixer } from './audio.js'
+import { createDownloads } from './offline.js'
 import { openBigScreen, bigScreenOpen, keepAwake } from './screen.js'
 import { createControl, createRemoteMixer, devicePanel, layoutNow, followPointer, coarse, savedRemote, forgetRemote } from './control.js'
 import { cameraWatch, cameraUrl } from './camera.js'
@@ -131,9 +132,15 @@ async function hostView(app, quizCode, user, device = null) {
   }
   const mixer = () => device || (coarse() && ctl.player()) ? remote : local
   let localDeck = null
+  const downloads = createDownloads()
   function loadAudio() {
     remote.load(audioClips(S.deck))
     if (mixer() === local && localDeck !== S.deck) { localDeck = S.deck; local.load(S.deck) }   // plattan laddar inte ner ljudfilerna
+    // Datorn laddar ner både ljud och video i förväg. Storbilden använder samma filer.
+    if (!device && !coarse()) {
+      const v = videoItems(S.deck)
+      downloads.set([...audioClips(S.deck), ...v.filter(x => x.url)].map(x => ({ url: x.url, name: x.name || 'Video' })), v.filter(x => !x.url).length)
+    }
   }
   // Tidslinjen skickas en gång i sekunden, men play, paus och volym direkt
   let audT = null, audSlow = false, audAt = 0
@@ -894,7 +901,7 @@ async function hostView(app, quizCode, user, device = null) {
       app.innerHTML = `<div id="kwarn"></div><div id="ktop"></div>
         <div id="kscen" class="kstage"><div class="klive"><div class="kfit" data-swipe><div id="klv" class="kscreen lv" role="img" aria-label="Det som syns på storbilden nu"></div></div>
           <div class="ktools"><div id="kmodes" class="kseg" role="group" aria-label="Vad storbilden visar"></div><div id="kvol"></div></div></div>
-          <aside class="kside"><section id="klive"></section><section id="kcam"></section><section id="kbuzz"></section><section id="kaud"></section><section id="knext"></section><section id="knotes"></section></aside></div>
+          <aside class="kside"><section id="kdown"></section><section id="klive"></section><section id="kcam"></section><section id="kbuzz"></section><section id="kaud"></section><section id="knext"></section><section id="knotes"></section></aside></div>
         <div id="kratt" class="kstage"><div id="kgrade"></div><aside class="kside"><section><h3>På storbilden nu</h3><div class="kpad"><div id="klv2" class="kscreen lv" role="img" aria-label="Det som syns på storbilden nu"></div></div></section><section id="ktab"></section></aside></div>
         <div id="kteams" role="group" aria-label="Lagen"></div><div id="kfoot"><div id="klist" role="group" aria-label="Alla slajder" hidden></div><div id="kdock"></div></div>`
       for (const k in drawn) delete drawn[k]
@@ -935,7 +942,7 @@ async function hostView(app, quizCode, user, device = null) {
     const shown = live ? S.deck.slides[slideIdx()] : null
     local.setSlide(shown ? quiz.display.slide : null, shown); local.setMedia(quiz.display?.media)
     remote.setSlide(shown ? quiz.display.slide : null, shown, quiz.display?.media)
-    slot('kaud', mixer().panel); slot('kvol', mixer().volPanel); slot('kcam', cam.panel); cam.update()
+    slot('kdown', downloads.panel); slot('kaud', mixer().panel); slot('kvol', mixer().volPanel); slot('kcam', cam.panel); cam.update()
     put('kdock', dock()); drawList()
     tickTimers()
     if (focus >= 0) document.querySelector(`#kdock .${where || 'x'}, #ktop .${where || 'x'}`)?.querySelectorAll('button')[focus]?.focus()
