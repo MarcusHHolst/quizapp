@@ -1,91 +1,304 @@
-// Fliken "Mina quiz": alla quiz som små bilder. Härifrån skapar, kopierar och tar du bort quiz,
-// och går in och bygger presentationen och frågorna.
+// Mina quiz: alla quiz, sorterade i mappar. Härifrån skapar, bygger och kör man quizen.
+// Överst ligger nästa quiz. Mapparna till vänster fungerar som i mediebiblioteket: högerklicka, färglägg
+// och dra och släpp (delad kod i src/folders.js). Allt i högerklicksmenyn finns också under de tre prickarna.
 import { sb } from './supabase.js'
-import { esc, call, toast } from './ui.js'
-import { slideHTML } from './slides.js'
-import { listQuizzes } from './editor.js'
-import { hostTabs } from './host.js'
+import { esc, call, toast, nice } from './ui.js'
+import { slideHTML, quizFromDeck } from './slides.js'
+import { issues } from './editor.js'
+import { ic, ib, tooltips } from './icons.js'
+import { tint, folderTree, createMenu, row, colorRow, moveRows } from './folders.js'
+import './redigera.css'
+import './galleri.css'
+
+const SORTS = { next: 'Kommande först', new: 'Nyast datum först', old: 'Äldst datum först', name: 'Namn A–Ö' }
+const OUT = 'Ingen mapp'
+
+// Datumet i dag som åååå-mm-dd. En quizkväll räknas till klockan sex morgonen efter.
+const pad = n => String(n).padStart(2, '0')
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+const today = () => ymd(new Date(Date.now() - 6 * 3600e3))
+const daysTo = date => Math.round((new Date(`${date}T12:00`) - new Date(`${ymd(new Date())}T12:00`)) / 864e5)
+const inDays = n => n <= 0 ? 'i kväll' : n === 1 ? 'i morgon' : `om ${n} dagar`
+const longDate = date => new Date(`${date}T12:00`).toLocaleDateString('sv-SE', { weekday: 'long', day: 'numeric', month: 'long' })
+const shortDate = date => new Date(`${date}T12:00`).toLocaleDateString('sv-SE', { day: 'numeric', month: 'short', year: 'numeric' })
+
+const rpc = async (fn, args) => { const { data, error } = await sb.rpc(fn, args); if (error) throw error; return data }
 
 export async function galleryView(app, user) {
-  document.body.classList.add('wide')
-  let quizzes = [], decks = {}, live = new Set()
+  document.body.classList.add('pres', 'gal')
+  let quizzes = null, decks = {}, live = new Set(), started = new Set(), failed = false, ready = null
+  // folders är null tills databasen har stöd för mappar.  home: mappen varje quiz ligger i.  cur: den öppna mappen.  drag: det som dras just nu
+  let folders = null, home = {}, cur = sessionStorage.getItem('mina-quiz-mapp') || null, editId = null, find = '', drag = null
+  let sort = SORTS[localStorage.getItem('mina-quiz-ordning')] ? localStorage.getItem('mina-quiz-ordning') : 'next'
+  const tree = folderTree(() => folders), { folder, inside, pathOf, pathText } = tree
+  const quiz = id => quizzes?.find(z => z.id === id)
+  const homeOf = id => folder(home[id])?.id || null
+  const isTest = z => z.join_code === 'test'
+  const past = z => !!z.quiz_date && z.quiz_date < today()
+  const url = (z, more = '') => `/?vard&quiz=${encodeURIComponent(z.join_code)}${more}`
 
+  app.innerHTML = `
+    <div class="etop"><a class="logo" href="/?vard" aria-label="Quizahoy, Mina quiz"><img src="/favicon.svg" alt="" width="24" height="24"><b>Quiz<span>ahoy</span></b></a><span class="grow"></span>
+      <span class="gmail">${esc(user.email)}</span><button id="out">Logga ut</button>
+      <a class="erun" href="/?vard&quiz=${encodeURIComponent(localStorage.getItem('senaste-quiz') || 'test')}" title="Till quizet du körde senast">Kör quiz</a></div>
+    <div class="gwork">
+      <aside class="gside" id="gside" aria-label="Mappar" hidden></aside>
+      <section class="gmain" id="gmain">
+        <div class="ghead"><div class="gtitle" id="gtitle"></div>
+          <input id="gfind" type="search" placeholder="Sök quiz" aria-label="Sök quiz">
+          <select id="gsort" aria-label="Ordning">${Object.entries(SORTS).map(([k, l]) => `<option value="${k}"${k === sort ? ' selected' : ''}>${l}</option>`).join('')}</select>
+          <button class="gnew" data-g="new">${ic('plus')} Nytt quiz</button></div>
+        <div id="glist"></div>
+      </section>
+    </div>
+    <dialog class="edlg gdlg" id="gdlg"></dialog>`
+  const $ = id => document.getElementById(id), dlg = $('gdlg')
+  tooltips()
+  $('out').onclick = async () => { await sb.auth.signOut(); location.reload() }
+
+  // ---------- Hämta ----------
   async function load() {
-    const [q, p, r] = await Promise.all([
-      listQuizzes(),
-      call('quiz_gallery').catch(() => []),
-      sb.from('rounds').select('quiz_id, status')
-    ])
-    quizzes = q
-    decks = Object.fromEntries((p || []).map(x => [x.quiz_id, x]))
-    live = new Set((r.data || []).filter(x => x.status === 'open').map(x => x.quiz_id))
+    try {
+      const [q, p, r, f] = await Promise.all([
+        sb.from('quizzes').select('id, title, quiz_date, join_code, created_at').order('created_at', { ascending: false }),
+        sb.rpc('quiz_gallery'), sb.from('rounds').select('quiz_id, status'), sb.rpc('quiz_folder_list')])
+      if (q.error || r.error) throw q.error || r.error
+      quizzes = q.data; failed = false
+      if (p.data) decks = Object.fromEntries(p.data.map(x => [x.quiz_id, x]))
+      live = new Set(r.data.filter(x => x.status === 'open').map(x => x.quiz_id))
+      started = new Set(r.data.filter(x => x.status !== 'draft').map(x => x.quiz_id))
+      if (f.data) { folders = f.data.folders; home = f.data.quizzes }
+      if (folders && !folder(cur)) cur = null
+    } catch { failed = true; if (quizzes) toast('Ingen kontakt med databasen just nu') }
+    draw(); checkReady()
+  }
+  const nextQuiz = () => (quizzes || []).filter(z => z.quiz_date && !past(z)).sort((a, b) => a.quiz_date.localeCompare(b.quiz_date) || a.created_at.localeCompare(b.created_at))[0]
+  // Redo för kvällen? Samma koll som i redigeraren, för nästa quiz
+  async function checkReady() {
+    const z = nextQuiz(); if (!z) return
+    try {
+      const deck = await rpc('get_presentation', { p_quiz: z.id }), slides = deck?.slides || []
+      slides.forEach(s => { s.kind ||= 'slide'; s.items ||= [] })
+      // Utan frågor bland slajderna kan de ligga kvar i den gamla frågeredigeraren, och då går det inte att säga något här
+      ready = { id: z.id, left: slides.length && !deck.quizInSlides ? null : issues(quizFromDeck({ ...deck, slides })).length }
+    } catch { ready = null }
+    const el = $('gready'); if (el && el.dataset.id === z.id) el.innerHTML = readyHTML(z)
+  }
+  const readyHTML = z => live.has(z.id) ? '<span class="gok">● Pågår just nu</span>'
+    : started.has(z.id) ? '<span class="mut">Quizet har börjat, så frågorna är låsta.</span>'
+    : ready?.id !== z.id || ready.left == null ? ''
+    : ready.left ? `<a href="${url(z, '&presentation#redo')}"><span class="cnt">${ready.left}</span><u>${ready.left === 1 ? 'En sak' : `${ready.left} saker`} kvar innan ni är redo</u></a>`
+    : '<span class="gok"><span class="cnt ok">✓</span>Redo för kvällen</span>'
+
+  // ---------- Rita ----------
+  function draw() { drawSide(); drawMain() }
+  const nameBox = f => `<input class="mlname" value="${esc(f.name)}" maxlength="60" placeholder="Mappens namn" aria-label="Mappens namn">`
+  function drawSide() {
+    const el = $('gside'); el.hidden = !folders; if (!folders) return
+    const top = el.scrollTop
+    const count = id => quizzes.filter(z => pathOf(home[z.id]).some(f => f.id === id)).length
+    const line = (f, depth) => `<div class="gf" style="--d:${depth}" data-fid="${f.id}" data-to="${f.id}" draggable="${editId !== f.id}">${editId === f.id ? `<span class="mlin"${tint(f)}>${ic('folder')}</span>${nameBox(f)}`
+      : `<button data-g="go"${cur === f.id ? ' aria-current="true"' : ''}><span class="mlin"${tint(f)}>${ic('folder')}</span><b>${esc(f.name)}</b><small>${count(f.id)}</small></button>`}</div>${inside(f.id).map(x => line(x, depth + 1)).join('')}`
+    el.innerHTML = `<div class="gf" style="--d:0" data-to=""><button data-g="go"${cur ? '' : ' aria-current="true"'}><span class="mlin">${ic('list')}</span><b>Alla quiz</b><small>${quizzes.length}</small></button></div>
+      ${inside(null).map(f => line(f, 0)).join('')}<button class="gadd" data-g="newf">${ic('plus')} Ny mapp</button>`
+    el.scrollTop = top
+  }
+  const cover = z => decks[z.id]?.first ? slideHTML(decks[z.id].first) : '<div class="stage gempty"><span>Inga slajdar än</span></div>'
+  const facts = z => { const g = decks[z.id] || {}, n = (k, one, many) => k ? `${k} ${k === 1 ? one : many}` : ''; return [n(g.slides, 'slajd', 'slajdar'), n(g.questions, 'fråga', 'frågor')].filter(Boolean).join(' · ') }
+  const more = z => ib('x', 'more', `Mer om ${esc(z.title)}`, { attr: 'data-g="more"' })
+  const inFolder = z => homeOf(z.id) && homeOf(z.id) !== cur ? `<span class="mlin gin"${tint(folder(home[z.id]))}>${ic('folder')}${esc(pathText(home[z.id]))}</span>` : ''
+  const card = z => `<article class="gcard${past(z) ? ' past' : ''}" data-id="${z.id}" draggable="true">
+      <a class="gthumb" href="${url(z, '&presentation')}" draggable="false" aria-label="Redigera ${esc(z.title)}">${cover(z)}${live.has(z.id) ? '<span class="glive">● Pågår</span>' : ''}</a>
+      <div class="gmeta"><h3 title="${esc(z.title)}">${esc(z.title)}</h3>${more(z)}<div><small>${z.quiz_date ? `${shortDate(z.quiz_date)}${past(z) ? '' : `, ${inDays(daysTo(z.quiz_date))}`}` : 'Inget datum'}</small><small>${facts(z)}</small>${inFolder(z)}</div>
+        <a class="gplay" href="${url(z)}" draggable="false" aria-label="Kör ${esc(z.title)}">Kör</a></div></article>`
+  const hero = z => `<article class="ghero" data-id="${z.id}" draggable="true">
+      <a class="gthumb" href="${url(z, '&presentation')}" draggable="false" aria-label="Redigera ${esc(z.title)}">${cover(z)}</a>
+      <div class="ghtxt"><p class="gkick">Nästa quiz ${inDays(daysTo(z.quiz_date))}</p><h2>${esc(z.title)}</h2>
+        <p class="mut">${longDate(z.quiz_date).replace(/^./, c => c.toUpperCase())}${facts(z) ? ` · ${facts(z)}` : ''}</p>${inFolder(z)}
+        <p class="gready" id="gready" data-id="${z.id}">${readyHTML(z)}</p>
+        <div class="gacts"><a class="gb main" href="${url(z, '&presentation')}" draggable="false">${ic('text')} Redigera</a><a class="gb" href="${url(z)}" draggable="false">${ic('play')} Kör</a>${more(z)}</div></div></article>`
+
+  function sorted(list) {
+    const d = z => z.quiz_date || '', cmp = { new: (a, b) => d(b).localeCompare(d(a)), old: (a, b) => (d(a) || '9').localeCompare(d(b) || '9'), name: (a, b) => a.title.localeCompare(b.title, 'sv', { numeric: true }) }
+    if (sort !== 'next') return [...list].sort(cmp[sort])
+    // De kommande närmast först, sedan de utan datum och sist de som har varit
+    return [...list.filter(z => z.quiz_date && !past(z)).sort(cmp.old), ...list.filter(z => !z.quiz_date), ...list.filter(past).sort(cmp.new)]
+  }
+  function drawMain() {
+    const el = $('glist'), words = find.toLowerCase().split(/\s+/).filter(Boolean), f = folder(cur), up = pathOf(cur).slice(0, -1)
+    $('gtitle').innerHTML = words.length ? '<h1>Sökträffar</h1>'
+      : `${up.map(x => `<button class="gup" data-g="go" data-fid="${x.id}" data-to="${x.id}">${esc(x.name)}</button><i aria-hidden="true">›</i>`).join('')}<h1>${esc(f?.name || 'Mina quiz')}</h1>${f ? ib('x', 'more', `Mer om mappen ${esc(f.name)}`, { attr: `data-g="more" data-fid="${f.id}"` }) : ''}`
+    if (!quizzes) { el.innerHTML = failed ? '<p>Det gick inte att hämta quizen. <button class="linkb" data-g="retry">Försök igen</button></p>' : '<p class="mut">Hämtar quizen…</p>'; return }
+    // Sökningen letar i alla mappar
+    const list = sorted(quizzes.filter(z => words.length ? words.every(w => `${z.title} ${z.quiz_date || ''} ${z.quiz_date ? longDate(z.quiz_date) : ''} ${pathText(home[z.id])}`.toLowerCase().includes(w)) : !cur || homeOf(z.id) === cur))
+    const next = !cur && !words.length && nextQuiz(), rest = list.filter(z => z !== next)
+    const subs = cur && !words.length ? inside(cur).filter(x => x.id !== 'ny') : []
+    el.innerHTML = `${next ? hero(next) : ''}
+      ${subs.length ? `<div class="gsubs">${subs.map(x => `<button data-g="go" data-fid="${x.id}" data-to="${x.id}"><span class="mlin"${tint(x)}>${ic('folder')}${esc(x.name)}</span></button>`).join('')}</div>` : ''}
+      ${rest.length ? `${next ? '<h2 class="gh">Alla andra quiz</h2>' : ''}<div class="ggrid">${rest.map(card).join('')}</div>`
+      : next ? '' : `<p class="mut gnone">${words.length ? 'Inget quiz passar in på sökningen.' : cur ? 'Mappen är tom. Dra hit ett quiz, eller skapa ett nytt så hamnar det här.' : 'Här är det tomt än. Skapa ert första quiz med knappen Nytt quiz.'}</p>`}`
   }
 
-  const card = z => {
-    const g = decks[z.id] || {}, count = g.slides || 0, n = g.questions || 0
-    const isLive = live.has(z.id), test = z.join_code === 'test'
-    return `<div class="qcard">
-      <a class="qthumb" href="/?vard&quiz=${encodeURIComponent(z.join_code)}&presentation" aria-label="Öppna ${esc(z.title)}">
-        ${g.first ? slideHTML(g.first) : '<div class="stage noslides"><span>Inga slajdar än</span></div>'}
-        ${isLive ? '<span class="livetag">● Pågår</span>' : ''}</a>
-      <div class="qmeta"><b>${esc(z.title)}</b>
-        <span class="mut">${[z.quiz_date, count ? `${count} slajdar` : '', n ? `${n} frågor` : ''].filter(Boolean).map(esc).join(' · ')}</span></div>
-      <div class="qacts">
-        <a class="sec btnlink" href="/?vard&quiz=${encodeURIComponent(z.join_code)}">Kör</a>
-        <button class="ico" data-a="dup" data-id="${z.id}">Duplicera</button>
-        ${test ? '<span class="mut small" title="Startsidan använder testquizet när ingen quizkod anges">Testquizet kan inte tas bort</span>' : `<button class="ico" data-a="del" data-id="${z.id}" ${isLive ? 'disabled title="Quizet pågår just nu"' : ''}>Ta bort</button>`}
-      </div></div>`
+  // ---------- Mapparna ----------
+  function goTo(id) {
+    cur = id || null; find = ''; $('gfind').value = ''; editId = null
+    try { sessionStorage.setItem('mina-quiz-mapp', cur || '') } catch {}
+    draw(); $('gmain').scrollTop = 0
+  }
+  function editName(id) { editId = id; drawSide(); const i = $('gside').querySelector('.mlname'); i.focus(); i.select() }
+  function newFolder(parent) { if (folder('ny')) return; folders.push({ id: 'ny', parent, name: '' }); editName('ny') }
+  async function saveName(id, v) {
+    editId = null; v = v.trim(); const f = folder(id), old = f?.name
+    if (id === 'ny') {
+      folders = folders.filter(x => x !== f); draw()
+      if (v) try { const made = await rpc('quiz_folder_save', { p_id: null, p_name: v, p_parent: f.parent }); folders = [...folders.filter(x => x.id !== made.id), made] } catch (e) { toast(nice(e)) }
+    } else if (f && v && v !== old) { f.name = v; rpc('quiz_folder_save', { p_id: id, p_name: v, p_parent: null }).catch(e => { f.name = old; toast(nice(e)); draw() }) }
+    if (!editId) draw()
+  }
+  async function setColor(f, c) {
+    const old = f.color; f.color = c || null; draw()
+    try { await rpc('quiz_folder_color', { p_id: f.id, p_color: c || null }) } catch (e) { f.color = old; toast(nice(e)); draw() }
+  }
+  async function move(id, fid, to) {
+    if ((fid ? folder(fid)?.parent || null : homeOf(id)) === to) return
+    if (fid && pathOf(to).some(f => f.id === fid)) return toast('En mapp kan inte ligga i sig själv')
+    if (fid) folder(fid).parent = to; else if (to) home[id] = to; else delete home[id]
+    draw()
+    const name = fid ? `Mappen ${folder(fid).name}` : quiz(id).title
+    try { await rpc('quiz_move', { p_quizzes: fid ? [] : [id], p_folders: fid ? [fid] : [], p_to: to }); toast(to ? `${name} ligger nu i ${folder(to)?.name || 'mappen'}` : `${name} ligger inte längre i någon mapp`) }
+    catch (e) { toast(nice(e)); load() }
   }
 
-  function render() {
-    app.innerHTML = `${hostTabs('mina')}
-      <div class="hosthead"><div><p class="kick">Värdvy</p><h1>Mina quiz</h1></div>
-        <p class="mut">Inloggad som ${esc(user.email)} · <button class="link" id="out">Logga ut</button></p></div>
-      <div class="qgrid">
-        <form class="qcard newq" id="nq">
-          <b>+ Nytt quiz</b>
-          <label for="nt">Namn</label><input id="nt" placeholder="Musikquiz februari" required maxlength="80">
-          <label for="nd">Datum</label><input id="nd" type="date">
-          <button class="pri">Skapa och bygg</button>
-        </form>
-        ${quizzes.map(card).join('')}
-      </div>
-      <div id="modal"></div>`
-    document.getElementById('out').onclick = async () => { await sb.auth.signOut(); location.reload() }
-    document.getElementById('nq').addEventListener('submit', async e => {
-      e.preventDefault()
-      try {
-        const code = await call('create_quiz', { p_title: document.getElementById('nt').value, p_date: document.getElementById('nd').value || null })
-        location.href = `/?vard&quiz=${encodeURIComponent(code)}&presentation`
-      } catch {}
+  // ---------- Menyn ----------
+  const menu = createMenu(app, choose)
+  function openMenu(x, y, { id, fid }) {
+    const z = quiz(id), f = folder(fid), why = z && (isTest(z) ? 'behövs av startsidan' : live.has(z.id) ? 'pågår just nu' : '')
+    const html = z ? row('edit', 'Redigera') + row('run', 'Kör') + '<hr>' + row('rename', 'Byt namn eller datum') + row('dup', 'Duplicera') + (folders ? row('to', 'Flytta till…') : '') + '<hr>'
+        + row('del', `Ta bort${why ? `<kbd>${why}</kbd>` : ''}`, ` class="danger"${why ? ' disabled' : ''}`)
+      : f ? row('go', 'Öppna') + row('new', 'Nytt quiz här') + row('sub', 'Ny undermapp') + '<hr>' + colorRow(f) + '<hr>' + row('to', 'Flytta till…') + row('rename', 'Byt namn') + row('del', 'Ta bort mappen', ' class="danger"')
+      : row('new', 'Nytt quiz') + (folders ? row('newf', 'Ny mapp') : '')
+    menu.open(x, y, html, { id: z?.id, fid: f?.id })
+  }
+  function choose(b, about) {
+    const c = b.dataset.c, v = b.dataset.v, { id, fid } = about, z = quiz(id), f = folder(fid)
+    if (c === 'to') return menu.fill(moveRows(tree, { out: f ? 'Längst ut' : OUT, skip: fid, now: f ? f.parent || null : homeOf(id) }))
+    menu.close()
+    if (c === 'move') return move(id, fid, v || null)
+    if (c === 'new') return askNew(fid ?? cur)
+    if (c === 'newf') return newFolder(cur)
+    if (f) {
+      if (c === 'go') return goTo(fid)
+      if (c === 'sub') return newFolder(fid)
+      if (c === 'color') return setColor(f, v)
+      if (c === 'rename') return editName(fid)
+      if (c === 'del') return askFolder(f)
+    }
+    if (!z) return
+    if (c === 'edit') location.href = url(z, '&presentation')
+    if (c === 'run') location.href = url(z)
+    if (c === 'rename') askRename(z)
+    if (c === 'dup') duplicate(z)
+    if (c === 'del') askDelete(z)
+  }
+  app.addEventListener('contextmenu', e => {
+    if (menu.contains(e.target)) return e.preventDefault()
+    if (!quizzes || !e.target.closest('.gwork') || e.target.closest('input, select')) return   // i ett textfält är webbläsarens egen meny bättre
+    e.preventDefault()
+    const c = e.target.closest('[data-id], [data-fid]'), { id, fid } = c?.dataset || {}; if (fid === 'ny') return
+    // Från tangentbordet finns ingen musposition
+    const r = !e.clientX && !e.clientY && (c || $('gmain')).getBoundingClientRect()
+    openMenu(r ? r.left + 20 : e.clientX, r ? r.top + 20 : e.clientY, { id, fid })
+  })
+
+  // ---------- Rutorna ----------
+  // En ruta med rubrik, innehåll och två knappar. run körs när man trycker på den röda, och rutan stängs om det gick bra.
+  function ask(title, body, go, run) {
+    dlg.innerHTML = `<form><h2>${title}</h2>${body}<div class="gdact"><button type="button" class="gb" data-g="shut">Avbryt</button><button class="gb main">${go}</button></div></form>`
+    const form = dlg.querySelector('form')
+    form.onsubmit = async e => {
+      e.preventDefault(); const b = form.querySelector('.main'); if (b.disabled) return
+      b.disabled = true
+      try { await run(form); dlg.close() } catch (err) { b.disabled = false; toast(nice(err)) }
+    }
+    dlg.showModal(); return form
+  }
+  const fields = (title = '', date = '') => `<label for="nt">Namn</label><input id="nt" value="${esc(title)}" placeholder="Musikquiz februari" required maxlength="80">
+    <label for="nd">Datum</label><input id="nd" type="date" value="${esc(date)}">`
+  function askNew(at) {
+    const opts = (id, depth) => inside(id).filter(f => f.id !== 'ny').map(f => `<option value="${f.id}"${f.id === at ? ' selected' : ''}>${'\u2003'.repeat(depth)}${esc(f.name)}</option>${opts(f.id, depth + 1)}`).join('')
+    ask('Nytt quiz', `${fields()}${folders?.length ? `<label for="nf">Mapp</label><select id="nf"><option value="">${OUT}</option>${opts(null, 0)}</select>` : ''}`, 'Skapa och bygg', async form => {
+      const code = await rpc('create_quiz', { p_title: form.querySelector('#nt').value, p_date: form.querySelector('#nd').value || null })
+      const to = form.querySelector('#nf')?.value
+      if (to) await place(code, to)
+      location.href = `/?vard&quiz=${encodeURIComponent(code)}&presentation`
     })
   }
-
-  // Ta bort: en ordentlig ruta där man ser vad som försvinner
-  function askDelete(z) {
-    const m = document.getElementById('modal')
-    m.innerHTML = `<div class="overlay"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dt">
-      <h2 id="dt">Ta bort "${esc(z.title)}"?</h2>
-      <p>Hela quizet försvinner för alltid: slajdarna, frågorna, lagen och alla svar och poäng. Det går inte att ångra.</p>
-      <div class="row"><button class="sec" data-a="cancel">Avbryt</button><button class="pri danger" data-a="really" data-id="${z.id}">Ja, ta bort för alltid</button></div>
-    </div></div>`
-    m.querySelector('[data-a=cancel]').focus()
+  // Lägg ett nyss skapat quiz i en mapp. Går det inte finns quizet ändå, utanför mapparna.
+  async function place(code, to) {
+    try { const { data } = await sb.from('quizzes').select('id').eq('join_code', code).single(); await rpc('quiz_move', { p_quizzes: [data.id], p_folders: [], p_to: to }) }
+    catch { toast('Quizet skapades, men hamnade utanför mappen') }
+  }
+  const askRename = z => ask('Byt namn eller datum', fields(z.title, z.quiz_date || ''), 'Spara', async form => {
+    await rpc('update_quiz', { p_quiz: z.id, p_title: form.querySelector('#nt').value, p_date: form.querySelector('#nd').value || null }); await load()
+  })
+  const askDelete = z => ask(`Ta bort ”${esc(z.title)}”?`, '<p>Hela quizet försvinner för alltid: slajdarna, frågorna, lagen och alla svar och poäng. Det går inte att ångra.</p>', 'Ja, ta bort för alltid', async () => {
+    await rpc('delete_quiz', { p_quiz: z.id }); toast(`”${z.title}” är borttaget`); await load()
+  }).querySelector('[data-g=shut]').focus()
+  const askFolder = f => ask(`Ta bort mappen ”${esc(f.name)}”?`, `<p>Inga quiz försvinner. Det som ligger i mappen ${f.parent ? `flyttas till ${esc(folder(f.parent).name)}` : 'finns kvar under Alla quiz'}.</p>`, 'Ta bort mappen', async () => {
+    await rpc('quiz_folder_delete', { p_id: f.id }); if (cur === f.id) cur = f.parent; await load()
+  }).querySelector('[data-g=shut]').focus()
+  async function duplicate(z) {
+    try {
+      const code = await call('duplicate_quiz', { p_quiz: z.id })
+      toast(`Kopia av ”${z.title}” skapad`)
+      if (homeOf(z.id)) await place(code, homeOf(z.id))
+    } catch {}
+    load()
   }
 
-  app.addEventListener('click', async e => {
-    const b = e.target.closest('[data-a]'); if (!b) return
-    const z = quizzes.find(x => x.id === b.dataset.id)
-    if (b.dataset.a === 'cancel' || (e.target.classList.contains('overlay'))) { document.getElementById('modal').innerHTML = ''; return }
-    if (b.dataset.a === 'del') return askDelete(z)
-    b.disabled = true
-    try {
-      if (b.dataset.a === 'really') { await call('delete_quiz', { p_quiz: z.id }); toast(`"${z.title}" är borttaget`) }
-      if (b.dataset.a === 'dup') { await call('duplicate_quiz', { p_quiz: z.id }); toast(`Kopia av "${z.title}" skapad`) }
-    } catch {}
-    await load(); render()
+  // ---------- Klick, tangenter och dra och släpp ----------
+  app.addEventListener('click', e => {
+    if (e.target === dlg) return dlg.close()
+    const b = e.target.closest('[data-g]'); if (!b) return
+    const g = b.dataset.g, at = b.closest('[data-id], [data-fid]')?.dataset || {}
+    if (g === 'shut') dlg.close()
+    if (g === 'go') goTo(at.fid)
+    if (g === 'new') askNew(cur)
+    if (g === 'newf') newFolder(null)
+    if (g === 'retry') { failed = false; drawMain(); load() }
+    if (g === 'more') { const r = b.getBoundingClientRect(); openMenu(r.left, r.bottom + 4, at) }
   })
-  app.addEventListener('mousedown', e => { if (e.target.classList?.contains('overlay')) document.getElementById('modal').innerHTML = '' })
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { const m = document.getElementById('modal'); if (m) m.innerHTML = '' } })
+  $('gfind').addEventListener('input', e => { find = e.target.value; drawMain() })
+  $('gsort').addEventListener('change', e => { sort = e.target.value; try { localStorage.setItem('mina-quiz-ordning', sort) } catch {}; drawMain() })
+  app.addEventListener('focusout', e => { if (e.target.matches('.mlname') && editId) saveName(editId, e.target.value) })
+  app.addEventListener('keydown', e => {
+    if (!e.target.matches('.mlname')) return
+    if (e.key === 'Enter') e.target.blur()
+    if (e.key === 'Escape') { if (editId === 'ny') folders = folders.filter(f => f.id !== 'ny'); editId = null; drawSide() }
+  })
+  const lit = el => app.querySelectorAll('.over').forEach(x => { if (x !== el) x.classList.remove('over') })
+  const dragDone = () => { drag = null; lit(null); document.body.classList.remove('gmoving') }   // körs även vid drop, för då ritas kortet om och dragend uteblir
+  app.addEventListener('dragstart', e => {
+    const c = e.target.closest?.('[draggable=true]'); if (!c || !folders) return
+    drag = { id: c.dataset.id, fid: c.dataset.fid }
+    e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', '')
+    setTimeout(() => { if (drag) document.body.classList.add('gmoving') })
+  })
+  app.addEventListener('dragover', e => {
+    if (!drag) return
+    const to = e.target.closest?.('[data-to]'), no = !to || (drag.fid && to.dataset.to === drag.fid)
+    lit(no ? null : to); if (no) return
+    e.preventDefault(); e.dataTransfer.dropEffect = 'move'; to.classList.add('over')
+  })
+  app.addEventListener('drop', e => {
+    const to = drag && e.target.closest?.('[data-to]'); if (!to) return
+    e.preventDefault(); const d = drag; dragDone(); move(d.id, d.fid, to.dataset.to || null)
+  })
+  app.addEventListener('dragend', dragDone)
+  // Hämta på nytt när man kommer tillbaka, så att det den andra värden gjort syns
+  const again = () => { if (document.visibilityState === 'visible' && quizzes && !editId && !drag && !dlg.open) load() }
+  document.addEventListener('visibilitychange', again)
+  window.addEventListener('pageshow', e => { if (e.persisted) again() })
 
-  await load(); render()
+  drawMain(); await load()
 }

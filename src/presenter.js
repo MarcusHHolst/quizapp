@@ -1683,5 +1683,7 @@ export async function presenterView(app, quiz, user) {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') resync() })
 
   drawAll()
+  // Från Nästa quiz i Mina quiz kommer man direkt till listan över det som är kvar
+  if (location.hash === '#redo') { window.history.replaceState(null, '', location.pathname + location.search); showReady() }
   if (diffOps(shadow, deck).length) { dirty = true; clearTimeout(saveT); saveT = setTimeout(save, 1500) }   // nya id:n sparas
 }
