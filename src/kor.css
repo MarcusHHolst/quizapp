@@ -1,0 +1,218 @@
+/* Kör quiz: scenen, rättningen och den gula knappen. Laddas bara i värdvyn.
+   Färgregeln: gult = nästa steg, rött = fel eller farligt, grönt = klart. Allt annat är lugnt.
+   body.kwide = dator och liggande platta (allt på en skärm), body.kstack = mobil och stående platta (en kolumn). */
+body.kor{--bg:light-dark(#fff,#160c0f);--soft:light-dark(#f8f1f2,#23151a);--card:light-dark(#efe3e5,#2f1d23);--line:light-dark(#dcc8cc,#4a3038);--ink:light-dark(#1a0d10,#f8eef0);--mut:light-dark(#69545a,#c4adb2);--grn:light-dark(#0f6e46,#5fd39b);--bad:light-dark(#b0122e,#ff8087);font-size:16px;line-height:1.4}
+body.kor>header{display:none}
+body.kor main{max-width:none;padding:0;margin:0}
+body.kor :is(h1,h2,h3,p){margin:0}
+body.kor h3{font-size:15px;font-weight:500;color:var(--mut);margin-bottom:6px}
+body.kor h3 small{margin-left:6px}
+body.kor button{min-height:44px;padding:8px 14px;font-weight:500;border-radius:10px;margin:0}
+body.kor .small{font-size:14px}
+body.kor :is(.ksec,.kic,.sec){background:var(--card);color:var(--ink);border:0;width:auto}
+body.kor a.sec{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border-radius:10px;text-decoration:none;font-weight:500}
+body.kor .kic{width:44px;padding:0;display:inline-grid;place-items:center;flex:none}
+body.kor .pri{background:var(--ink);color:var(--bg);width:auto}
+body.kor .veto{background:#c21a30;color:#fff}
+body.kor .link{padding:8px 0}
+body.kor .kdng{color:var(--bad);border:1px solid var(--bad);background:none}
+.ki{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-4px}
+.kok{color:var(--grn)}.kbad{color:var(--bad)}
+.kor .flag.fchip{width:30px;height:20px;margin:0;box-shadow:0 0 0 1px #8885}
+
+/* Ramen: på en bred skärm får allt plats utan att sidan rullar */
+body.kwide{overflow:hidden}
+body.kwide main{height:100vh;height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+body.kwide main>*{flex:none}body.kwide .kstage{flex:1 1 0}
+body.kratt #kscen,body:not(.kratt) #kratt{display:none}
+body.kratt.kwide #kteams{display:none}
+#kwarn:empty,.kside>section:empty,#kvol:empty,.kside>section:not(:has(>:not([hidden],:empty))){display:none}
+.kconn,.ktest{padding:6px 20px;font-size:15px;background:var(--ink);color:var(--bg);font-weight:500}
+.ktest{background:#ff8a00;color:#1a0d10}
+body.kor.testmode{box-shadow:none}
+
+#ktop{display:flex;align-items:center;gap:14px;padding:8px 20px;border-bottom:1px solid var(--line)}
+#ktop h1{font-size:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:28ch}
+.khome{display:inline-grid;place-items:center;width:44px;height:44px;margin:0 -8px 0 -9px}.khome img{border-radius:6px;display:block}
+.kseg{display:flex;background:var(--soft);border-radius:12px;padding:3px;gap:2px;max-width:100%;overflow-x:auto;scrollbar-width:none}
+body.kor .kseg button{flex:none;min-height:40px;padding:6px 14px;color:var(--mut);background:none;white-space:nowrap;box-shadow:none}
+body.kor .kseg [aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:700;box-shadow:inset 0 0 0 1px var(--line)}
+.kn{display:inline-block;min-width:22px;text-align:center;background:var(--ink);color:var(--bg);border-radius:11px;font-size:13px;font-weight:700;padding:1px 6px;margin-left:6px}
+.krail{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;color:var(--mut);white-space:nowrap}
+.krail i{width:20px;height:2px;background:var(--line)}.krail .was{color:var(--ink)}.krail .now{color:var(--ink);font-weight:700;border-bottom:3px solid var(--yel)}
+.kpeers{font-size:14px;color:var(--mut);white-space:nowrap}
+.kmenu{white-space:nowrap}
+
+/* Scenen: storbilden stort, det som kommer sen och anteckningarna bredvid */
+.kstage{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,340px);gap:20px;padding:14px 20px;min-height:0}
+.klive{display:grid;grid-template-rows:minmax(0,1fr) auto;gap:10px;min-height:0}
+.kfit{container-type:size;display:grid;place-items:center;touch-action:pan-y}
+.kfit .kscreen{width:calc(min(100cqw,177.77cqh) - 14px)}
+.kscreen{position:relative;border-radius:10px;overflow:hidden;aspect-ratio:16/9;background:#6e0a1d;color:#fff;container-type:inline-size;width:100%}
+.kscreen .stage{pointer-events:none;border-radius:0}
+.kscreen.lv{outline:3px solid var(--ink);outline-offset:3px}
+.kscreen.pre{outline:3px dashed var(--yel);outline-offset:-3px;touch-action:pan-y}
+.kpad{padding:6px}
+.kclk{position:absolute;right:3cqw;top:3cqw;font-size:5cqw!important;font-weight:800;background:#000a;border-radius:1.4cqw;padding:.2cqw 1.6cqw;font-variant-numeric:tabular-nums}
+.ktools{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.ktools .kseg{min-width:0}.kstack .ktools{flex-wrap:wrap}
+body.kor .mvolume{display:flex;align-items:center;gap:8px;margin:0;color:var(--mut)}.mvolume b{font-weight:500}
+body.kor .mvolume input{width:110px;flex:none;accent-color:var(--ink);padding:0;min-height:0;height:44px;border:0;background:none}
+.kside{display:flex;flex-direction:column;gap:16px;overflow:auto;padding:2px;min-height:0;overscroll-behavior:contain}
+.kside>section{flex:none}
+.knote{font-size:19px;line-height:1.42;white-space:pre-wrap;overflow-wrap:anywhere}
+.kside .mixer{margin:0;background:var(--soft);border-radius:12px;padding:12px}
+.kside .mixer .aplay{background:var(--card);color:var(--ink)}
+.kside .mixer .aclip.playing{border-color:var(--ink)}
+.kside .campanel{margin:0;border:0;background:var(--soft);border-radius:12px;padding:12px;grid-template-columns:110px minmax(0,1fr)}
+.kside .campanel .camqr{width:110px;height:110px}
+.kque{list-style:none;margin:0 0 6px;padding:0;display:grid;gap:4px}
+.kque li{display:flex;gap:10px;align-items:center;padding:9px 10px;border-radius:10px;background:var(--soft)}
+.kque li>b{flex:1;overflow-wrap:anywhere}.kque li>b span{font-weight:400}.kque .turn{background:var(--ink);color:var(--bg)}
+#kbuzz .link{display:block}
+
+/* Storbilden i litet format när den inte visar en slajd */
+.kpv{position:absolute;inset:0;padding:4cqw;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:1.8cqw}
+body.kor .kpv h2{font-size:5.4cqw;line-height:1.1;font-weight:800;text-wrap:balance;max-height:3.4em;overflow:hidden}
+.kpv p{font-size:2.8cqw}.kpv .k{color:var(--yel);font-weight:700}
+.kpv>img{width:24cqw;border-radius:1cqw;background:#fff}
+.kpv ul{list-style:none;margin:0;padding:0;width:84%;display:grid;gap:.8cqw}
+.kpv li{display:flex;align-items:center;gap:1.6cqw;font-size:2.8cqw;background:#fff2;border-radius:.8cqw;padding:.7cqw 1.6cqw;text-align:left}
+.kpv li b{flex:1}.kpv li.r{background:#17744b}.kpv li.h{background:var(--yel);color:#1a0d10}.kpv li.w{background:#0005}
+.kor .kpv .flag.fchip{width:4.2cqw;height:2.8cqw}
+.kpod{display:flex;align-items:flex-end;gap:1.6cqw;width:78%}
+.kpod div{flex:1;background:#fff2;border-radius:1cqw 1cqw 0 0;padding:1.6cqw .6cqw;font-size:2.6cqw;display:flex;flex-direction:column;align-items:center;gap:.8cqw;overflow-wrap:anywhere}
+.kor .kpod .flag.fchip{width:9cqw;height:6cqw}.kpod .p2{min-height:21cqw}.kpod .p1{min-height:27cqw;background:var(--yel);color:#1a0d10}.kpod .p3{min-height:18cqw}
+
+/* Lagen: alltid framme på scenen */
+#kteams{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;padding:0 20px 12px}
+body.kor .kteam{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 10px;align-items:center;text-align:left;background:var(--soft);color:var(--ink);padding:9px 12px;border:2px solid transparent;line-height:1.35}
+.kteam .flag{grid-row:1/3}.kteam b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kteam small{grid-column:2/4;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:400}
+.kteam .kpt{font-weight:800}.kteam.fin small{color:var(--grn);font-weight:700}
+body.kor .kteam.off{border:2px dashed var(--bad)}.kteam.off small{color:var(--bad)}body.kor .kteam.turn{border-color:var(--ink)}
+.knoteam{grid-column:1/-1;padding:12px 0}
+
+/* Raden längst ner: pilarna, vad som händer, timern och den gula knappen */
+#kdock{display:grid;grid-template-columns:64px minmax(0,1fr) auto minmax(280px,400px) 64px;gap:14px;align-items:stretch;padding:12px 20px;background:var(--soft);border-top:1px solid var(--line)}
+body.kor .karr{height:76px;width:64px;padding:0;background:var(--card);color:var(--ink)}
+.ksay{align-self:center}.ksay b{display:block;font-size:20px;line-height:1.2;overflow-wrap:anywhere}.ksay span{color:var(--mut);font-size:15px}
+.kmid{display:flex;align-items:center;gap:8px}
+.ktime{text-align:right}.ktime b{display:block;font-size:36px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums;min-width:86px}.ktime small{color:var(--mut);font-size:13px}
+.tleft.low{color:var(--bad)}.kclk.low{color:#ff8087}
+body.kor .kundo{border:2px solid var(--line);background:none;color:var(--ink);position:relative;overflow:hidden;min-height:56px;white-space:nowrap}
+.kundo i{position:absolute;left:0;bottom:0;height:4px;background:var(--ink);width:100%;animation:kgone 8s linear forwards}
+@keyframes kgone{to{width:0}}
+.kmain{display:flex;gap:10px;height:76px}
+body.kor .kmain button{flex:1;border-radius:14px;font-size:22px;font-weight:800;line-height:1.15;background:var(--yel);color:#1a0d10;padding:6px 12px;overflow:hidden}
+.kmain small{display:block;font-weight:500;font-size:14px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.kor .kmain button:disabled{background:var(--card);color:var(--ink);opacity:1;filter:none}
+body.kor .kmain .yes{background:#17744b;color:#fff}body.kor .kmain .no{background:#c21a30;color:#fff}
+
+/* Rättningen */
+#kgrade{overflow:auto;padding:2px 6px 2px 2px;min-height:0;overscroll-behavior:contain;position:relative}
+.kempty{margin:12vh auto;text-align:center;max-width:36ch;font-size:19px}
+.gstrip{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;scrollbar-width:none;position:relative}
+body.kor .gstrip button{flex:none;background:var(--soft);color:var(--ink);min-width:72px;border:2px solid transparent;padding:6px 10px;line-height:1.25}
+.gstrip b,.gstrip small{display:block}.gstrip b{font-weight:700}.gstrip small{color:var(--mut);font-size:13px;font-weight:400}
+body.kor .gstrip .on{border-color:var(--ink)}.gstrip .gqtodo small{color:var(--ink);font-weight:700}.gstrip .gqfin small{color:var(--grn)}.gstrip .gqdraft{opacity:.65}.gstrip .gap{margin-left:10px}
+.gcard{background:none;padding:0;margin:0;border-radius:0}
+body.kor .gcard h2{font-size:28px;line-height:1.15;text-wrap:balance;overflow-wrap:anywhere}
+.gcard>p{font-size:19px;margin:6px 0!important}.gcard>p.mut{font-size:15px}
+.gcard .flines b{display:block;white-space:pre-line}
+body.kor .gh{margin:16px 0 6px}
+.gcard .gr{display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:14px;padding:8px 0;margin:0;border:0;border-top:1px solid var(--line);border-radius:0;background:none;font-size:16px}
+.gcard .gr>div:first-child{flex:1 1 200px;overflow-wrap:anywhere}
+.gcard .gr small{font-size:14px;color:var(--mut)}
+.gcard .gr.hot{background:var(--soft);border:0;border-radius:12px;padding:14px;margin-bottom:8px}
+.gcard .gr.hot::before{content:attr(data-why);order:3;flex:none;width:100%;color:var(--mut);font-size:14px}
+.gcard .gr.hot{flex-wrap:wrap}.gcard .gr.hot>div:first-child>div:not(.bchips,.sgrid){font-size:21px;font-weight:700}
+.gcard .segr{align-items:flex-start}
+.gcard .bchips{gap:8px}.gcard .sgrid{gap:6px}.gcard .sgn{font-size:14px;align-self:center;padding:0}
+.gcard .sgc{white-space:normal;overflow-wrap:anywhere;padding:6px 10px;font-size:15px;margin:0}
+.gcard .sgc small{font-size:13px;line-height:1.2}.gcard .sgc small::before{content:'Facit: '}
+.gcard :is(.pts,.segpts){flex:none;display:flex;align-items:center;gap:6px}
+body.kor .gcard :is(.pts,.segpts) button{min-width:52px;min-height:44px;padding:0 10px;background:var(--card);color:var(--ink);border:2px solid transparent;font-weight:700;font-size:16px}
+body.kor .gcard .pts .sug:not(.on){border-color:var(--ink)}
+body.kor .gcard :is(.pts,.segpts) .on{background:var(--ink);color:var(--bg);opacity:1;filter:none}
+.segpts>b{min-width:70px;text-align:center}.segpts>b small{display:inline!important;font-weight:400}
+body.kor .ownpts input{border:1px solid var(--line);background:var(--bg)}
+.kmore{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:16px}
+.kscore{list-style:none;margin:0;padding:0}.kscore li{display:flex;align-items:center;gap:10px;padding:5px 0}.kscore span{flex:1;overflow-wrap:anywhere}
+body.kor table{background:none}
+
+/* Menyn och lagrutan */
+#kdlg{border:0;padding:20px;background:var(--bg);color:var(--ink);border-radius:16px;width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;box-shadow:0 0 0 1px var(--line),0 20px 60px #0009;overscroll-behavior:contain}
+#kdlg::backdrop{background:#0009}
+#kdlg.side{margin:0 0 0 auto;height:100dvh;max-height:none;border-radius:0;width:min(440px,100vw);padding:calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) 20px}
+#kdb{display:grid;gap:22px}#kdb section{display:grid;gap:8px;border-radius:12px}
+.kdh{display:flex;align-items:center;gap:10px}.kdh h2{flex:1;font-size:24px!important;display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}
+.kline{display:flex;align-items:center;gap:10px;min-height:48px;flex-wrap:wrap}.kline>:is(span,label){flex:1 1 150px;margin:0;color:var(--ink);font-size:16px;overflow-wrap:anywhere}.kline small{display:block;color:var(--mut);font-size:14px}
+#kdlg select{font:inherit;color:inherit;background:var(--soft);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 10px;max-width:190px}
+body.kor .ksw{background:var(--card);color:var(--ink);min-width:64px}body.kor .ksw[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#kpick:not(:has(button)),#kdev:not(:has(li,.devnew)){display:none}
+#kdlg .devpanel{margin:0}#kdlg summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+#kdlg summary::before{content:'▸';width:18px;color:var(--mut)}#kdlg details[open] summary::before{content:'▾'}
+.kqr{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.kqr img{width:170px;border-radius:8px;background:#fff}.kqr p{overflow-wrap:anywhere;flex:1 1 140px}
+#d-reset.flash{outline:3px solid var(--yel);outline-offset:8px}
+
+/* Större tryckytor när man använder fingret */
+body.kor.touch :is(button,a.sec,select){min-height:48px}
+body.kor.touch .kic{width:48px}
+body.kor.touch .gcard :is(.pts,.segpts) button{min-width:60px;min-height:56px;font-size:18px}
+body.kor.touch .gcard .sgc{min-height:48px;padding:6px 12px;font-size:16px}
+body.kor{overscroll-behavior:none}
+#toast{width:max-content;max-width:calc(100vw - 32px);z-index:30}
+body.kwide #toast{bottom:118px}
+
+@media(max-width:1240px){.kpeers{display:none}}
+@media(max-width:1120px){.krail{display:none}#ktop .kview{margin-right:auto}}
+/* Liggande platta och små fönster: lite tätare */
+@media(max-width:1240px){
+  body.kwide #kdock{grid-template-columns:60px minmax(0,1fr) auto minmax(250px,320px) 60px;gap:10px;padding:10px 16px}
+  body.kwide .kstage{grid-template-columns:minmax(0,1fr) minmax(240px,290px);gap:16px;padding:10px 16px}
+  body.kwide :is(#kteams){padding:0 16px 10px;gap:8px}
+  body.kwide .karr{width:60px}body.kwide .ksay b{font-size:18px}
+  body.kwide .kundo{min-height:48px}body.kwide #kmodes button{padding:6px 9px}body.kwide .mvolume input{width:84px}
+}
+@media(max-height:720px){body.kwide .knote{font-size:17px}body.kwide .kstage{padding-block:9px}body.kwide .kmain,body.kwide .karr{height:64px}body.kwide #kdock{padding-block:8px}}
+
+/* Mobil och stående platta: en kolumn, med knappen alltid vid tummen */
+body.kstack main{display:flex;flex-direction:column;min-height:100dvh;padding-top:env(safe-area-inset-top)}
+.kstack #ktop{flex-wrap:wrap;gap:8px 10px;padding:8px 16px}
+.kstack #ktop h1{flex:1;max-width:none}
+.kstack #ktop .kview{order:3;flex:1 1 100%;margin:0}.kstack .kview button{flex:1!important}
+.kstack .kstage{grid-template-columns:minmax(0,1fr);padding:14px 16px;gap:18px;align-content:start}
+.kstack #kmodes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}.kstack #kmodes button{padding:6px 4px}
+.kstack .klive{display:block}.kstack .kfit{container-type:inline-size;margin-bottom:12px}
+.kstack .kfit .kscreen{width:min(100% - 12px,60vh)}
+.kstack :is(.kside,#kgrade){overflow:visible;padding:0}
+.kstack #knext .kscreen{width:min(100%,300px)}
+.kstack #kteams{padding:0;grid-template-columns:repeat(auto-fit,minmax(168px,1fr))}.kstack .kteam b{white-space:normal;overflow-wrap:anywhere;hyphens:auto}
+@media(max-width:560px){body.kor.kstack .kteam{padding:9px;gap:0 8px;font-size:15px}.kor.kstack .kteam .flag.fchip{width:24px;height:16px}}
+/* På en smal skärm kommer lagen före nästa slajd och anteckningarna */
+.kstack:not(.kratt) :is(#kscen,.kside){display:contents}
+.kstack:not(.kratt) :is(.klive,.kside>section,#kteams){margin:0 16px 18px}.kstack:not(.kratt) #kscen .klive{margin-top:14px}
+.kstack :is(#knext,#knotes){order:1}.kstack #kdock{order:2}
+.kstack #kdock{position:sticky;bottom:0;z-index:20;margin-top:auto;grid-template-columns:56px minmax(0,1fr) 56px;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+.kstack .ksay{grid-area:1/1/2/4}.kstack .kmid{grid-area:2/1/3/4}.kstack .kmid:empty{display:none}
+.kstack .kl{grid-area:3/1}.kstack .kmain{grid-area:3/2;height:68px}.kstack .kr{grid-area:3/3}
+body.kor.kstack .karr{width:56px;height:68px}
+.kstack .ksay b{font-size:17px}body.kor.kstack .kmain button{font-size:19px}.kstack .ktime b{font-size:28px;min-width:66px;text-align:left}
+.kstack .kmid>:is(.ksec,.kundo){flex:1 1 auto;white-space:nowrap}
+.kstack .gstrip{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding-inline:16px}
+body.kstack #toast{text-align:center;bottom:auto;top:calc(10px + env(safe-area-inset-top));transform:translate(-50%,-70px)}
+body.kstack #toast.show{transform:translate(-50%,0)}
+@media(min-width:640px){
+  .kstack #kdock{grid-template-columns:56px minmax(0,1fr) auto 56px}
+  .kstack .ksay{grid-area:1/1/2/3}.kstack .kmid{grid-area:1/3/2/5}.kstack .kl{grid-area:2/1}.kstack .kmain{grid-area:2/2/3/4}.kstack .kr{grid-area:2/4}
+}
+@media(max-width:560px){
+  body.kor .gcard h2{font-size:24px}
+  .gcard .gr{flex-wrap:wrap}.gcard .gr>div:first-child{flex-basis:100%}
+  .gcard .gr:not(.hot,.segr):not(:has(.bchips,.segpts)){flex-wrap:nowrap}.gcard .gr:not(.hot,.segr):not(:has(.bchips,.segpts))>div:first-child{flex:1 1 0}
+  body.kor.touch .gcard .gr:not(.hot) .pts button{min-width:46px;min-height:48px}
+  .gcard .hot .pts,.gcard .segpts{flex:1 1 100%}.gcard .hot .pts button,.gcard .segpts button{flex:1}
+  .gcard .sgrid{grid-template-columns:20px repeat(var(--nc,2),minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:reduce){.kundo i{animation:none}}
