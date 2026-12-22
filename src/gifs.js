@@ -28,6 +28,7 @@ async function fetchPage(q, page, signal) {
   const p = new URLSearchParams({ ...(q ? { q } : {}), page, per_page: 24, content_filter: 'high' })   // slajderna visas för publik
   const r = await fetch(`${API}/${encodeURIComponent(await getKey())}/gifs/${q ? 'search' : 'trending'}?${p}`, { signal })
   if (r.status === 429) throw new Error('Det blev många sökningar på kort tid. Vänta en stund och försök igen.')
+  if ([401, 403, 404].includes(r.status)) { key = null; throw new Error('Klipy godkänner inte nyckeln. Kolla att KLIPY_KEY är rätt i Vercel.') }
   const d = r.ok ? (await r.json()).data : null
   if (!Array.isArray(d?.data)) throw new Error('Klipy svarar inte just nu. Försök igen om en stund.')
   return { list: d.data, more: !!d.has_next }
