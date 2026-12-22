@@ -148,7 +148,9 @@ export async function presenterView(app, quiz, user) {
     + (kindOf(s) === 'question' && s.timer ? `<span class="tbadge a" title="Timer ${s.timer} sekunder">⏱️</span>` : '')
   const locked = s => started && kindOf(s) !== 'slide'
 
+  let armT   // "Säker?" går tillbaka efter 3 sekunder. En gammal nedräkning får inte störa nästa slajd.
   function drawThumbs() {
+    clearTimeout(armT)
     $('thumbs').innerHTML = deck.slides.map((s, i) => `
       <div class="th${i === cur ? ' on' : ''}" data-a="go" data-n="${i}" data-id="${esc(s.id)}" id="th-${i}" draggable="true"><span class="thn">${i + 1}</span>${badge(s)}${slideHTML(s)}</div>
       ${i === cur ? `<div class="thtools">
@@ -564,7 +566,7 @@ export async function presenterView(app, quiz, user) {
     if (a === 'up' || a === 'down') return edit(() => { const j = cur + (a === 'up' ? -1 : 1); [deck.slides[cur], deck.slides[j]] = [deck.slides[j], deck.slides[cur]]; cur = j; settle(deck, cur) })
     if (a === 'dup') return edit(() => { deck.slides.splice(cur + 1, 0, { ...structuredClone(s), id: uid() }); cur++; sels = []; settle(deck, cur) })
     if (a === 'del') {
-      if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Säker?'; setTimeout(() => drawThumbs(), 3000); return }
+      if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Säker?'; clearTimeout(armT); armT = setTimeout(drawThumbs, 3000); return }
       return edit(() => { deck.slides.splice(cur, 1); cur = clamp(cur, 0, Math.max(0, deck.slides.length - 1)); sels = [] })
     }
     // Frågan i panelen
