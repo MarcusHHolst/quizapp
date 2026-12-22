@@ -42,6 +42,10 @@ Framför R2 står ett litet program, en Worker: `cloudflare/media-worker.js`. De
 
 När Kör quiz öppnas på datorn laddas quizets ljud och videor ner dit (`src/offline.js`). De ligger kvar i webbläsaren, så det går att göra hemma i förväg. Öppna Kör quiz i samma webbläsare som under kvällen och vänta tills det står att allt är nedladdat.
 
+## GIF-sökningen
+
+GIF-knappen i redigeraren söker hos [Klipy](https://klipy.com) (`src/gifs.js`). GIF:en blir en vanlig bild på slajden, men med en länk till Klipy. Deras regler säger att filerna inte får sparas, så de hamnar inte i biblioteket och laddas inte ner till datorn. I stället laddas de i förväg när Kör quiz öppnas och ligger kvar så länge sidan är öppen. Nyckeln heter `KLIPY_KEY` och ligger bara i Vercel. Inloggade värdar får den genom `api/gifnyckel.js`. Gör så här för att slå på sökningen: [docs/kom-igang.md](docs/kom-igang.md#gif-sökningen).
+
 ## Teknik
 
 GitHub för koden, Supabase för realtid och sparade svar, Vercel för att publicera sidan. Allt är gratis i vår skala.

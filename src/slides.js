@@ -339,10 +339,20 @@ export function slidesFromQuiz(rounds) {
 // Alla bildadresser i en presentation, för att kunna ladda dem i förväg
 export const imageUrls = deck => [...new Set((deck?.slides || []).flatMap(s => [s.bgImage, ...(s.items || []).filter(i => i.type === 'image' || i.type === 'video').map(i => i.type === 'video' ? i.poster : i.src)]).filter(u => url(u)))]
 
-// Ladda bilderna i förväg, så de syns direkt när bilden byts
-const warmed = new Set()
+// GIF:ar från Klipy. De får inte sparas på datorn (se src/gifs.js), bara laddas i förväg som vanliga bilder.
+export const gifUrls = deck => imageUrls(deck).filter(u => /^([\w-]+\.)*klipy\.com$/.test(new URL(u).hostname))
+
+// Ladda bilderna i förväg, så de syns direkt när bilden byts. De hålls kvar i minnet så länge sidan är öppen.
+const warmed = new Map()   // adress -> löfte som blir true när bilden är laddad
 export function preload(urls) {
-  urls.forEach(u => { if (!warmed.has(u)) { warmed.add(u); const i = new Image(); i.src = u } })
+  return urls.map(u => {
+    if (!warmed.has(u)) {
+      const i = new Image()
+      warmed.set(u, new Promise(ok => { i.onload = () => ok(i); i.onerror = () => { warmed.delete(u); ok(null) } }))
+      i.src = u
+    }
+    return warmed.get(u)
+  })
 }
 
 // ---------- Ljud ----------

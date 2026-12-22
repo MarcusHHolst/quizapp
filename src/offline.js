@@ -2,6 +2,7 @@
 // Filerna sparas i webbläsarens egen lagring (Cache Storage). De ligger kvar när sidan laddas om eller datorn
 // stängs av, och delas av Kör quiz och storbilden så länge båda är öppna i samma webbläsare.
 import { esc } from './ui.js'
+import { preload } from './slides.js'
 
 const STORE = 'quizahoy-media', USED = 'nedladdat'   // USED: när varje fil användes senast, i localStorage
 const KEEP = 60 * 24 * 3600e3   // filer som inte har använts på två månader städas bort
@@ -87,18 +88,24 @@ export async function getFile(url) {
 }
 
 // ---------- Rutan i Kör quiz ----------
-// set([{ url, name }], antal videor från nätet) hämtar allt som saknas och visar hur långt det har kommit.
+// set([{ url, name }], antal videor från nätet, adresser till GIF:ar) hämtar allt som saknas och visar hur långt det har kommit.
 export function createDownloads() {
   const panel = document.createElement('div'), items = new Map()   // url -> { name, state: 'load'|'ready'|'error', part }
   panel.className = 'kdown'
-  let embeds = 0, asked = false
+  let embeds = 0, asked = false, gifs = [], gifsOk = 0
+  async function warm() {
+    const mine = gifs, all = await Promise.all(preload(mine))
+    if (mine === gifs) { gifsOk = all.filter(Boolean).length; draw() }
+  }
   async function get(url, it) {
     it.state = 'load'; it.part = 0; draw()
     try { await getFile(url); it.state = 'ready' } catch { it.state = 'error' }
     draw()
   }
-  function set(list, links = 0) {
+  function set(list, links = 0, gifList = []) {
     embeds = links
+    if (gifList.join() !== gifs.join()) { gifs = gifList; gifsOk = 0 }
+    if (gifsOk < gifs.length) warm()
     const urls = new Set(list.map(x => x.url))
     for (const u of items.keys()) if (!urls.has(u)) items.delete(u)
     tonight = urls; touch(urls)
@@ -109,10 +116,12 @@ export function createDownloads() {
     if (!asked && urls.size) { asked = true; navigator.storage?.persist?.().catch(() => {}); tidy().catch(() => {}) }   // be webbläsaren att inte städa bort filerna
     draw()
   }
-  const retry = () => items.forEach((it, url) => { if (it.state === 'error') get(url, it) })
+  const retry = () => { items.forEach((it, url) => { if (it.state === 'error') get(url, it) }); if (gifsOk < gifs.length) warm() }
   function draw() {
     const all = [...items.values()], n = all.length, done = all.filter(x => x.state === 'ready').length, bad = all.filter(x => x.state === 'error'), now = all.filter(x => x.state === 'load')
-    const net = embeds ? `<p class="mut">${embeds === 1 ? 'En video från YouTube eller Vimeo spelas' : `${embeds} videor från YouTube eller Vimeo spelas`} från nätet och behöver wifi.</p>` : ''
+    const net = (embeds ? `<p class="mut">${embeds === 1 ? 'En video från YouTube eller Vimeo spelas' : `${embeds} videor från YouTube eller Vimeo spelas`} från nätet och behöver wifi.</p>` : '')
+      + (!gifs.length ? '' : gifsOk < gifs.length ? `<p class="mut">${gifsOk} av ${gifs.length} GIF:ar är laddade.</p>`
+        : `<p class="mut">✓ ${gifs.length === 1 ? 'GIF:en är laddad' : `Alla ${gifs.length} GIF:ar är laddade`}. Ladda inte om sidan utan wifi, för GIF:ar får inte sparas på datorn.</p>`)
     const at = now.find(x => x.part) || now[0]
     panel.innerHTML = !n ? net
       : now.length ? `<p><b>Laddar ner ljud och video till datorn</b></p><progress max="${n}" value="${done + now.reduce((s, x) => s + (x.part || 0), 0)}" aria-label="Nedladdat"></progress>

@@ -18,6 +18,7 @@ import { ic, ib, tooltips } from './icons.js'
 import { GRAD, hexOf, twin, paintOf, deckColors, colorPop, widthRow, shapeGrid } from './toolbar.js'
 import { uploadMedia, loadImage, kindOfFile, MAX_MB } from './media.js'
 import { createLibrary } from './library.js'
+import { createGifs } from './gifs.js'
 import './redigera.css'
 import { EMOJI, FONTS, TRANSITIONS, slideHTML, textBody, showSlideIn, blankSlide, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, BRAIN_MAX, textItem, setKind, applyBinds, quizFromDeck, settle, slidesFromQuiz, parseVideoLink, videoItem, uid, DEFAULT_BG } from './slides.js'
 
@@ -64,7 +65,7 @@ export async function presenterView(app, quiz, user) {
         <textarea id="notes" rows="1" placeholder="Anteckningar till er, syns i Kör quiz" aria-label="Anteckningar till värden"></textarea></section>
       <aside class="qpanel" id="side"><div id="ipanel" hidden></div><div id="panel"></div></aside>
     </div>
-    <dialog class="edlg" id="edlg"></dialog><dialog class="edlg mlib" id="mlib" aria-label="Mediebiblioteket"></dialog><div class="upl" id="upl" role="status" hidden></div>`
+    <dialog class="edlg" id="edlg"></dialog><dialog class="edlg mlib" id="mlib" aria-label="Mediebiblioteket"></dialog><dialog class="edlg mlib" id="gifs" aria-label="Lägg till GIF"></dialog><div class="upl" id="upl" role="status" hidden></div>`
   const $ = id => document.getElementById(id)
   const slide = () => deck.slides[cur]
   tooltips()
@@ -336,7 +337,7 @@ export async function presenterView(app, quiz, user) {
   function drawBar() {
     const s = slide(), it = item(), its = picks(), colors = pop?.startsWith('c-') ? deckColors(deck, cur, recent) : [], lk = its.length && its.every(x => x.lock), off = !s
     const grouped = its.length > 1 && its.every(x => x.group && x.group === its[0].group)
-    $('tools').innerHTML = `${ib('text', 'addtext', 'Lägg till text', { off })}${ib('img', 'addimg', 'Lägg till bild', { off })}
+    $('tools').innerHTML = `${ib('text', 'addtext', 'Lägg till text', { off })}${ib('img', 'addimg', 'Lägg till bild', { off })}${ib('gif', 'gif', 'Lägg till GIF', { off })}
       ${off ? ib('pop', 'addshape', 'Lägg till form', { off }) : gridBtn('shape', 'addshape', 'Lägg till form', 'shape', Object.keys(SHAPES))}${ib('aadd', 'sound', 'Lägg till ljud', { off })}
       ${ib('vadd', 'video', 'Lägg till video', { off })}${sep}
       ${off ? '' : cropping && it ? cropTools(it) : lk ? ib('lock', 'unlock', 'Lås upp') : its.length ? `${it ? itemTools(it, colors) : `<b class="cntsel">${its.length} markerade</b>${grouped ? ib('ungroup', 'ungroup', 'Dela upp gruppen (Ctrl+Skift+G)') : ib('group', 'group', 'Gruppera (Ctrl+G)')}`}
@@ -687,6 +688,7 @@ export async function presenterView(app, quiz, user) {
     }
     if (a === 'pop') { pop = pop === b.dataset.v ? null : b.dataset.v; stop = 0; drawTools(); return }
     if (LIB[a]) return openLib(a)
+    if (a === 'gif') { if (s) { pop = null; drawTools(); gifs.open({ sid: s.id }) } return }
     if (a === 'adel') { const k = +b.dataset.k; edit(() => { slide().audio.splice(k, 1); if (!slide().audio.length) delete slide().audio }); return }
     if (!s) return
     if (a === 'kind') {
@@ -1060,15 +1062,17 @@ export async function presenterView(app, quiz, user) {
     dlg: $('mlib'), before: flush, onPick: useMedia, onFiles: uploadFiles,
     onLink: (text, to) => { const v = parseVideoLink(text); if (!v) return false; if (toSlide(to)) addVideo({ embed: v }, 16 / 9, to.at); return true }
   })
+  // En GIF blir en vanlig bild på slajden, men med länken till Klipy i stället för en egen fil
+  const gifs = createGifs({ dlg: $('gifs'), onPick: (g, to) => { if (toSlide(to, 'Slajden finns inte kvar')) placeImage(g.url, g.ratio) } })
   function openLib(a) {
     if (!slide()) return
     const { what, ...o } = LIB[a]; pop = null; drawTools()
     library.open({ what, sid: slide().id, iid: item()?.id }, o)
   }
   // Tillbaka till slajden man började på. Under uppladdningen kan man ha bytt slajd, eller den andra värden tagit bort den.
-  function toSlide(to) {
+  function toSlide(to, gone = 'Slajden finns inte kvar, men filen ligger i biblioteket') {
     const i = deck.slides.findIndex(x => x.id === to.sid)
-    if (i < 0) { toast('Slajden finns inte kvar, men filen ligger i biblioteket'); return null }
+    if (i < 0) { toast(gone); return null }
     if (i !== cur) goTo(i)
     return slide()
   }
@@ -1153,7 +1157,7 @@ export async function presenterView(app, quiz, user) {
   // Urklippet sparas i webbläsaren, så det fungerar mellan slajdar och mellan quiz.
   // I datorns urklipp läggs en markör, så vi vet att det är vår text eller bild som ska klistras in.
   const MARK = 'quizappen-urklipp:'
-  const typing = () => editing || $('edlg').open || library.isOpen || document.activeElement?.closest?.('input, textarea, select, [contenteditable]')
+  const typing = () => editing || $('edlg').open || (library.isOpen || gifs.isOpen) || document.activeElement?.closest?.('input, textarea, select, [contenteditable]')
   function copyItem(cut) {
     const its = picks(); if (!its.length) return null
     const c = its.map(x => { const k = structuredClone(x); delete k.bind; return k })
@@ -1505,7 +1509,7 @@ export async function presenterView(app, quiz, user) {
       if (c === 'z' || c === 'y') { e.preventDefault(); edUndo(c === 'y' || e.shiftKey) }
       return
     }
-    if ($('edlg').open || library.isOpen) return
+    if ($('edlg').open || (library.isOpen || gifs.isOpen)) return
     if (e.key === 'Escape' && $('ctx')) { closeCtx(); return }
     if (e.key === 'Escape' && pop) { pop = null; drawTools(); return }
     if (e.target.closest('input, textarea, [contenteditable]')) return
