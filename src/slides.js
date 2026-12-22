@@ -11,7 +11,7 @@
 //     items: [ { type: 'text',  x, y, w, h, text, size, color, align, bold },
 //              { type: 'image', x, y, w, h, src, fit: 'contain' | 'cover', crop: { x, y, z }, mask: 'circle' },
 //              { type: 'shape', x, y, w, h, shape: 'star', fill, border, borderW, text … } ] }
-// Toningar: bg2 och bgA på slajden, fill2 och ga på en sak (andra färgen, och riktningen i grader eller 'r' för rund).
+// Toningar: bg2 och bgA på slajden, fill2 och ga på en saks fyllning, color2 och ca på texten (andra färgen, och riktningen i grader eller 'r' för rund).
 // Texter kan ha runs: delar av texten med eget utseende (se src/richtext.js).
 // Allt på en slajd kan också ha rot (grader), op (synlighet i procent), shadow, lock (låst i redigeraren) och group.
 // x, y, w och h är procent av bildens bredd och höjd. size är procent av bredden,
@@ -46,7 +46,7 @@ const url = u => /^https:\/\/[^\s"'()<>\\]+$/.test(u || '') ? u : ''
 export const uid = () => crypto.randomUUID?.() || Math.random().toString(36).slice(2) + Date.now().toString(36)
 
 // En färg, eller en toning mellan två färger
-const paint = (c1, c2, a) => !color(c2, '') ? c1 : a === 'r' ? `radial-gradient(circle,${c1},${c2})` : `linear-gradient(${num(a, 180)}deg,${c1},${c2})`
+export const paint = (c1, c2, a) => !color(c2, '') ? c1 : a === 'r' ? `radial-gradient(circle,${c1},${c2})` : `linear-gradient(${num(a, 180)}deg,${c1},${c2})`
 
 // Rotation, genomskinlighet och skugga. Skuggan faller alltid nedåt, även när saken är roterad.
 function fxCSS(it, fade = true) {
@@ -54,6 +54,14 @@ function fxCSS(it, fade = true) {
   return (rot ? `transform:rotate(${rot}deg);` : '') + (fade && op < 100 ? `opacity:${op / 100};` : '')
     + (it.shadow ? `filter:drop-shadow(${num(Math.sin(a) * 0.5)}cqw ${num(Math.cos(a) * 0.5)}cqw .6cqw rgb(0 0 0/.5));` : '')
 }
+// Text med toning: färgen ligger som bakgrund och klipps till bokstäverna. --tc är för det som inte klipps, som punkterna i en lista.
+const inkCSS = f => `background:${paint(color(f.color, '#ffffff'), f.color2, f.ca)};-webkit-background-clip:text;background-clip:text;color:transparent;--tc:${color(f.color, '#ffffff')};`
+const hasInk = f => !!color(f.color2, '')
+// Emojier behåller sina egna färger när texten runt om har en toning
+export const EMOJI = /(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F)(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*/gu
+const emo = (html, on) => on ? html.replace(EMOJI, m => `<span class="em">${m}</span>`) : html
+// Texten i en ruta eller form. Med toning är den bara så bred som orden, så att hela toningen syns.
+const txHTML = it => `<div class="tx"${hasInk(it) ? ` style="${inkCSS(it)}align-self:${{ left: 'flex-start', right: 'flex-end' }[it.align] || 'center'}"` : ''}>${textBody(it)}</div>`
 const decoOf = f => [f.underline && 'underline', f.strike && 'line-through'].filter(Boolean).join(' ') || 'none'
 function textCSS(it) {
   const align = ['left', 'center', 'right'].includes(it.align) ? it.align : 'center'
@@ -65,17 +73,18 @@ function textCSS(it) {
 }
 // En bit text med eget utseende. Allt som inte är eget ärvs från rutan.
 function runCSS(it, r) {
-  const d = decoOf({ ...it, ...r })
-  return (color(r.color, '') ? `color:${r.color};` : '') + (r.size != null ? `font-size:${num(r.size, 4)}cqw;` : '') + (FONTS.includes(r.font) ? `font-family:'${r.font}',system-ui,sans-serif;` : '')
+  const e = { ...it, ...r }, d = decoOf(e), own = 'color' in r || 'color2' in r || 'ca' in r
+  return (!own ? '' : hasInk(e) ? inkCSS(e) : `color:${color(e.color, '#ffffff')};`) + (r.size != null ? `font-size:${num(r.size, 4)}cqw;` : '') + (FONTS.includes(r.font) ? `font-family:'${r.font}',system-ui,sans-serif;` : '')
     + ('bold' in r ? `font-weight:${r.bold ? 800 : 500};` : '') + ('italic' in r ? `font-style:${r.italic ? 'italic' : 'normal'};` : '') + (d !== 'none' ? `text-decoration:${d};` : '')
 }
 // edit: medan man skriver får varje bit med sig sitt format (data-r), så att det går att läsa tillbaka
 export function textBody(it, edit = false) {
   const text = it.text || '', tail = edit && !it.list && text.endsWith('\n') ? '<br>' : ''
-  if (!hasRuns(it)) return (it.list && text ? `<ul>${text.split('\n').map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : esc(text).replace(/\n/g, '<br>')) + tail
+  if (!hasRuns(it)) return (it.list && text ? `<ul>${text.split('\n').map(l => `<li>${emo(esc(l), hasInk(it))}</li>`).join('')}</ul>` : emo(esc(text), hasInk(it)).replace(/\n/g, '<br>')) + tail
   const span = (t, r) => {
     const css = runCSS(it, r), own = Object.fromEntries(FMT.filter(k => k in r).map(k => [k, r[k]]))
-    return !t ? '' : css || Object.keys(own).length ? `<span style="${css}"${edit ? ` data-r="${esc(JSON.stringify(own))}"` : ''}>${esc(t)}</span>` : esc(t)
+    const html = emo(esc(t), hasInk({ ...it, ...r }))
+    return !t ? '' : css || Object.keys(own).length ? `<span style="${css}"${edit ? ` data-r="${esc(JSON.stringify(own))}"` : ''}>${html}</span>` : html
   }
   const lines = ['']
   for (const r of it.runs) r.t.split('\n').forEach((t, k) => { if (k) lines.push(''); lines[lines.length - 1] += span(t, r) })
@@ -90,7 +99,7 @@ function shapeHTML(it, i, pos) {
     + shapeSVG(kind, w, h, { fill: grad ? 'transparent' : fill, stroke: it.border, bw, tip: !!it.tip })
   const [t, r, b, l] = SHAPES[kind].text || []
   return `<div class="si st-shape" data-i="${i}" style="${pos}${fxCSS(it, false)}"><div class="sh"${op < 100 ? ` style="opacity:${op / 100}"` : ''}>${art}</div>`
-    + (kind === 'line' ? '' : `<div class="stx" style="inset:${t}% ${r}% ${b}% ${l}%;${textCSS(it)}"><div class="tx">${textBody(it)}</div></div>`) + '</div>'
+    + (kind === 'line' ? '' : `<div class="stx" style="inset:${t}% ${r}% ${b}% ${l}%;${textCSS(it)}">${txHTML(it)}</div>`) + '</div>'
 }
 
 function itemHTML(it, i) {
@@ -112,7 +121,7 @@ function itemHTML(it, i) {
   }
   const bw = num(it.borderW, 0)
   const box = `${color(it.fill, '') ? `background:${paint(it.fill, it.fill2, it.ga)};` : ''}${bw && color(it.border, '') ? `border:${bw / 10}cqw solid ${it.border};` : ''}${color(it.fill, '') || bw ? 'padding:.6cqw 1cqw;border-radius:.6cqw;' : ''}`
-  return `<div class="si st-text" data-i="${i}" style="${pos}${fxCSS(it)}${box}${textCSS(it)}"><div class="tx">${textBody(it)}</div></div>`
+  return `<div class="si st-text" data-i="${i}" style="${pos}${fxCSS(it)}${box}${textCSS(it)}">${txHTML(it)}</div>`
 }
 
 // Typsnitten som går att välja. De hämtas från Google Fonts första gången de används.
@@ -257,7 +266,7 @@ export function liveSlide(s, live) {
   if (!it) items.push(it = labelItem(false))
   delete it.runs; delete it.rot
   Object.assign(it, { text: live.label, x: 6, w: 88, y: opts.length ? 16 : 24, h: opts.length ? 34 : 56, size: n > 160 ? 3 : n > 80 ? 3.8 : 5 })
-  if (opts.length) items.push({ ...optItem(), y: 52, h: 42, text: opts.map((o, k) => `${'ABCDEF'[k]}. ${o}`).join('\n'), color: it.color, font: it.font })
+  if (opts.length) items.push({ ...optItem(), y: 52, h: 42, text: opts.map((o, k) => `${'ABCDEF'[k]}. ${o}`).join('\n'), color: it.color, ...(it.color2 ? { color2: it.color2, ca: it.ca } : {}), font: it.font })
   return { ...s, items }
 }
 

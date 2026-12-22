@@ -1,25 +1,28 @@
 // Presentationsredigeraren: här byggs hela quizet, både slajdarna och frågorna.
-// Ungefär som Google Slides: slajdarna till vänster, den valda slajden i mitten och
-// en panel till höger där du väljer om slajden är en vanlig slajd, en fråga eller en rundstart.
+// Ungefär som Google Slides: en smal rad högst upp, verktygen som ikoner på en rad, slajdarna till vänster
+// och den valda slajden stort i mitten. Panelen till höger följer det du har markerat (#ipanel). Är inget
+// markerat visar den vad slajden är: en vanlig slajd, en fråga eller en rundstart (#panel).
 // Frågorna sparas automatiskt in i quizet, så rättning och ställning fungerar som förut.
 import { esc, toast, call, nice } from './ui.js'
 import { snapshot, diffOps, applyOps, mergeSlide } from './deckops.js'
 import { createCollab } from './collab.js'
-import { check, clean } from './editor.js'
+import { issues, check, clean } from './editor.js'
 import { toSave } from './quizformat.js'
 import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, pinBoardHTML, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML, leverHTML } from './qcards.js'
 import { sldFmt } from './grade.js'
 import { stripNo } from './numbers.js'
 import { SHAPES, MASKS, SW, SH, shapeItem } from './shapes.js'
 import { rad, toBox, turn, normDeg, bounds, snapTargets, nearest, onLines, resize, lineEnds, lineFrom, CROP0, cropRect, cropFrom, cropFrame, fitBox, squareBox } from './geom.js'
-import { FMT, baseOf, setRuns, format, formatAt, wordAt, readDOM, rangeIn } from './richtext.js'
-import { hexOf, darker, deckColors, colorPop, widthRow, shapeGrid } from './toolbar.js'
-import { FONTS, TRANSITIONS, slideHTML, textBody, showSlideIn, blankSlide, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, BRAIN_MAX, textItem, setKind, applyBinds, quizFromDeck, settle, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uploadVideo, parseVideoLink, videoItem, VIDEO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
+import { FMT, baseOf, setRuns, retext, format, formatAt, wordAt, readDOM, rangeIn } from './richtext.js'
+import { ic, ib, tooltips } from './icons.js'
+import { GRAD, hexOf, twin, paintOf, deckColors, colorPop, widthRow, shapeGrid } from './toolbar.js'
+import './redigera.css'
+import { EMOJI, FONTS, TRANSITIONS, slideHTML, textBody, showSlideIn, blankSlide, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, BRAIN_MAX, textItem, setKind, applyBinds, quizFromDeck, settle, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uploadVideo, parseVideoLink, videoItem, VIDEO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const round = v => Math.round(v * 100) / 100
 const kindOf = s => s?.kind || 'slide'
-const KINDS = [['slide', 'Vanlig slajd'], ['question', 'Fråga'], ['round', 'Rundstart']]
+const KINDS = [['slide', 'Slajd'], ['question', 'Fråga'], ['round', 'Runda']]
 
 export async function presenterView(app, quiz, user) {
   document.body.classList.add('pres')
@@ -34,28 +37,39 @@ export async function presenterView(app, quiz, user) {
   const started = src.some(r => r.status !== 'draft')   // quizet har börjat: frågorna är låsta
   const oldCount = src.reduce((n, r) => n + r.questions.length, 0)
   let synced = JSON.stringify(toSave(clean(src.map(r => ({ title: r.title, questions: r.questions.map(q => ({ ...q, label: stripNo(q.label) })) })))))
-  let cur = 0, sels = [], cropping = null, editing = false, askImport = null
+  let cur = 0, multi = new Set(), anchor = null, sels = [], cropping = null, editing = false, askImport = null
   const history = [], future = []
   quizFromDeck(deck); applyBinds(deck)
   let bshadow = snapshot(deck)   // det som senast skickades direkt till de andra värdarna
 
   app.innerHTML = `
-    <div class="hosthead"><div class="ptitle"><p class="kick">Presentation och frågor</p>
-        <input id="qtitle" class="h1in" value="${esc(quiz.title)}" aria-label="Quizets namn" maxlength="80">
-        <input id="qdate" type="date" value="${esc(quiz.quiz_date || '')}" aria-label="Datum"></div>
-      <p class="mut"><span id="who" class="who"></span><span id="saved">Allt är sparat</span> · <a class="link" href="${back}">Till Mina quiz</a> · <a class="link" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}">Kör quizet</a></p></div>
-    <div class="ptools" id="tools"></div>
-    <div class="pz">
-      <aside class="thumbs" id="thumbs"></aside>
-      <div class="pmain"><div class="stagerow"><div class="ed-stage" id="stage"></div><div class="phone" id="phone" hidden></div></div>
-        <p class="mut hint">Dubbelklicka på en text eller form för att skriva, och på en bild för att beskära. Markera några ord medan du skriver för att ändra bara dem. Ctrl-klicka eller dra en ruta för att markera flera. Högerklicka för fler val. Dra in eller klistra in bilder direkt. Ctrl+Z ångrar.</p>
-        <label for="notes" class="noteslbl">🗒️ Anteckningar till värden <span class="mut">(syns bara i värdvyn under kvällen)</span></label>
-        <textarea id="notes" rows="4" placeholder="Pratmanus, ledtrådar, roliga fakta…"></textarea></div>
-      <aside class="qpanel" id="panel"></aside>
+    <div class="etop" id="etop">
+      <a class="logo" href="${back}" title="Till Mina quiz">${ic('prev')}<b>Quiz<span>ahoy</span></b></a>
+      <input id="qtitle" value="${esc(quiz.title)}" title="Quizets namn" aria-label="Quizets namn" maxlength="80">
+      <input id="qdate" type="date" value="${esc(quiz.quiz_date || '')}" title="Datum" aria-label="Datum">
+      <span class="esaved"><span id="who" class="who"></span><span id="saved" role="status">Allt är sparat</span></span>
+      ${ib('undo', 'undo', 'Ångra (Ctrl+Z)')}${ib('redo', 'redo', 'Gör om (Ctrl+Y)')}
+      <button data-a="ready">Redo för kvällen?<span class="cnt" id="rcount" hidden></span></button>
+      <a class="erun" id="run" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}">Kör quiz</a>
     </div>
+    ${started ? `<div class="elock">${ic('lock')}<p><b>Frågorna är låsta, för quizet har börjat.</b> Text, bilder, utseende och vanliga slajdar går fortfarande att ändra. Har ni bara testkört kan ni nollställa svar och poäng, så låses allt upp.</p>
+      <a href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}#nollstall">Nollställ i Kör quiz</a></div>` : ''}
+    <div class="etools" id="tools" role="toolbar" aria-label="Verktyg"></div>
+    <div class="ework">
+      <aside class="eside" aria-label="Slajderna"><div class="thumbs" id="thumbs"></div><div id="slacts"></div></aside>
+      <section class="emid" aria-label="Slajden"><div class="eshow"><div class="fit"><div class="ed-stage" id="stage"></div></div><div class="phone" id="phone" hidden></div></div>
+        <textarea id="notes" rows="1" placeholder="Anteckningar till er, syns i Kör quiz" aria-label="Anteckningar till värden"></textarea></section>
+      <aside class="qpanel" id="side"><div id="ipanel" hidden></div><div id="panel"></div></aside>
+    </div>
+    <dialog class="edlg" id="edlg"></dialog>
     <input type="file" id="fimg" accept="image/*" hidden><input type="file" id="fbg" accept="image/*" hidden><input type="file" id="fvid" accept="video/mp4,video/webm,video/quicktime,.mp4,.m4v,.webm,.mov" hidden><input type="file" id="faud" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac" multiple hidden>`
   const $ = id => document.getElementById(id)
   const slide = () => deck.slides[cur]
+  tooltips()
+  const tools = [$('tools'), $('ipanel')], inTools = el => el?.closest?.('#tools, #ipanel')
+  const both = q => tools.flatMap(t => [...t.querySelectorAll(q)])
+  // Kör quiz: spara det sista innan sidan byts
+  $('run').addEventListener('click', async e => { if ((!dirty && !saving) || e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); const to = e.currentTarget.href; await flush(); location.href = to })
 
   // Namn och datum sparas när du lämnar rutan
   const saveMeta = async () => {
@@ -127,11 +141,13 @@ export async function presenterView(app, quiz, user) {
 
   // Ångra: spara en kopia av allt innan varje ändring
   // Ångra gäller bara dina egna ändringar: när den andra värden ändrar en slajd uppdateras även kopiorna här
-  function snap() { history.push(structuredClone(deck)); if (history.length > 60) history.shift(); future.length = 0 }
+  function snap() { history.push(structuredClone(deck)); if (history.length > 60) history.shift(); future.length = 0; drawUndo() }
+  function drawUndo() { app.querySelector('#etop [data-a=undo]').disabled = !history.length; app.querySelector('#etop [data-a=redo]').disabled = !future.length }
   function undo(redo) {
-    const from = redo ? future : history, to = redo ? history : future
-    if (!from.length) return
-    to.push(structuredClone(deck)); deck = from.pop()
+    const from = redo ? future : history, to = redo ? history : future, now = JSON.stringify(deck)
+    while (from.length && JSON.stringify(from.at(-1)) === now) from.pop()   // steg där inget hann ändras
+    drawUndo(); if (!from.length) return
+    to.push(structuredClone(deck)); deck = from.pop(); drawUndo()
     cur = clamp(cur, 0, Math.max(0, deck.slides.length - 1)); sels = []
     changed(); drawAll()
   }
@@ -142,35 +158,36 @@ export async function presenterView(app, quiz, user) {
   }
 
   // ---------- Rita ----------
-  const badge = s => (kindOf(s) === 'question' ? `<span class="tbadge q">${s.ref ? `${s.ref.g ? `R${s.ref.g} · ` : ''}F${s.ref.n}` : 'Fråga'}</span>`
+  const kindBadge = s => (kindOf(s) === 'question' ? `<span class="tbadge q">${s.ref ? `${s.ref.g ? `R${s.ref.g} · ` : ''}F${s.ref.n}` : 'Fråga'}</span>`
     : kindOf(s) === 'round' ? `<span class="tbadge r">Runda ${s.ref?.g || ''}</span>` : '')
-    + (s.audio?.length ? `<span class="tbadge a" title="${s.audio.length} ljudfil${s.audio.length > 1 ? 'er' : ''}">🔊${s.audio.length > 1 ? s.audio.length : ''}</span>` : '')
-    + (kindOf(s) === 'question' && s.timer ? `<span class="tbadge a" title="Timer ${s.timer} sekunder">⏱️</span>` : '')
+  const extras = s => (s.audio?.length ? `<i title="${s.audio.length} ljudfil${s.audio.length > 1 ? 'er' : ''}">${ic('sound')}</i>` : '')
+    + (kindOf(s) === 'question' && s.timer ? `<i title="Timer ${s.timer} sekunder">${ic('clock')}</i>` : '')
   const locked = s => started && kindOf(s) !== 'slide'
+  // Slajdarna som knapparna under listan gäller: de markerade, annars den man är på
+  const marked = () => { const m = deck.slides.filter(x => multi.has(x.id)); return m.length > 1 ? m : slide() ? [slide()] : [] }
 
-  let armT   // "Säker?" går tillbaka efter 3 sekunder. En gammal nedräkning får inte störa nästa slajd.
+  const thumbIn = (s, i) => `<span class="thn">${i + 1}<span class="thx">${extras(s)}</span></span><span class="tw">${kindBadge(s)}${slideHTML(s)}</span>`
+  let shown = null   // slajden som var vald när listan ritades senast
   function drawThumbs() {
-    clearTimeout(armT)
-    $('thumbs').innerHTML = deck.slides.map((s, i) => `
-      <div class="th${i === cur ? ' on' : ''}" data-a="go" data-n="${i}" data-id="${esc(s.id)}" id="th-${i}" draggable="true"><span class="thn">${i + 1}</span>${badge(s)}${slideHTML(s)}</div>
-      ${i === cur ? `<div class="thtools">
-        <button class="ico" data-a="up" ${i && !locked(s) && !locked(deck.slides[i - 1]) ? '' : 'disabled'} aria-label="Flytta slajden upp">↑</button>
-        <button class="ico" data-a="down" ${i < deck.slides.length - 1 && !locked(s) && !locked(deck.slides[i + 1]) ? '' : 'disabled'} aria-label="Flytta slajden ner">↓</button>
-        <button class="ico" data-a="dup" ${locked(s) ? 'disabled' : ''} aria-label="Kopiera slajden">⧉</button>
-        <button class="ico" data-a="del" ${locked(s) ? 'disabled' : ''} aria-label="Ta bort slajden">✕</button></div>` : ''}`).join('') + `
-      <div class="addk">${started ? '<button class="sec" data-a="add" data-v="slide">+ Slajd</button><p class="mut addlock">🔒 Fråga och rundstart är låsta medan quizet är igång. Se panelen till höger.</p>'
-        : '<button class="sec" data-a="add" data-v="slide">+ Slajd</button><button class="sec" data-a="add" data-v="question">+ Fråga</button><button class="sec" data-a="add" data-v="round">+ Rundstart</button>'}</div>`
-    markThumbPeers()
+    const m = marked(), many = m.length > 1
+    $('thumbs').innerHTML = deck.slides.map((s, i) => `<div class="th${i === cur ? ' on' : ''}${many && multi.has(s.id) ? ' pick' : ''}${kindOf(s) === 'question' && s.ref?.g ? ' in' : ''}" data-a="go" data-n="${i}" data-id="${esc(s.id)}" id="th-${i}" draggable="true">${thumbIn(s, i)}</div>`).join('')
+    const lk = m.some(locked), no = !m.length, a = deck.slides.indexOf(m[0]), z = deck.slides.indexOf(m.at(-1)), of = many ? 'slajdarna' : 'slajden'
+    $('slacts').innerHTML = `<div class="many">${many ? `<b>${m.length} slajdar markerade</b>` : ''}
+        ${ib('up', 'up', `Flytta ${of} upp`, { off: no || lk || !a })}${ib('down', 'down', `Flytta ${of} ner`, { off: no || lk || z === deck.slides.length - 1 })}
+        ${ib('dup', 'copy', `Kopiera ${of}`, { off: no || lk })}${ib('del', 'trash', `Ta bort ${of}`, { off: no || lk })}</div>
+      <div class="adds">${[['question', 'Ny fråga'], ['slide', 'Slajd'], ['round', 'Runda']].map(([v, l]) => `<button data-a="add" data-v="${v}" ${started && v !== 'slide' ? 'disabled title="Låst, för quizet har börjat"' : ''}>${l}</button>`).join('')}</div>`
+    markThumbPeers(); markNeed()
+    if (shown !== slide()?.id) { shown = slide()?.id; $(`th-${cur}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }
   }
-  function drawThumb(i) { const t = $(`th-${i}`); if (t) { t.innerHTML = `<span class="thn">${i + 1}</span>${badge(deck.slides[i])}${slideHTML(deck.slides[i])}`; markThumbPeers() } }
+  function drawThumb(i) { const t = $(`th-${i}`); if (t) { t.innerHTML = thumbIn(deck.slides[i], i); markThumbPeers() } }
 
   function drawStage() {
     const s = slide()
     if (!s) {
       $('stage').innerHTML = `<div class="pempty"><h2>Här bygger du quizet</h2>
-        <p>Lägg till slajdar till vänster. Frågorna numreras av sig själva. Hör några frågor ihop, till exempel en kakafoni, kan du lägga en rundstart före dem. ${oldCount && !deck.quizInSlides ? `Du kan också hämta in de ${oldCount} frågor som redan finns i quizet.` : ''}</p>
-        <div class="row">${oldCount && !deck.quizInSlides ? `<button class="pri small" data-a="import">Hämta in quizets ${oldCount} frågor</button>` : `<button class="pri small" data-a="add" data-v="question">+ Fråga</button>`}
-          <button class="sec" data-a="add" data-v="slide">+ Vanlig slajd</button></div></div>`
+        <p>Lägg till slajdar här eller nere till vänster. Frågorna numreras av sig själva. Hör några frågor ihop, till exempel en kakafoni, kan du lägga en rundstart före dem. ${oldCount && !deck.quizInSlides ? `Du kan också hämta in de ${oldCount} frågor som redan finns i quizet.` : ''}</p>
+        <div class="row">${oldCount && !deck.quizInSlides ? `<button class="pri small" data-a="import">Hämta in quizets ${oldCount} frågor</button>` : `<button class="pri small" data-a="add" data-v="question" ${started ? 'disabled' : ''}>Ny fråga</button>`}
+          <button class="sec" data-a="add" data-v="slide">Vanlig slajd</button></div></div>`
       drawPhone(); return
     }
     $('stage').innerHTML = slideHTML(s)
@@ -241,7 +258,7 @@ export async function presenterView(app, quiz, user) {
   function drawPhone() {
     const el = $('phone'), s = slide()
     el.hidden = !mobile
-    $('stage').closest('.stagerow').classList.toggle('mob', mobile)
+    $('stage').closest('.eshow').classList.toggle('mob', mobile)
     if (!mobile) return
     let card = ''
     if (s && kindOf(s) === 'question' && s.q) {
@@ -280,87 +297,107 @@ export async function presenterView(app, quiz, user) {
     b.parentElement.querySelectorAll('.opt').forEach(o => o.classList.toggle('sel', o === b))
   })
 
-  // Små ikoner för justeringen. Klick på ikonen fäller ut de andra valen.
-  const ICON = {
-    left: '<path d="M3 5h18M3 10h12M3 15h18M3 20h12"/>', center: '<path d="M3 5h18M6 10h12M3 15h18M6 20h12"/>', right: '<path d="M3 5h18M9 10h12M3 15h18M9 20h12"/>',
-    top: '<path d="M4 3h16M8 7h8v6H8z"/>', middle: '<path d="M4 12h4M16 12h4M8 8h8v8H8z"/>', bottom: '<path d="M4 21h16M8 11h8v6H8z"/>'
-  }
-  const svg = k => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${ICON[k]}</svg>`
-  let pop = null   // vilken justeringsmeny som är utfälld
-  const popBtn = (key, name, opts, curV) => `<span class="popwrap">
-      <button class="ico" data-a="pop" data-v="${key}" aria-label="${name}" title="${name}" aria-expanded="${pop === key}">${svg(curV)}<span class="caret">▾</span></button>
-      ${pop === key ? `<span class="popmenu">${opts.map(([v, l]) => `<button class="ico${curV === v ? ' armed' : ''}" data-a="${key}" data-v="${v}" title="${l}" aria-label="${l}">${svg(v)}</button>`).join('')}</span>` : ''}</span>`
+  // ---------- Verktygsraden och panelen för det som är markerat ----------
+  let pop = null, stop = 0   // vilken meny som är utfälld, och vilken av toningens två färger som ändras
+  const popBtn = (key, name, opts, curV, icon = curV) => `<span class="popwrap">${ib('pop', icon, name, { v: key, attr: `aria-expanded="${pop === key}"` })}
+      ${pop === key ? `<span class="popmenu">${opts.map(([v, l, t]) => t ? `<button class="ic" data-a="${key}" data-v="${v}" aria-pressed="${String(curV) === String(v)}">${t}</button>` : ib(key, v, l, { v, on: curV === v })).join('')}</span>` : ''}</span>`
+  const gridBtn = (key, icon, name, act, kinds, v) => `<span class="popwrap">${ib('pop', icon, name, { v: key, attr: `aria-expanded="${pop === key}"` })}${pop === key ? shapeGrid(act, kinds, v) : ''}</span>`
+  const sep = '<i class="sep"></i>'
 
   // Verktygen för texten, i en textruta eller en form
   const textTools = (it, colors, f = fmtNow(it)) => `
-          <select data-f="font" class="fontsel" aria-label="Typsnitt">${f.mixed.has('font') ? '<option value="" selected disabled>Flera</option>' : ''}${FONTS.map(n => `<option value="${n}" ${!f.mixed.has('font') && f.font === n ? 'selected' : ''}>${n}</option>`).join('')}</select>
-          <span class="tgroup"><button class="ico" data-a="smaller" aria-label="Mindre text">A−</button><input type="number" class="szin" data-f="size" min="1" max="20" step="0.5" value="${f.mixed.has('size') ? '' : round(f.size)}" placeholder="–" aria-label="Textens storlek" title="Textens storlek"><button class="ico" data-a="bigger" aria-label="Större text">A+</button></span>
-          <span class="tgroup">${[['bold', '<b>F</b>', 'Fetstil'], ['italic', '<i>K</i>', 'Kursiv'], ['underline', '<u>U</u>', 'Understruken'], ['strike', '<s>S</s>', 'Överstruken']]
-            .map(([k, l, n]) => `<button class="ico${f[k] && !f.mixed.has(k) ? ' armed' : ''}" data-a="tog" data-v="${k}" aria-label="${n}" title="${n}">${l}</button>`).join('')}</span>
-          ${colorPop({ key: 'color', label: 'Text', value: f.color, open: pop === 'c-color', colors })}
-          ${popBtn('align', 'Vågrät justering', [['left', 'Vänster'], ['center', 'Centrera'], ['right', 'Höger']], it.align || 'center')}
-          ${popBtn('valign', 'Lodrät justering', [['top', 'Överst'], ['middle', 'Mitten'], ['bottom', 'Nederst']], it.valign || 'middle')}
-          <label class="pcol">Radavstånd <select data-f="lh">${[1, 1.15, 1.4, 1.7, 2].map(v => `<option value="${v}" ${Number(it.lh || 1.15) === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-          <button class="ico${it.list ? ' armed' : ''}" data-a="tog" data-v="list" title="Punktlista">• Lista</button>`
-  const fillPop = (it, colors) => colorPop({ key: 'fill', label: 'Fyllning', value: it.fill, fallback: '#000000', open: pop === 'c-fill', none: true, grad: it.fill ? { key: 'fill2', value: it.fill2, dirKey: 'ga', dir: it.ga } : null, colors })
-  const borderPop = (it, colors) => colorPop({ key: 'border', label: it.shape === 'line' ? 'Färg' : 'Kant', value: it.borderW ? it.border : '', open: pop === 'c-border', none: it.shape !== 'line', extra: widthRow(it.borderW, it.shape === 'line'), colors })
-  const maskPop = it => `<span class="popwrap"><button class="ico" data-a="pop" data-v="mask" aria-expanded="${pop === 'mask'}">Form<span class="caret">▾</span></button>${pop === 'mask' ? shapeGrid('mask', MASKS, it.mask || 'rect') : ''}</span>`
+      <select data-f="font" class="fontsel" title="Typsnitt" aria-label="Typsnitt">${f.mixed.has('font') ? '<option value="" selected disabled>Flera</option>' : ''}${FONTS.map(n => `<option value="${n}" ${!f.mixed.has('font') && f.font === n ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      ${ib('smaller', 'smaller', 'Mindre text')}<input type="number" class="szin" data-f="size" min="1" max="20" step="0.5" value="${f.mixed.has('size') ? '' : round(f.size)}" placeholder="–" aria-label="Textens storlek" title="Textens storlek">${ib('bigger', 'bigger', 'Större text')}
+      ${[['bold', 'Fetstil (Ctrl+B)'], ['italic', 'Kursiv (Ctrl+I)'], ['underline', 'Understruken (Ctrl+U)'], ['strike', 'Överstruken']].map(([k, n]) => ib('tog', k, n, { v: k, on: f[k] && !f.mixed.has(k) })).join('')}
+      ${colorPop({ key: 'color', label: 'Textfärg', of: f, open: pop === 'c-color', stop, colors, face: '<b>A</b>' })}
+      ${popBtn('align', 'Justera i sidled', [['left', 'Vänster'], ['center', 'Centrera'], ['right', 'Höger']], it.align || 'center')}
+      ${popBtn('valign', 'Justera i höjdled', [['top', 'Överst'], ['middle', 'Mitten'], ['bottom', 'Nederst']], it.valign || 'middle')}
+      ${popBtn('lh', 'Radavstånd', [1, 1.15, 1.4, 1.7, 2].map(v => [v, '', String(v).replace('.', ',')]), Number(it.lh || 1.15), 'lh')}
+      ${ib('tog', 'list', 'Punktlista', { v: 'list', on: !!it.list })}`
   function itemTools(it, colors) {
-    if (it.type === 'text') return textTools(it, colors) + fillPop(it, colors) + borderPop(it, colors)
-    if (it.type === 'shape') return it.shape === 'line'
-      ? `${borderPop(it, colors)}<button class="ico${it.tip ? ' armed' : ''}" data-a="tog" data-v="tip">Pilspets</button>`
-      : `<span class="popwrap"><button class="ico" data-a="pop" data-v="setshape" aria-expanded="${pop === 'setshape'}">Byt form<span class="caret">▾</span></button>${pop === 'setshape' ? shapeGrid('setshape', MASKS, it.shape) : ''}</span>
-        ${fillPop(it, colors)}${borderPop(it, colors)}${it.text ? textTools(it, colors) : '<button class="ico" data-a="write">Skriv text</button>'}`
-    if (it.type === 'image') return `<button class="ico" data-a="crop">Beskär</button>${maskPop(it)}${borderPop(it, colors)}
-        ${it.crop || it.mask ? '<button class="ico" data-a="uncrop">Visa hela bilden</button>' : `<div class="seg"><button class="${it.fit !== 'cover' ? 'on' : ''}" data-a="fit" data-v="contain">Hela bilden</button><button class="${it.fit === 'cover' ? 'on' : ''}" data-a="fit" data-v="cover">Fyll rutan</button></div>`}`
-    return `<div class="seg"><button class="${it.fit !== 'cover' ? 'on' : ''}" data-a="fit" data-v="contain">Hela videon</button><button class="${it.fit === 'cover' ? 'on' : ''}" data-a="fit" data-v="cover">Fyll rutan</button></div>
-          <button class="ico${it.autoplay ? ' armed' : ''}" data-a="tog" data-v="autoplay" title="Videon startar själv när slajden visas på storbilden">▶ Starta av sig själv</button>
-          <span class="mut">${it.embed ? { youtube: 'YouTube', vimeo: 'Vimeo' }[it.embed.p] : 'Egen fil'} · styrs från Kör quiz</span>`
+    if (it.type === 'text') return textTools(it, colors)
+    if (it.type === 'shape') return it.shape === 'line' ? ib('tog', 'tip', 'Pilspets', { v: 'tip', on: !!it.tip })
+      : gridBtn('setshape', 'addshape', 'Byt form', 'setshape', MASKS, it.shape)
+        + colorPop({ key: 'fill', label: 'Fyllning', of: it, fallback: '#ffcf33', open: pop === 'c-fill', stop, none: 'Ingen fyllning', colors, face: ic('fill') }) + (it.text || ed ? sep + textTools(it, colors) : '')
+    if (it.type === 'image') return ib('swapimg', 'swap', 'Byt bild') + ib('crop', 'crop', 'Beskär (dubbelklicka på bilden)') + gridBtn('mask', 'mask', 'Klipp till en form', 'mask', MASKS, it.mask || 'rect')
+      + (it.crop || it.mask ? ib('uncrop', 'whole', 'Visa hela bilden igen') : '')
+    return ib('tog', 'play', 'Starta av sig själv när slajden visas', { v: 'autoplay', on: !!it.autoplay })
   }
-  // Rotation, genomskinlighet och skugga
-  function fxPop(it) {
-    const a = it || picks()[0], op = a.op ?? 100
-    return `<span class="popwrap"><button class="ico" data-a="pop" data-v="fx" aria-expanded="${pop === 'fx'}">Effekter<span class="caret">▾</span></button>${pop === 'fx' ? `<span class="popmenu fxpop">
-        ${it ? `<label>Rotation <input type="range" min="-180" max="180" step="1" data-f="rot" value="${Math.round(a.rot || 0)}"><input type="number" min="-180" max="180" data-f="rot" value="${Math.round(a.rot || 0)}" aria-label="Rotation i grader"><span>°</span></label>` : ''}
-        <label>Synlighet <input type="range" min="5" max="100" step="5" data-f="op" value="${op}"><input type="number" min="5" max="100" data-f="op" value="${op}" aria-label="Synlighet i procent"><span>%</span></label>
-        <label class="chk"><input type="checkbox" data-fx="shadow" ${a.shadow ? 'checked' : ''}> Skugga</label></span>` : ''}</span>`
-  }
-  const cropTools = it => `<div class="pgroup sel croptools"><span class="mut">Dra i bilden för att flytta den, och i kanterna för att beskära.</span>
-        <label class="pcol">Zooma <input type="range" min="1" max="5" step="0.01" data-f="z" value="${it.crop.z}"></label>${maskPop(it)}
-        <button class="pri small" data-a="cropdone">✓ Klar</button></div>`
+  const cropTools = it => `<label class="rg zoom">Zooma <input type="range" min="1" max="5" step="0.01" data-f="z" value="${it.crop.z}"></label>${gridBtn('mask', 'mask', 'Klipp till en form', 'mask', MASKS, it.mask || 'rect')}
+      <button class="go" data-a="cropdone">${ic('ok')} Klar</button>`
 
-  function drawTools() {
-    const s = slide(), it = item(), its = picks(), colors = pop?.startsWith('c-') ? deckColors(deck, cur, recent) : []
-    const t = !s ? '' : `<div class="prow">
-      <div class="pgroup"><button class="sec" data-a="text">+ Text</button><button class="sec" data-a="img">+ Bild</button>
-        <span class="popwrap"><button class="sec" data-a="pop" data-v="shape" aria-expanded="${pop === 'shape'}">+ Form</button>${pop === 'shape' ? shapeGrid('shape', Object.keys(SHAPES)) : ''}</span><button class="sec" data-a="aadd">+ Ljud</button>
-        <span class="popwrap"><button class="sec" data-a="pop" data-v="video" aria-expanded="${pop === 'video'}">+ Video</button>
-          ${pop === 'video' ? `<span class="popmenu vpop">
-            <button class="sec" data-a="vfile">📁 Välj en videofil från datorn</button>
-            <span class="mut">Högst ${VIDEO_MAX_MB} MB. MP4 fungerar bäst. Korta klipp i 720p tar 5–15 MB.</span>
-            <span class="vlinkrow"><input id="vlink" placeholder="…eller klistra in en YouTube- eller Vimeo-länk" aria-label="Länk till YouTube eller Vimeo"><button class="pri" data-a="vlink">Lägg till</button></span>
-            <span class="mut">YouTube kan visa reklam. Egna filer gör aldrig det.</span>
-            <span class="mut" id="usage">${usage == null ? '' : usageText()}</span></span>` : ''}</span></div>
-      <div class="pgroup">${colorPop({ key: 'bg', label: 'Bakgrund', value: s.bg || DEFAULT_BG, open: pop === 'c-bg', grad: { key: 'bg2', value: s.bg2, dirKey: 'bgA', dir: s.bgA }, colors })}
-        <button class="sec" data-a="bgimg">${s.bgImage ? 'Byt bakgrundsbild' : 'Bakgrundsbild'}</button>
-        ${s.bgImage ? '<button class="ico" data-a="bgoff" aria-label="Ta bort bakgrundsbilden">✕</button>' : ''}</div>
-      <div class="pgroup"><button class="${mobile ? 'veto' : 'sec'}" data-a="mob" aria-pressed="${mobile}" title="Se hur slajden och frågan blir i lagens telefoner">📱 Mobilvy</button></div></div>
-      <div class="prow">${cropping && it ? cropTools(it) : its.length ? `<div class="pgroup sel">
-        ${its.every(x => x.lock) ? `<span class="mut">🔒 ${its.length > 1 ? `${its.length} saker är låsta` : 'Låst'}, så att det inte följer med när du drar i annat.</span><button class="ico" data-a="lock">🔓 Lås upp</button>`
-        : `${it ? itemTools(it, colors) : `<span class="mut">${its.length} markerade</span>
-            ${its.every(x => x.group && x.group === its[0].group) ? '<button class="ico" data-a="ungroup" title="Ctrl+Skift+G">Dela upp gruppen</button>' : '<button class="ico" data-a="group" title="Ctrl+G">Gruppera</button>'}`}
-          ${fxPop(it)}
-          <button class="ico" data-a="front" aria-label="Lägg längst fram">Fram</button><button class="ico" data-a="back" aria-label="Lägg längst bak">Bak</button>
-          <button class="ico" data-a="center" aria-label="Centrera">Centrera</button>
-          <button class="ico" data-a="lock" title="Lås, så att det inte följer med när du drar i annat">🔒 Lås</button>
-          <button class="ico" data-a="rm" aria-label="Ta bort">✕ Ta bort</button>`}</div>` : '<span class="mut">Klicka på en text, bild eller form för att ändra den.</span>'}</div>`
-    $('tools').innerHTML = t
-    // Håll den utfällda rutan innanför fönstret
-    const m = $('tools').querySelector('.popmenu'), over = m ? m.getBoundingClientRect().right - document.documentElement.clientWidth + 10 : 0
-    if (over > 0) m.style.left = `${-over}px`
+  function drawBar() {
+    const s = slide(), it = item(), its = picks(), colors = pop?.startsWith('c-') ? deckColors(deck, cur, recent) : [], lk = its.length && its.every(x => x.lock), off = !s
+    const grouped = its.length > 1 && its.every(x => x.group && x.group === its[0].group)
+    $('tools').innerHTML = `${ib('text', 'addtext', 'Lägg till text', { off })}${ib('img', 'addimg', 'Lägg till bild', { off })}
+      ${off ? ib('pop', 'addshape', 'Lägg till form', { off }) : gridBtn('shape', 'addshape', 'Lägg till form', 'shape', Object.keys(SHAPES))}${ib('aadd', 'sound', 'Lägg till ljud', { off })}
+      <span class="popwrap">${ib('pop', 'video', 'Lägg till video', { v: 'video', off, attr: `aria-expanded="${pop === 'video'}"` })}
+        ${pop === 'video' && s ? `<span class="popmenu vpop">
+          <button class="sec" data-a="vfile">Välj en videofil från datorn</button>
+          <span class="mut">Högst ${VIDEO_MAX_MB} MB. MP4 fungerar bäst. Korta klipp i 720p tar 5–15 MB.</span>
+          <span class="vlinkrow"><input id="vlink" placeholder="…eller klistra in en YouTube- eller Vimeo-länk" aria-label="Länk till YouTube eller Vimeo"><button class="pri" data-a="vlink">Lägg till</button></span>
+          <span class="mut">YouTube kan visa reklam. Egna filer gör aldrig det.</span>
+          <span class="mut" id="usage">${usage == null ? '' : usageText()}</span></span>` : ''}</span>${sep}
+      ${off ? '' : cropping && it ? cropTools(it) : lk ? ib('lock', 'unlock', 'Lås upp') : its.length ? `${it ? itemTools(it, colors) : `<b class="cntsel">${its.length} markerade</b>${grouped ? ib('ungroup', 'ungroup', 'Dela upp gruppen (Ctrl+Skift+G)') : ib('group', 'group', 'Gruppera (Ctrl+G)')}`}
+          ${sep}${ib('front', 'front', 'Lägg längst fram')}${ib('back', 'back', 'Lägg längst bak')}${ib('center', 'middleon', 'Centrera på slajden')}${ib('lock', 'lock', 'Lås, så att det inte följer med när ni drar i annat')}${ib('rm', 'trash', 'Ta bort (Delete)')}`
+      : `${colorPop({ key: 'bg', label: 'Slajdens bakgrund', of: { ...s, bg: s.bg || DEFAULT_BG }, open: pop === 'c-bg', stop, colors, face: ic('fill') })}${ib('bgimg', 'bgimg', s.bgImage ? 'Byt bakgrundsbild' : 'Bakgrundsbild')}${s.bgImage ? ib('bgoff', 'bgoff', 'Ta bort bakgrundsbilden') : ''}`}
+      <span class="last">${ib('mob', 'phone', 'Visa mobilen bredvid', { on: mobile })}<span class="popwrap">${ib('pop', 'help', 'Tips och kortkommandon', { v: 'tips', attr: `aria-expanded="${pop === 'tips'}"` })}${pop === 'tips' ? `<span class="popmenu tips">${[['Dubbelklicka', 'skriv i en text eller form, beskär en bild'], ['Markera några ord', 'ändra bara dem'], ['Ctrl-klicka, dra en ruta', 'markera flera saker, eller flera slajdar i listan'], ['Skift när du drar', 'rakt i sidled eller höjdled'], ['Alt när du drar', 'inga hjälplinjer'], ['Högerklicka', 'fler val'], ['Dra in eller klistra in', 'bilder, ljud, video och länkar'], ['Ctrl+Z, Ctrl+D', 'ångra, duplicera']].map(([a, b]) => `<span><b>${a}</b> ${b}</span>`).join('')}</span>` : ''}</span></span>`
   }
 
-  // Panelen till höger: vad slajden är, och frågan med facit
+  // Panelen till höger när något är markerat: texten, rutan bakom, kanten och effekterna
+  const NAMES = { label: 'Frågans text', nr: 'Frågans nummer', options: 'Alternativen', title: 'Rundans namn' }
+  let ipKey = ''
+  function drawItem() {
+    const s = slide(), its = askImport ? [] : picks(), el = $('ipanel'), was = el.hidden, k = s ? `${s.id} ${its.map(x => x.id).join()}` : ''
+    if (k !== ipKey) $('side').scrollTop = 0
+    const same = k === ipKey; ipKey = k
+    el.hidden = !its.length; $('panel').hidden = !!its.length
+    if (!its.length) { el.innerHTML = ''; if (!was) drawPanel(); return }
+    // Man skriver här just nu, eller drar i ett reglage
+    if (same && (document.activeElement?.matches?.('#ipanel [data-tx]') || (toolsDown && document.activeElement?.matches?.('#ipanel [type=range]')))) return
+    const it = item(), a = its[0], op = a.op ?? 100, colors = pop?.startsWith('c-') ? deckColors(deck, cur, recent) : [], line = it?.shape === 'line'
+    const slider = (f, name, min, max, step, v, unit) => `<label class="rg">${name}<input type="range" min="${min}" max="${max}" step="${step}" data-f="${f}" value="${v}" aria-label="${name}"><input type="number" min="${min}" max="${max}" data-f="${f}" value="${v}" aria-label="${name}, ${unit === '%' ? 'procent' : 'grader'}"><span>${unit}</span></label>`
+    const name = !it ? `${its.length} saker` : NAMES[it.bind] || { text: 'Text', image: 'Bild', video: 'Video', shape: SHAPES[it.shape]?.name || 'Form' }[it.type]
+    let h = `<button class="linkb" data-a="desel">${ic('prev')} Till ${{ question: 'frågan', round: 'rundan' }[kindOf(s)] || 'slajden'}</button><h2>${name}</h2>`
+    if (its.every(x => x.lock)) h += `<p class="mut">Låst, så att ${its.length > 1 ? 'de' : 'det'} inte följer med när ni drar i annat.</p><button class="b" data-a="lock">${ic('unlock')} Lås upp</button>`
+    else if (cropping) h += '<p class="mut">Dra i bilden för att flytta den, och i kanterna för att beskära. Rulla för att zooma.</p>'
+    else {
+      const fixed = it?.bind === 'nr' || it?.bind === 'options', lk = it && locked(s) && ['label', 'title'].includes(it.bind)
+      if (it && (it.type === 'text' || (it.type === 'shape' && !line))) h += fixed ? '<p class="mut">Fylls i av sig själv från frågan. Utseendet bestämmer ni.</p>'
+        : `<section><h3>Texten</h3><textarea data-tx rows="2" aria-label="Texten" placeholder="Skriv här" ${lk ? 'disabled' : ''}>${esc(txOf(it))}</textarea>${it.bind === 'label' ? '<p class="mut">Samma text som i frågan, så den ändras i mobilerna också.</p>' : ''}</section>`
+      if (it?.type === 'image' && !it.crop && !it.mask || it?.type === 'video') h += `<section><h3>I rutan</h3><div class="seg">${[['contain', it.type === 'image' ? 'Hela bilden' : 'Hela videon'], ['cover', 'Fyll rutan']].map(([v, l]) => `<button class="${(it.fit === 'cover') === (v === 'cover') ? 'on' : ''}" data-a="fit" data-v="${v}">${l}</button>`).join('')}</div>${it.type === 'video' ? `<p class="mut">${it.embed ? { youtube: 'YouTube', vimeo: 'Vimeo' }[it.embed.p] : 'Egen fil'}. Styrs från Kör quiz.</p>` : ''}</section>`
+      if (it?.type === 'text') h += `<section><h3>Ruta bakom texten</h3>${colorPop({ key: 'fill', label: it.fill ? 'Byt färg' : 'Lägg till', of: it, fallback: '#1a0d10', open: pop === 'c-fill', stop, none: it.fill ? 'Ta bort rutan' : '', colors })}</section>`
+      if (it && it.type !== 'video') h += `<section><h3>${line ? 'Linjen' : 'Kant'}</h3><div class="ro">${widthRow(it.borderW, line)}${colorPop({ key: 'border', label: 'Färg', of: it.borderW ? it : {}, open: pop === 'c-border', colors })}</div></section>`
+      h += `<section><h3>Effekter</h3>${it && !line ? slider('rot', 'Rotation', -180, 180, 1, Math.round(a.rot || 0), '°') : ''}${slider('op', 'Synlighet', 5, 100, 5, op, '%')}<label class="chk"><input type="checkbox" data-fx="shadow" ${a.shadow ? 'checked' : ''}> Skugga</label></section>`
+    }
+    el.innerHTML = h
+    grow(el.querySelector('[data-tx]'))
+  }
+  const txOf = it => ed ? readDOM(ed.tx).text : it.bind === 'label' && slide().q ? slide().q.label : it.bind === 'title' ? slide().title || '' : it.text || ''
+  const grow = (t, max = 220) => { if (t) { t.style.height = 'auto'; t.style.height = `${Math.min(max, t.scrollHeight + 4)}px` } }
+  // Den utfällda rutan ligger fritt ovanpå allt, under sin knapp, och hålls innanför fönstret
+  function placePop() {
+    const m = both('.popmenu')[0]; if (!m) return
+    const r = m.previousElementSibling.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight
+    const below = r.bottom + h + 14 < innerHeight, beside = !below && r.left - w - 8 > 0   // får den inte plats under knappen läggs den bredvid
+    m.style.left = `${Math.max(8, Math.min(beside ? r.left - w - 8 : r.left, document.documentElement.clientWidth - w - 8))}px`
+    m.style.top = `${below ? r.bottom + 6 : Math.max(8, Math.min(innerHeight - h - 8, beside ? r.top : r.top - h - 6))}px`
+  }
+  function drawTools() { drawBar(); drawItem(); placePop() }
+  window.addEventListener('scroll', () => { if (pop) placePop() }, true)
+  window.addEventListener('resize', () => { if (pop) placePop() })
+  // Handtagen runt det markerade räknas i pixlar, så de ritas om när slajden byter storlek
+  new ResizeObserver(() => { if (slide() && !drag) drawSel() }).observe($('stage'))
+  // Klick bredvid slajden avmarkerar
+  app.querySelector('.eshow').addEventListener('pointerdown', e => { if (sels.length && e.target.matches('.fit, .eshow')) desel() })
+  function desel() { sels = []; cropping = null; pop = null; drawSel(); drawTools() }
+
+  // Panelen till höger när inget är markerat: vad slajden är, och frågan med facit.
+  // Förklaringarna ligger bakom små frågetecken. help är de som är framme.
+  const help = new Set()
+  const hq = k => `<button class="qm" data-a="help" data-v="${k}" aria-label="Förklaring" aria-expanded="${help.has(k)}">?</button>`
+  const ht = (k, html) => help.has(k) ? `<p class="hlp">${html}</p>` : ''
+  const xb = (a, k, name) => ib(a, 'x', name, { attr: `data-k="${k}"` })
   function drawPanel() {
     const s = slide()
     if (!s) { $('panel').innerHTML = '<div id="qstatus"></div>'; drawStatus(); return }
@@ -370,121 +407,115 @@ export async function presenterView(app, quiz, user) {
         <button class="pri" data-a="import">Hämta in dem som slajdar först</button>
         <button class="sec" data-a="replace">Börja om här, de gamla ersätts</button>
         <button class="link" data-a="noask">Avbryt</button></div>`
-    else if (k === 'slide') body = '<p class="mut">En vanlig slajd visas bara, det finns inget att svara på. Gör den till en fråga ovanför, eller till en rundstart om några frågor ska höra ihop.</p>'
+    else if (k === 'slide') body = '<h2>Vanlig slajd</h2><p class="mut">Visas bara, det finns inget att svara på.</p>'
     else if (k === 'round') body = `
+      <h2>Runda ${s.ref?.g || ''} ${hq('round')}</h2>${ht('round', 'En rundstart är valfri. Den samlar frågorna efter den, så att lagen har alla framme samtidigt. Ska rundan sluta tidigare? Välj den första frågan som inte ska vara med och bocka ur ”Hör till rundan”.')}
       <label for="pt">Rundans namn</label><input id="pt" data-f="title" value="${esc(s.title || '')}" placeholder="Kakafonin" ${dis}>
-      <p class="mut">En rundstart är valfri. Den samlar frågorna efter den, så att lagen har alla framme samtidigt. ${(() => { const f = deck.slides.filter(x => kindOf(x) === 'question' && x.ref?.r === s.ref?.r).map(x => x.ref.n), n = f.length; return n ? `Rundan har ${n} ${n === 1 ? 'fråga' : 'frågor'}: Fråga ${f[0]}${n > 1 ? `–${f[n - 1]}` : ''}.` : 'Rundan har inga frågor än.' })()}</p>
-      <p class="mut">Ska rundan sluta tidigare? Välj den första frågan som inte ska vara med och bocka ur ”Hör till rundan”.</p>`
+      <p class="mut">${(() => { const f = deck.slides.filter(x => kindOf(x) === 'question' && x.ref?.r === s.ref?.r).map(x => x.ref.n), n = f.length; return n ? `Rundan har ${n} ${n === 1 ? 'fråga' : 'frågor'}: Fråga ${f[0]}${n > 1 ? `–${f[n - 1]}` : ''}.` : 'Rundan har inga frågor än.' })()}</p>`
     else {
       const q = s.q
       body = `
-        ${groupBox(s, dis)}
-        <label>Typ av fråga</label>
-        <div class="qtypes">${QTYPES.map(([v, ic, l, d]) => `<button class="${q.kind === v ? 'on' : ''}" data-a="qkind" data-v="${v}" title="${d}" aria-pressed="${q.kind === v}" ${dis}><span class="qic">${ic}</span>${l}</button>`).join('')}</div>
-        <label for="pl">${q.kind === 'live' ? 'Rubrik' : 'Frågan'} <span class="mut">(syns också i mobilen)</span></label>
+        <h2>Fråga ${s.ref?.n || ''}</h2>
+        <div class="qgridt" role="group" aria-label="Typ av fråga">${QTYPES.map(([v, , l]) => `<button data-a="qkind" data-v="${v}" title="${l}" aria-label="${l}" aria-pressed="${q.kind === v}" ${dis}>${ic(v)}</button>`).join('')}</div>
+        <p class="qnow"><b>${QTYPES.find(t => t[0] === q.kind)?.[2] || ''}</b> ${QTYPES.find(t => t[0] === q.kind)?.[3] || ''}</p>
+        <label for="pl">${q.kind === 'live' ? 'Rubrik' : 'Frågan'}</label>
         <textarea id="pl" data-f="label" rows="${q.kind === 'live' ? 1 : 2}" placeholder="${q.kind === 'live' ? 'Karaoke' : 'Vem sjöng Euphoria?'}" ${dis}>${esc(q.label)}</textarea>
         ${q.kind === 'text' ? `
-          <label>Rätt svar${q.fields.length > 1 ? ' per fält' : ''}</label>
+          <h3>Rätt svar${q.fields.length > 1 ? ' per fält' : ''} ${hq('facit')}</h3>${facitHelp()}
           ${q.fields.map((f, i) => `<div class="frow">
             ${q.fields.length > 1 ? `<input data-f="field" data-k="${i}" value="${esc(f)}" placeholder="Fält, t.ex. Låt" aria-label="Fältets namn" ${dis}>` : ''}
             <input class="facit" data-f="facit" data-k="${i}" value="${esc(q.facit[i] || '')}" placeholder="Rätt svar" aria-label="Rätt svar" ${dis}>
-            ${q.fields.length > 1 && !dis ? `<button class="ico" data-a="fdel" data-k="${i}" aria-label="Ta bort fältet">✕</button>` : ''}</div>`).join('')}
+            ${q.fields.length > 1 && !dis ? `${xb('fdel', i, 'Ta bort fältet')}` : ''}</div>`).join('')}
           ${q.fields.length < 4 && !dis ? `<button class="link" data-a="fadd">+ Ett svarsfält till${q.fields.length === 1 ? ' (t.ex. låt och artist)' : ''}</button>` : ''}`
         : q.kind === 'pin' ? `
-          <label>Bilden <span class="mut">(t.ex. en karta eller ett skivomslag)</span></label>
+          <h3>Bilden ${hq('pin')}</h3>${ht('pin', 'Till exempel en karta eller ett skivomslag. Ringarnas radie räknas i procent av bildens bredd. Lagen ser bara bilden, aldrig ringarna.')}
           ${q.img ? `<div class="pinedit${dis ? '' : ' on'}">${pinBoardHTML({ pin: { img: q.img, ar: q.ar } }, q.x == null ? [] : [q.x, q.y, ...deckToQuiz(structuredClone(q)).facit.slice(2)], [])}</div>
             <p class="mut">${q.x == null ? '<b>Klicka på bilden där rätt svar är.</b>' : 'Klicka på bilden för att flytta rätt punkt.'}</p>` : ''}
-          ${dis ? '' : `<button class="sec small" data-a="pinimg">${q.img ? 'Byt bild' : '⬆️ Ladda upp en bild'}</button><input type="file" id="fpin" accept="image/*" hidden>`}
+          ${dis ? '' : `<button class="sec small" data-a="pinimg">${q.img ? 'Byt bild' : 'Ladda upp en bild'}</button><input type="file" id="fpin" accept="image/*" hidden>`}
           <div class="sldset">
             <label><span class="sdot g"></span>Hel poäng inom <input data-f="pn" data-p="green" value="${esc(q.green)}" inputmode="decimal" ${dis}> %</label>
-            <label><span class="sdot y"></span>Halv poäng inom <input data-f="pn" data-p="yellow" value="${esc(q.yellow)}" inputmode="decimal" ${dis}> %</label></div>
-          <p class="mut">Ringarnas radie räknas i procent av bildens bredd. Lagen ser bara bilden, aldrig ringarna.</p>`
+            <label><span class="sdot y"></span>Halv poäng inom <input data-f="pn" data-p="yellow" value="${esc(q.yellow)}" inputmode="decimal" ${dis}> %</label></div>`
         : q.kind === 'sld' ? `
           <div class="sldset">
             <label>Från <input data-f="sl" data-p="min" value="${esc(q.min)}" inputmode="decimal" ${dis}></label>
             <label>Till <input data-f="sl" data-p="max" value="${esc(q.max)}" inputmode="decimal" ${dis}></label>
             <label>Steg <input data-f="sl" data-p="step" value="${esc(q.step)}" inputmode="decimal" ${dis}></label>
             <label>Enhet <input data-f="sl" data-p="unit" value="${esc(q.unit)}" placeholder="t.ex. km" maxlength="12" ${dis}></label></div>
-          <label>Rätt svar</label>
+          <h3>Rätt svar ${hq('facit')}</h3>${facitHelp()}
           <input class="facit" data-f="sl" data-p="answer" value="${esc(q.answer)}" inputmode="decimal" placeholder="T.ex. 1984" ${dis}>
           <div class="sldset">
             <label><span class="sdot g"></span>Hel poäng inom ± <input data-f="sl" data-p="green" value="${esc(q.green)}" inputmode="decimal" ${dis}></label>
             <label><span class="sdot y"></span>Halv poäng inom ± <input data-f="sl" data-p="yellow" value="${esc(q.yellow)}" inputmode="decimal" ${dis}></label></div>
           <div id="sldhint"></div>`
         : q.kind === 'live' ? `
-          <div class="sldset"><label>🎤 Bonus till laget som går upp <input data-f="bset" data-p="bonus" value="${esc(q.bonus)}" inputmode="decimal" ${dis}> p</label></div>
-          <p class="mut">Frågan skriver ni under kvällen. I Kör quiz väljer ni vilka lag som är uppe, ger bonusen med ett tryck och skriver frågan medan de håller på. Den går att göra som skriv svar eller flerval, och lagen ser den först när ni trycker Skicka frågan.</p>
-          <p class="mut">Blir det ingen fråga går det bra att bara dela ut poäng. Skriv 0 om det inte ska vara någon bonus.</p>`
+          <div class="sldset"><label>Bonus till laget som går upp <input data-f="bset" data-p="bonus" value="${esc(q.bonus)}" inputmode="decimal" ${dis}> p</label></div>
+          <h3>Så går det till ${hq('live')}</h3><p class="mut">Frågan skriver ni under kvällen, i Kör quiz.</p>
+          ${ht('live', 'I Kör quiz väljer ni vilka lag som är uppe, ger bonusen med ett tryck och skriver frågan medan de håller på. Den går att göra som skriv svar eller flerval, och lagen ser den först när ni trycker Skicka frågan. Blir det ingen fråga går det bra att bara dela ut poäng. Skriv 0 om det inte ska vara någon bonus.')}`
         : q.kind === 'buzz' ? `
-          <label>Hur svarar laget?</label>
-          <div class="tfpick bzpick">${[['shout', '🗣️ Ropa ut', 'Kaptenen drar, laget ropar svaret. Ni trycker Rätt eller Fel i Kör quiz.'], ['write', '✍️ Skriv först', 'Laget skriver och låser svaret, sedan drar kaptenen. Appen rättar i dragordning.']].map(([v, l, d]) =>
+          <h3>Hur svarar laget? ${hq('buzz')}</h3>
+          <div class="tfpick bzpick">${[['shout', 'Ropa ut', 'Kaptenen drar, laget ropar svaret. Ni trycker Rätt eller Fel i Kör quiz.'], ['write', 'Skriv först', 'Laget skriver och låser svaret, sedan drar kaptenen. Appen rättar i dragordning.']].map(([v, l, d]) =>
             `<button class="${q.mode === v ? 'on' : ''}" data-a="bzmode" data-v="${v}" aria-pressed="${q.mode === v}" title="${d}" ${dis}>${l}</button>`).join('')}</div>
-          <p class="mut">${q.mode === 'write' ? 'Alla i laget skriver i samma fält och godkänner (kaptenen kan lägga veto). Spaken är grå tills svaret är låst. Är första lagets svar fel går turen automatiskt vidare till nästa.' : 'Laget ropar ut svaret högt. Trycker ni ❌ Fel går turen vidare till nästa lag i kön, och storbilden visar vem som står på tur.'}</p>
+          ${ht('buzz', `${q.mode === 'write' ? 'Alla i laget skriver i samma fält och godkänner (kaptenen kan lägga veto). Spaken är grå tills svaret är låst. Är första lagets svar fel går turen automatiskt vidare till nästa.' : 'Laget ropar ut svaret högt. Trycker ni ❌ Fel går turen vidare till nästa lag i kön, och storbilden visar vem som står på tur.'} Spaken är låst tills ni släpper den i Kör quiz. Bara kaptenen kan dra, och servern tar tiden. Fel svar ger alltid 0. I rättningen kan ni skriva egna poäng per lag.`)}
           <label>Rätt svar ${q.mode === 'write' ? '' : '<span class="mut">(bara för er, lagen ser det inte)</span>'}</label>
           <input class="facit" data-f="bzans" value="${esc(q.answer || '')}" placeholder="${q.mode === 'write' ? 'Rätt svar' : 'Valfritt, en lapp till er'}" aria-label="Rätt svar" ${dis}>
-          <div class="sldset"><label>⚡ Poäng för rätt svar <input data-f="bset" data-p="pts" value="${esc(q.pts)}" inputmode="decimal" ${dis}> p</label></div>
-          <p class="mut">Spaken är låst tills ni släpper den i Kör quiz. Bara kaptenen kan dra, och servern tar tiden. Fel svar ger alltid 0. I rättningen kan ni skriva egna poäng per lag.</p>`
+          <div class="sldset"><label>Poäng för rätt svar <input data-f="bset" data-p="pts" value="${esc(q.pts)}" inputmode="decimal" ${dis}> p</label></div>`
         : q.kind === 'brain' ? (() => { const n = q.items.filter(x => x.trim()).length, bon = Number(String(q.bonus ?? '').replace(',', '.')) || 0, mx = String(q.max ?? '').trim()
           return `
-          <label>Alla rätta svar <span class="mut">(t.ex. alla artister som hörs)</span></label>
+          <h3>Alla rätta svar ${hq('brain')}</h3>${ht('brain', `Till exempel alla artister som hörs. Laget kastar in ett förslag i taget i en gemensam lista. 1 p per träff, fel gissningar ger 0, aldrig minus. ${mx ? 'Taket gäller hela laget tillsammans.' : 'Utan tak får laget gissa hur mycket som helst.'} Facit syns bara här.`)}
           ${q.items.map((o, i) => `<div class="frow"><span class="mut ordnr">${i + 1}</span>
             <input data-f="oitem" data-k="${i}" value="${esc(o)}" placeholder="Rätt svar" aria-label="Rätt svar ${i + 1}" ${dis}>
-            ${!dis && q.items.length > 1 ? `<button class="ico" data-a="idel" data-k="${i}" aria-label="Ta bort">✕</button>` : ''}</div>`).join('')}
+            ${!dis && q.items.length > 1 ? `${xb('idel', i, 'Ta bort')}` : ''}</div>`).join('')}
           ${q.items.length < BRAIN_MAX && !dis ? '<button class="link" data-a="iadd">+ Ett rätt svar till</button>' : ''}
           <div class="sldset">
-            <label>🎉 Jackpot-bonus vid alla rätt <input data-f="bset" data-p="bonus" value="${esc(q.bonus)}" inputmode="decimal" ${dis}> p</label>
-            <label>🚧 Max antal förslag per lag <input data-f="bset" data-p="max" value="${esc(q.max)}" inputmode="numeric" placeholder="Obegränsat" ${dis}></label></div>
-          <p class="mut">Laget kastar in ett förslag i taget i en gemensam lista. 1 p per träff, fel gissningar ger 0, aldrig minus.
-            Totalt ${n} p${bon ? ` + ${String(bon).replace('.', ',')} p i bonus om laget har alla rätt` : ''}. ${mx ? `Högst ${esc(mx)} förslag per lag (gäller hela laget tillsammans).` : 'Inget tak, laget får gissa hur mycket som helst.'}</p>` })()
+            <label>Jackpot-bonus vid alla rätt <input data-f="bset" data-p="bonus" value="${esc(q.bonus)}" inputmode="decimal" ${dis}> p</label>
+            <label>Max antal förslag per lag <input data-f="bset" data-p="max" value="${esc(q.max)}" inputmode="numeric" placeholder="Obegränsat" ${dis}></label></div>
+          <p class="mut">Totalt ${n} p${bon ? ` + ${String(bon).replace('.', ',')} p i bonus om laget har alla rätt` : ''}.</p>` })()
         : q.kind === 'ord' ? `
-          <label>Sakerna i rätt ordning <span class="mut">(lagen får dem blandade)</span></label>
+          <h3>Sakerna i rätt ordning ${hq('ord')}</h3>${ht('ord', 'Skriv dem i rätt ordning här. Lagen får dem blandade.')}
           ${q.items.map((o, i) => `<div class="frow"><span class="mut ordnr">${i + 1}</span>
             <input data-f="oitem" data-k="${i}" value="${esc(o)}" placeholder="${['Först', 'Sedan', 'Sedan'][i] || 'Sedan'}" aria-label="Plats ${i + 1}" ${dis}>
-            ${!dis ? `<button class="ico" data-a="iup" data-k="${i}" aria-label="Flytta upp" ${i ? '' : 'disabled'}>↑</button><button class="ico" data-a="idown" data-k="${i}" aria-label="Flytta ner" ${i < q.items.length - 1 ? '' : 'disabled'}>↓</button>${q.items.length > 2 ? `<button class="ico" data-a="idel" data-k="${i}" aria-label="Ta bort">✕</button>` : ''}` : ''}</div>`).join('')}
+            ${!dis ? `${ib('iup', 'up', 'Flytta upp', { off: !i, attr: `data-k="${i}"` })}${ib('idown', 'down', 'Flytta ner', { off: i === q.items.length - 1, attr: `data-k="${i}"` })}${q.items.length > 2 ? `${xb('idel', i, 'Ta bort')}` : ''}` : ''}</div>`).join('')}
           ${q.items.length < ORD_MAX && !dis ? '<button class="link" data-a="iadd">+ En sak till</button>' : ''}
           <div class="segopts"><label class="chk"><input type="checkbox" data-f="oall" ${q.all ? 'checked' : ''} ${dis}> Hela ordningen måste vara rätt</label></div>
           <p class="mut">${q.all ? `Bara helt rätt ordning ger poäng (${q.items.filter(x => x.trim()).length} p).` : `1 p per sak på rätt plats, totalt ${q.items.filter(x => x.trim()).length} p.`}</p>`
         : q.kind === 'seg' ? `
-          <label>Kolumner <span class="mut">(t.ex. Artist och Låt)</span></label>
-          <div class="segcols">${q.cols.map((c, j) => `<span class="frow"><input data-f="scol" data-k="${j}" value="${esc(c)}" placeholder="Kolumnens namn" aria-label="Kolumn ${j + 1}" ${dis}>${q.cols.length > 1 && !dis ? `<button class="ico" data-a="scoldel" data-k="${j}" aria-label="Ta bort kolumnen">✕</button>` : ''}</span>`).join('')}
+          <h3>Kolumner ${hq('seg')}</h3>${ht('seg', q.any ? 'Till exempel Artist och Låt. Raderna får stå i vilken ordning som helst. Appen parar ihop varje rad med rätt facit.' : 'Till exempel Artist och Låt. Varje rad måste stå på rätt plats.')}
+          <div class="segcols">${q.cols.map((c, j) => `<span class="frow"><input data-f="scol" data-k="${j}" value="${esc(c)}" placeholder="Kolumnens namn" aria-label="Kolumn ${j + 1}" ${dis}>${q.cols.length > 1 && !dis ? `${xb('scoldel', j, 'Ta bort kolumnen')}` : ''}</span>`).join('')}
             ${q.cols.length < SEG_MAX_COLS && !dis ? '<button class="link" data-a="scoladd">+ Kolumn</button>' : ''}</div>
           <div class="segopts"><label>Rader <input type="number" min="1" max="${SEG_MAX_ROWS}" data-f="srows" value="${q.rows}" ${dis}></label>
             <label class="chk"><input type="checkbox" data-f="sany" ${q.any ? 'checked' : ''} ${dis}> Valfri ordning</label></div>
-          <p class="mut">${q.any ? 'Raderna får stå i vilken ordning som helst. Appen parar ihop varje rad med rätt facit.' : 'Varje rad måste stå på rätt plats.'} 1 p per ruta, totalt ${q.rows * q.cols.length} p.</p>
-          <label>Rätt svar</label>
+          <p class="mut">1 p per ruta, totalt ${q.rows * q.cols.length} p.</p>
+          <h3>Rätt svar</h3>
           <table class="segtab"><thead><tr><th></th>${q.cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>
             ${q.facit.map((row, r) => `<tr><td class="mut">${r + 1}</td>${row.map((v, j) => `<td><input data-f="sfacit" data-k="${r}" data-j="${j}" value="${esc(v)}" aria-label="Rad ${r + 1}, ${esc(q.cols[j])}" ${dis}></td>`).join('')}</tr>`).join('')}</tbody></table>`
         : q.kind === 'tf' ? `
-          <label>Rätt svar</label>
+          <h3>Rätt svar ${hq('facit')}</h3>${facitHelp()}
           <div class="tfpick">${TF.map((o, i) => `<button class="${q.facit === o ? 'on' : ''} ${i ? 'no' : 'yes'}" data-a="tfright" data-v="${o}" aria-pressed="${q.facit === o}" ${dis}>${i ? '✗' : '✓'} ${o}</button>`).join('')}</div>
           ${q.facit ? '' : '<p class="mut">Välj om påståendet är sant eller falskt.</p>'}`
         : `
-          <label>Alternativ <span class="mut">(klicka i rundeln vid rätt svar)</span></label>
+          <h3>Alternativ ${hq('facit')}</h3>${facitHelp('Klicka i rundeln vid rätt svar. ')}
           ${q.options.map((o, i) => `<div class="frow">
             <input type="radio" name="right" data-f="right" data-k="${i}" ${o.trim() && o.trim() === (q.facit || '').trim() ? 'checked' : ''} aria-label="Rätt svar" ${dis}>
             <input data-f="opt" data-k="${i}" value="${esc(o)}" placeholder="Alternativ ${i + 1}" aria-label="Alternativ ${i + 1}" ${dis}>
-            ${q.options.length > 2 && !dis ? `<button class="ico" data-a="odel" data-k="${i}" aria-label="Ta bort alternativet">✕</button>` : ''}</div>`).join('')}
+            ${q.options.length > 2 && !dis ? `${xb('odel', i, 'Ta bort alternativet')}` : ''}</div>`).join('')}
           ${q.options.length < 6 && !dis ? '<button class="link" data-a="oadd">+ Ett alternativ till</button>' : ''}`}
-        <p class="mut hint">🔒 Facit syns bara här, aldrig på storbilden eller i mobilerna.</p>
-        <div class="tmrset"><label class="chk"><input type="checkbox" data-f="timeron" ${s.timer ? 'checked' : ''}> ⏱️ Timer på frågan</label>
+        <section><h3><label class="chk"><input type="checkbox" data-f="timeron" ${s.timer ? 'checked' : ''}> Timer</label> ${hq('timer')}</h3>
           ${s.timer ? `<div class="tmrpick">${[20, 30, 45, 60, 90, 120].map(v => `<button class="${Number(s.timer) === v ? 'on' : ''}" data-a="tmrsec" data-v="${v}">${v < 60 ? v + ' s' : v % 60 ? `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}` : v / 60 + ' min'}</button>`).join('')}
             <label>eller <input type="number" min="5" max="3600" step="5" data-f="timer" value="${Number(s.timer)}" aria-label="Sekunder"> s</label></div>
-          <p class="mut">Timern startar när ${q.kind === 'live' ? 'ni skickar frågan' : 'frågan visas på storbilden'}. När tiden är slut låses frågan: lagets låsta svar, annars majoriteten, annars kaptenens och sist styrmannens. Skeppsklockan slår två slag.${s.ref?.g ? '' : ' Sedan stängs frågan av sig själv.'}</p>`
-          : `<p class="mut">Ingen timer. Frågan är öppen tills du stänger ${s.ref?.g ? 'rundan' : 'den'}.</p>`}</div>`
+          ${ht('timer', `Timern startar när ${q.kind === 'live' ? 'ni skickar frågan' : 'frågan visas på storbilden'}. När tiden är slut låses frågan: lagets låsta svar, annars majoriteten, annars kaptenens och sist styrmannens. Skeppsklockan slår två slag.${s.ref?.g ? '' : ' Sedan stängs frågan av sig själv.'}`)}`
+          : ht('timer', `Utan timer är frågan öppen tills ni stänger ${s.ref?.g ? 'rundan' : 'den'}.`)}
+          ${groupBox(s, dis)}</section>`
     }
     $('panel').innerHTML = `
-      <div class="seg kinds">${KINDS.map(([v, l]) => `<button class="${k === v ? 'on' : ''}" data-a="kind" data-v="${v}" ${started && v !== k ? `disabled title="Låst: quizet har börjat"` : ''}>${l}</button>`).join('')}</div>
-      ${started ? lockBox() : ''}
-      <label for="ptr">Övergång när slajden visas</label>
-      <select id="ptr" data-f="transition">${TRANSITIONS.map(([v, l]) => `<option value="${v}" ${(s.transition || 'none') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <div class="audsec"><label>🔊 Ljud på slajden <span class="mut">(spelas från Kör quiz, aldrig i mobilerna)</span></label>
+      <div class="seg kinds">${KINDS.map(([v, l]) => `<button class="${k === v ? 'on' : ''}" data-a="kind" data-v="${v}" ${started && v !== k ? `disabled title="Låst, för quizet har börjat"` : ''}>${l}</button>`).join('')}</div>
+      ${body}<div id="qstatus"></div>
+      <section><h3>Ljud ${hq('audio')}<span class="grow"></span>${ib('aadd', 'plus', 'Lägg till ljud')}</h3>${ht('audio', `Spelas från Kör quiz på datorn, aldrig i mobilerna. Det går också att dra in en ljudfil på slajden. Högst ${AUDIO_MAX_MB} MB.`)}
         ${(s.audio || []).map((a, i) => `<div class="arow">
           <input data-f="aname" data-k="${i}" value="${esc(a.name)}" aria-label="Ljudfilens namn">
           <audio controls preload="none" src="${esc(a.url)}"></audio>
-          <button class="ico" data-a="adel" data-k="${i}" aria-label="Ta bort ${esc(a.name)}" title="Ta bort">✕</button></div>`).join('')}
-        ${s.audio?.length ? '' : `<p class="mut">Inget ljud än. Tryck på <b>+ Ljud</b> uppe till vänster eller dra in en ljudfil på slajden (högst ${AUDIO_MAX_MB} MB).</p>`}</div>
-      <h3>${k === 'question' ? `Fråga ${s.ref?.n || ''}` : k === 'round' ? `Runda ${s.ref?.g || ''}` : 'Vanlig slajd'}</h3>
-      ${body}<div id="qstatus"></div>`
+          ${xb('adel', i, `Ta bort ${esc(a.name)}`)}</div>`).join('') || '<p class="mut">Inget ljud på slajden.</p>'}
+        <label class="rg">Övergång<select id="ptr" data-f="transition">${TRANSITIONS.map(([v, l]) => `<option value="${v}" ${(s.transition || 'none') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></section>`
+    grow($('pl'))
     drawStatus(); drawSldHint()
   }
 
@@ -492,30 +523,80 @@ export async function presenterView(app, quiz, user) {
   const groupBefore = s => deck.slides.slice(0, deck.slides.indexOf(s)).findLast(x => kindOf(x) === 'round')
   function groupBox(s, dis) {
     const r = groupBefore(s)
-    if (!r) return '<p class="mut">Frågan öppnas för lagen när den visas på storbilden.</p>'
+    if (!r) return ''
     const first = s.ref?.g && s.ref.q === 1   // rundans första fråga hör alltid till den
-    return `<label class="chk"><input type="checkbox" data-a="ingroup" ${s.ref?.g ? 'checked' : ''} ${dis || (first ? 'disabled' : '')}> Hör till rundan ”${esc(r.title || 'Rundans namn')}”</label>
-      <p class="mut">${s.ref?.g ? first ? 'Rundans första fråga. Lagen ser rundans alla frågor samtidigt.' : 'Lagen ser rundans alla frågor samtidigt. Bocka ur om rundan ska sluta före den här frågan.' : 'Frågan står för sig själv och öppnas när den visas på storbilden.'}</p>`
+    return `<h3><label class="chk"><input type="checkbox" data-a="ingroup" ${s.ref?.g ? 'checked' : ''} ${dis || (first ? 'disabled' : '')}> Hör till rundan ”${esc(r.title || 'Rundans namn')}”</label> ${hq('group')}</h3>
+      ${ht('group', s.ref?.g ? first ? 'Rundans första fråga. Lagen ser rundans alla frågor samtidigt.' : 'Lagen ser rundans alla frågor samtidigt. Bocka ur om rundan ska sluta före den här frågan.' : 'Frågan står för sig själv och öppnas när den visas på storbilden.')}`
   }
 
-  // Quizet har börjat: förklara direkt under knapparna varför det inte går att byta, och hur man låser upp
-  const lockBox = () => `<div class="plock"><p><b>🔒 Frågorna är låsta</b> eftersom quizet redan har börjat. Då går det inte att göra slajdar till frågor eller rundstarter, eller ändra frågorna. Text, bilder och utseende går fortfarande att ändra.</p>
-      <p>Har du bara testkört? Nollställ svar och poäng i Kör quiz, så låses allt upp igen.</p>
-      <a class="btnlink" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}#nollstall">Nollställ i Kör quiz</a></div>`
+  const facitHelp = (pre = '') => ht('facit', `${pre}Facit syns bara här, aldrig på storbilden eller i mobilerna.`)
 
-  // Hur det går med frågorna i quizet
+  // ---------- Redo för kvällen? ----------
+  // Allt som saknas i frågorna, med slajden det gäller
+  let todo = []
+  function findTodo() {
+    if (started || (!deck.quizInSlides && oldCount)) return []
+    return issues(quizFromDeck(deck)).map(e => ({ ...e, id: deck.slides.find(x => e.n ? kindOf(x) === 'question' && x.ref?.n === e.n : e.r && kindOf(x) === 'round' && x.ref?.r === e.r)?.id }))
+  }
+  // Slajder där något saknas får ett utropstecken i listan
+  function markNeed() { const ids = new Set(todo.map(e => e.id)); $('thumbs').querySelectorAll('.th').forEach(t => t.classList.toggle('need', ids.has(t.dataset.id))) }
   function drawStatus() {
+    todo = findTodo(); markNeed()
+    const c = $('rcount'); c.hidden = started || (!deck.quizInSlides && oldCount > 0); c.textContent = todo.length || '✓'; c.classList.toggle('ok', !todo.length)
     const el = $('qstatus'); if (!el) return
-    if (started) { el.innerHTML = ''; return }
-    if (!deck.quizInSlides) { el.innerHTML = oldCount ? `<p class="mut">Quizets ${oldCount} frågor ligger än så länge i frågeredigeraren.</p>` : ''; return }
-    const rounds = quizFromDeck(deck), errs = check(rounds), n = rounds.reduce((x, r) => x + r.questions.length, 0), g = rounds.filter(r => !r.solo).length
-    el.innerHTML = errs.length
-      ? `<p class="msg"><b>Inte klart än:</b> ${esc(errs[0])}${errs.length > 1 ? ` (och ${errs.length - 1} till)` : ''}. Frågorna sparas i quizet när allt är ifyllt.</p>`
-      : `<p class="ok">${n} ${n === 1 ? 'fråga' : 'frågor'}${g ? `, ${g} ${g === 1 ? 'samlad runda' : 'samlade rundor'}` : ''}${dirty || saving ? '' : ' · sparat i quizet ✓'}</p>`
+    const mine = todo.filter(e => e.id && e.id === slide()?.id), n = deck.slides.filter(x => kindOf(x) === 'question').length
+    el.innerHTML = started ? '' : !deck.quizInSlides ? oldCount ? `<p class="mut">Quizets ${oldCount} frågor ligger än så länge i frågeredigeraren.</p>` : ''
+      : mine.length ? `<p class="msg"><b>Kvar att göra:</b> ${esc(mine.map(e => e.msg).join(', '))}.</p>`
+      : todo.length ? '' : `<p class="ok">${n} ${n === 1 ? 'fråga' : 'frågor'}${dirty || saving ? '' : ', sparat i quizet ✓'}</p>`
+  }
+  function showReady() {
+    drawStatus()
+    const n = deck.slides.filter(x => kindOf(x) === 'question').length, by = id => deck.slides.find(x => x.id === id), whole = s => kindOf(s) === 'question' ? `Fråga ${s.ref?.n}. ${s.q?.label || 'Utan text'}` : s.title || 'Runda'
+    const body = started ? '<p>Quizet har redan börjat, så frågorna är låsta.</p>'
+      : !deck.quizInSlides && oldCount ? `<p>Quizets ${oldCount} frågor ligger än så länge i frågeredigeraren. Hämta in dem som slajdar om ni vill visa dem från presentationen.</p><button class="pri" data-a="import">Hämta in quizets ${oldCount} frågor</button>`
+      : todo.length ? `<div class="iss">${todo.map(e => { const s = by(e.id); return s ? `<button data-a="fix" data-v="${esc(s.id)}">${slideHTML(s)}<span><b>${esc(e.msg.charAt(0).toUpperCase() + e.msg.slice(1))}</b><small>${esc(whole(s))}</small></span></button>` : `<p>${esc(e.text)}.</p>` }).join('')}</div><p class="mut">Frågorna sparas i quizet när allt är ifyllt.</p>`
+      : `<p>${n === 1 ? 'Frågan har' : `Alla ${n} frågor har`} text och facit. Det är bara att köra.</p>`
+    const d = $('edlg')
+    d.innerHTML = `<div class="ro"><h2>${todo.length ? `${todo.length === 1 ? 'En sak' : `${todo.length} saker`} kvar` : 'Redo för kvällen'}</h2><span class="grow"></span>${ib('shut', 'x', 'Stäng')}</div>${body}`
+    if (!d.open) d.showModal()
+  }
+  $('edlg').addEventListener('click', e => { if (e.target === $('edlg')) $('edlg').close() })
+  // Gå till slajden och ställ markören i första tomma rutan
+  function fix(id) {
+    const i = deck.slides.findIndex(x => x.id === id); $('edlg').close(); if (i < 0) return
+    goTo(i); const f = [...$('panel').querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea')].find(x => !x.disabled && !x.value.trim() && !['unit', 'max'].includes(x.dataset.p)); f?.focus()
   }
 
-  function drawNotes() { const n = $('notes'); n.value = slide()?.notes || ''; n.disabled = !slide() }
-  function drawAll() { drawThumbs(); drawStage(); drawTools(); drawPanel(); drawNotes() }
+  // ---------- Slajderna ----------
+  function goTo(i) { cur = i; sels = []; pop = null; askImport = null; multi.clear(); anchor = deck.slides[i]?.id; drawAll() }
+  // Frågor som flyttas eller kopieras hamnar i samma runda som slajden före. Följer deras rundstart med behåller de sin runda.
+  function resettle(block) { let own = false; for (const s of block) { if (kindOf(s) === 'round') own = true; else if (!own) settle(deck, deck.slides.indexOf(s)) } }
+  // Flytta slajdar så att de hamnar före den som nu ligger på plats to
+  function moveSlides(list, to) {
+    const set = new Set(list), rest = deck.slides.filter(x => !set.has(x)), at = deck.slides.slice(0, to).filter(x => !set.has(x)).length
+    const block = deck.slides.filter(x => set.has(x)), moved = [...rest.slice(0, at), ...block, ...rest.slice(at)]
+    if (moved.every((x, i) => x === deck.slides[i])) return
+    // När quizet har börjat får rundor och frågor inte byta plats
+    const was = JSON.stringify(quizFromDeck(deck)), now = started && JSON.stringify(quizFromDeck({ slides: structuredClone(moved) }))
+    if (started && now !== was) { toast('Quizet har börjat, så frågorna och rundorna kan inte flyttas'); return }
+    const here = slide()
+    edit(() => { deck.slides = moved; cur = moved.indexOf(here); sels = []; resettle(block) })
+  }
+  function copySlides(list) {
+    edit(() => {
+      const made = list.map(x => ({ ...structuredClone(x), id: uid() })), at = deck.slides.indexOf(list.at(-1)) + 1
+      deck.slides.splice(at, 0, ...made); cur = at; sels = []; multi = new Set(made.length > 1 ? made.map(x => x.id) : []); resettle(made)
+    })
+  }
+  function removeSlides(list) {
+    if (!list.length || list.some(locked)) return
+    const at = deck.slides.indexOf(list[0]), set = new Set(list)
+    edit(() => { deck.slides = deck.slides.filter(x => !set.has(x)); cur = clamp(at, 0, Math.max(0, deck.slides.length - 1)); sels = []; multi.clear() })
+    toast(`${list.length > 1 ? `${list.length} slajdar är borttagna` : 'Slajden är borttagen'}. Ångra med pilen högst upp eller Ctrl+Z.`)
+  }
+
+  function drawNotes() { const n = $('notes'); n.value = slide()?.notes || ''; n.disabled = !slide(); grow(n, 130) }
+  function drawAll() { drawUndo(); drawThumbs(); drawStage(); drawTools(); drawPanel(); drawNotes() }
 
   // ---------- Knappar ----------
   async function importOld() {
@@ -541,18 +622,39 @@ export async function presenterView(app, quiz, user) {
     const b = e.target.closest('[data-a]'); if (!b) return
     const a = b.dataset.a, s = slide()
     // Format gäller det markerade. Allt annat gäller hela rutan, då är man klar med att skriva.
-    if (ed && a !== 'pop' && !['smaller', 'bigger'].includes(a) && !(a === 'tog' && FMT.includes(b.dataset.v)) && !(a === 'col' && b.dataset.k === 'color')) endWrite()
-    if (a === 'go') { if (+b.dataset.n !== cur) { cur = +b.dataset.n; sels = []; askImport = null; drawAll() } return }
-    if (a === 'import') return importOld()
+    if (ed && a !== 'pop' && !(pop === 'c-color' && ['gk', 'stop', 'gsw', 'gdir', 'gpre'].includes(a)) && !['smaller', 'bigger'].includes(a) && !(a === 'tog' && FMT.includes(b.dataset.v)) && !(a === 'col' && FMT.includes(b.dataset.k))) endWrite()
+    if (a === 'go') {
+      const i = +b.dataset.n, id = deck.slides[i]?.id, here = s?.id; if (!id) return
+      if (e.shiftKey) {   // allt mellan den man började på och den här
+        const from = Math.max(0, deck.slides.findIndex(x => x.id === (anchor || here))), [lo, hi] = from < i ? [from, i] : [i, from]
+        multi = new Set(deck.slides.slice(lo, hi + 1).map(x => x.id)); cur = i; sels = []; askImport = null; drawAll(); return
+      }
+      if (e.ctrlKey || e.metaKey) {
+        if (!multi.size && here) multi.add(here)
+        if (multi.has(id)) multi.delete(id); else multi.add(id)
+        if (!multi.size) multi.add(id)
+        anchor = id; cur = multi.has(id) ? i : multi.has(here) ? cur : deck.slides.findIndex(x => multi.has(x.id)); sels = []; askImport = null; drawAll(); return
+      }
+      if (i !== cur || multi.size) goTo(i)
+      return
+    }
+    if (a === 'undo' || a === 'redo') return undo(a === 'redo')
+    if (a === 'ready') return showReady()
+    if (a === 'shut') return $('edlg').close()
+    if (a === 'fix') return fix(b.dataset.v)
+    if (a === 'help') { const k = b.dataset.v; if (help.has(k)) help.delete(k); else help.add(k); drawPanel(); return }
+    if (a === 'desel') return desel()
+    if (a === 'import') { $('edlg').close(); return importOld() }
     if (a === 'noask') { askImport = null; drawPanel(); return }
     if (a === 'replace') { const v = askImport; askImport = null; return edit(() => { if (v.add) { deck.slides.splice(cur + 1, 0, blankSlide()); cur = deck.slides.length === 1 ? 0 : cur + 1 } makeKind(v.kind) }) }
     if (a === 'add') {
       const v = b.dataset.v || 'slide'
-      if (needAsk(v)) { if (!s) return importOld(); askImport = { kind: v, add: true }; drawPanel(); return }
+      if (needAsk(v)) { if (!s) return importOld(); askImport = { kind: v, add: true }; drawPanel(); desel(); return }
+      multi.clear()
       return edit(() => { const n = blankSlide(); deck.slides.splice(cur + 1, 0, n); cur = deck.slides.length === 1 ? 0 : cur + 1; sels = []; if (v !== 'slide') makeKind(v, n) })
     }
-    if (a === 'pop') { pop = pop === b.dataset.v ? null : b.dataset.v; drawTools(); if (pop === 'video') { loadUsage(); $('vlink')?.focus() } return }
-    if (a === 'img') { $('fimg').click(); return }
+    if (a === 'pop') { pop = pop === b.dataset.v ? null : b.dataset.v; stop = 0; drawTools(); if (pop === 'video') { loadUsage(); $('vlink')?.focus() } return }
+    if (a === 'img' || a === 'swapimg') { swapTo = a === 'img' ? null : { sid: s?.id, iid: item()?.id }; $('fimg').click(); return }
     if (a === 'aadd') { $('faud').click(); return }
     if (a === 'vfile') { pop = null; drawTools(); if (s) $('fvid').click(); return }
     if (a === 'vlink') {
@@ -568,12 +670,10 @@ export async function presenterView(app, quiz, user) {
       if (needAsk(v)) { askImport = { kind: v }; drawPanel(); return }
       return edit(() => { if (v === 'slide') s.kind = 'slide'; else makeKind(v) })
     }
-    if (a === 'up' || a === 'down') return edit(() => { const j = cur + (a === 'up' ? -1 : 1); [deck.slides[cur], deck.slides[j]] = [deck.slides[j], deck.slides[cur]]; cur = j; settle(deck, cur) })
-    if (a === 'dup') return edit(() => { deck.slides.splice(cur + 1, 0, { ...structuredClone(s), id: uid() }); cur++; sels = []; settle(deck, cur) })
-    if (a === 'del') {
-      if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Säker?'; clearTimeout(armT); armT = setTimeout(drawThumbs, 3000); return }
-      return edit(() => { deck.slides.splice(cur, 1); cur = clamp(cur, 0, Math.max(0, deck.slides.length - 1)); sels = [] })
-    }
+    if (a === 'up') { const m = marked(); return moveSlides(m, deck.slides.indexOf(m[0]) - 1) }
+    if (a === 'down') { const m = marked(); return moveSlides(m, deck.slides.indexOf(m.at(-1)) + 2) }
+    if (a === 'dup') return copySlides(marked())
+    if (a === 'del') return removeSlides(marked())
     // Frågan i panelen
     const q = s.q
     // Bocka ur: rundan slutar före den här frågan. Bocka i: den här (och de ensamma däremellan) kommer med i rundan.
@@ -601,8 +701,11 @@ export async function presenterView(app, quiz, user) {
     if (a === 'text') return edit(() => { s.items.push(textItem('Skriv här', { size: 4, bold: false, y: 40, h: 20 })); sels = [s.items.length - 1] })
     if (a === 'bgoff') return edit(() => { s.bgImage = null }, 'stage')
     if (a === 'shape') { pop = null; return addCopies([shapeItem(b.dataset.v)]) }
-    if (a === 'col') { remember(b.dataset.v); if (b.dataset.k === 'color') return fmtEdit(() => ({ color: b.dataset.v })); return edit(() => setProp(b.dataset.k, b.dataset.v), 'stage') }
-    if (a === 'gdir') return edit(() => setProp(b.dataset.k, b.dataset.v), 'stage')
+    if (a === 'col') { remember(b.dataset.v); if (FMT.includes(b.dataset.k)) return fmtEdit(() => ({ [b.dataset.k]: b.dataset.v })); return edit(() => setProp(b.dataset.k, b.dataset.v), 'stage') }
+    if (a === 'gdir') return FMT.includes(b.dataset.k) ? fmtEdit(() => ({ [b.dataset.k]: b.dataset.v })) : edit(() => setProp(b.dataset.k, b.dataset.v), 'stage')
+    if (a === 'stop') { stop = +b.dataset.v; drawTools(); return }
+    if (['gk', 'gsw', 'gpre'].includes(a)) return gradient(a, b.dataset.v, b.closest('.cpop').dataset.key)
+    if (a === 'bw') return edit(() => setProp('borderW', b.dataset.v), 'stage')
     if (a === 'colnone') return edit(() => { for (const x of free()) if (b.dataset.k === 'border') x.borderW = 0; else { x.fill = null; delete x.fill2; delete x.ga } }, 'stage')
     if (a === 'lock') return toggleLock()
     if (a === 'group') return group()
@@ -621,8 +724,8 @@ export async function presenterView(app, quiz, user) {
     if (a === 'uncrop') return edit(() => { cropping = null; delete it.crop; delete it.mask; it.fit = 'contain' }, 'stage')
     if (a === 'mask') { pop = null; return edit(() => setMask(it, b.dataset.v), 'stage') }
     if (a === 'setshape') { pop = null; return edit(() => { it.shape = b.dataset.v }, 'stage') }
-    if (a === 'write') return writeIn(sels[0])
     if (a === 'smaller' || a === 'bigger') return fmtEdit(f => ({ size: round(clamp(f.size * (a === 'bigger' ? 1.15 : 1 / 1.15), 1, 20)) }))
+    if (a === 'lh') { pop = null; return edit(() => setProp('lh', b.dataset.v), 'stage') }
     if (a === 'align') { pop = null; return edit(() => { it.align = b.dataset.v }, 'stage') }
     if (a === 'tog' && FMT.includes(b.dataset.v)) { const k = b.dataset.v, f = fmtNow(it), on = !f[k] || f.mixed.has(k); return fmtEdit(() => ({ [k]: on })) }
     if (a === 'tog') return edit(() => { it[b.dataset.v] = !it[b.dataset.v] }, 'stage')
@@ -651,17 +754,10 @@ export async function presenterView(app, quiz, user) {
   thumbs.addEventListener('drop', e => {
     const th = e.target.closest('.th'); if (dragFrom == null || !th) return
     e.preventDefault()
-    const before = th.classList.contains('dropbefore'), from = dragFrom
-    let to = +th.dataset.n + (before ? 0 : 1)
+    const to = +th.dataset.n + (th.classList.contains('dropbefore') ? 0 : 1), s = deck.slides[dragFrom], m = marked()
     dragFrom = null; clearDrop()
-    if (from < to) to--
-    if (to === from) return
-    // När quizet har börjat får rundor och frågor inte byta plats
-    const was = JSON.stringify(quizFromDeck(deck))
-    const moved = [...deck.slides]; moved.splice(to, 0, moved.splice(from, 1)[0])
-    if (started && JSON.stringify(quizFromDeck({ slides: structuredClone(moved) })) !== was) { quizFromDeck(deck); toast('Quizet har börjat, så frågorna och rundorna kan inte flyttas'); return }
-    quizFromDeck(deck)
-    edit(() => { deck.slides = moved; cur = to; sels = []; settle(deck, to) })
+    if (m.includes(s)) moveSlides(m, to)
+    else { multi.clear(); cur = deck.slides.indexOf(s); sels = []; moveSlides([s], to); drawAll() }
   })
 
   // Skriva i panelen: uppdatera frågan utan att rita om panelen, så markören stannar kvar
@@ -687,7 +783,7 @@ export async function presenterView(app, quiz, user) {
     if (f === 'bzans') q.answer = v
     if (f === 'sfacit') q.facit[k][+e.target.dataset.j] = v
     if (f === 'srows' || f === 'sany' || f === 'oall') return   // sparas när rutan ändrats klart (change)
-    changed(); drawStage(); drawThumb(cur)
+    changed(); drawStage(); drawThumb(cur); if (f === 'label') grow(e.target)
   })
 
   // Antal rader och valfri ordning: rita om panelen när värdet är klart
@@ -736,7 +832,7 @@ export async function presenterView(app, quiz, user) {
 
   // Anteckningarna: sparas medan man skriver
   $('notes').addEventListener('focus', () => snap())
-  $('notes').addEventListener('input', e => { if (slide()) { slide().notes = e.target.value; changed() } })
+  $('notes').addEventListener('input', e => { if (slide()) { slide().notes = e.target.value; grow(e.target, 130); changed() } })
 
   // ---------- Ändra det som är markerat ----------
   const recent = []   // färgerna man nyss valt, visas först bland prickarna
@@ -778,24 +874,48 @@ export async function presenterView(app, quiz, user) {
     if (!colorSnap) { if (ed) edSnap(); else snap(); colorSnap = true }
     setProp(f, v)
     // Färgrutan, hexkoden och reglaget som hör ihop följer med
-    $('tools').querySelectorAll(`[data-f="${f}"]`).forEach(x => { if (x !== el) x.value = x.dataset.hex != null ? v.toUpperCase() : v })
-    if (/^#/.test(v)) $('tools').querySelectorAll(`[data-sw="${f}"]`).forEach(x => { x.classList.remove('none'); x.style.background = v })
-    if (f === 'border') $('tools').querySelectorAll('[data-f="borderW"]').forEach(x => { if (x.value === '0') x.value = String(picks()[0]?.borderW || 2) })
+    both(`[data-f="${f}"]`).forEach(x => { if (x !== el) x.value = x.dataset.hex != null ? v.toUpperCase() : v })
+    if (f === 'border') both('[data-a=bw]').forEach(x => x.setAttribute('aria-pressed', Number(x.dataset.v) === picks()[0]?.borderW))
     changed(); if (ed) edDraw(); else if (f.startsWith('bg')) drawStage(); else { redraw(); markPeers(); drawPhone() } drawThumb(cur)
+    swatches()
   }
-  $('tools').addEventListener('input', e => {
+  // Färgprovet på knappen och i färgrutan följer med medan man drar
+  function swatches() {
+    const of = k => k === 'bg' ? { ...slide(), bg: slide().bg || DEFAULT_BG } : k === 'color' ? fmtNow(item() || {}) : item() || {}
+    both('[data-sg]').forEach(x => { const p = paintOf(of(x.dataset.sg), x.dataset.sg); x.style.background = p; x.classList.toggle('none', !p) })
+    const key = both('.cpop')[0]?.dataset.key; if (!GRAD[key]) return
+    const o = of(key), [a, b, d] = GRAD[key]
+    both('[data-sw]').forEach(x => { x.style.background = hexOf(o[x.dataset.sw]) || '' })
+    both('.gbar').forEach(x => { x.style.background = `linear-gradient(90deg,${hexOf(o[a])},${hexOf(o[b])})` })
+    both('[data-ang]').forEach(x => { x.textContent = `${o[d] ?? 180}°` })
+    both('.dirs button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === String(o[d] ?? 180)))
+  }
+  // Toningar: En färg, Toning eller Rund (gk), byt plats på färgerna (gsw) och färdiga toningar (gpre)
+  function gradient(a, v, key) {
+    const [k1, k2, kd] = GRAD[key], first = { bg: DEFAULT_BG, fill: '#ffcf33', color: '#ffffff' }[key]
+    if (v === '0') stop = 0
+    const fn = o => {
+      const c1 = hexOf(o[k1]) || first, c2 = hexOf(o[k2]), dir = o[kd] || '180', flat = dir === 'r' ? '180' : dir
+      if (a === 'gsw') return { [k1]: c2 || c1, [k2]: c1, [kd]: dir }
+      if (a === 'gpre') { const [x, y] = v.split('|'); return { [k1]: x, [k2]: y, [kd]: dir } }
+      return v === '0' ? { [k1]: c1, [k2]: '', [kd]: '' } : { [k1]: c1, [k2]: c2 || twin(c1), [kd]: v === 'r' ? 'r' : flat }
+    }
+    if (key === 'color') return fmtEdit(fn)
+    edit(() => { for (const x of key === 'bg' ? [slide()] : free()) for (const [k, val] of Object.entries(fn(x))) if (val) x[k] = val; else delete x[k] }, 'stage')
+  }
+  for (const root of tools) root.addEventListener('input', e => {
     const el = e.target, f = el.dataset.f; if (!f || f === 'size') return   // storleken gäller när den är färdigskriven
     let v = el.value
     if (el.dataset.hex != null) { v = hexOf(v, false); if (!v) return }   // halvskriven kod
     if (['number', 'range'].includes(el.type) && (v === '' || !Number.isFinite(Number(v)))) return
     toolInput(el, v)
   })
-  $('tools').addEventListener('change', e => {
+  for (const root of tools) root.addEventListener('change', e => {
     const el = e.target, f = el.dataset.f
     if (el.dataset.hex != null) {
       const v = hexOf(el.value)
-      if (!v) { toast('Skriv en hexkod som #FFCF33'); const c = $('tools').querySelector(`input[type=color][data-f="${f}"]`); el.value = c?.value.toUpperCase() || ''; colorSnap = false; return }
-      const c = $('tools').querySelector(`input[type=color][data-f="${f}"]`)
+      if (!v) { toast('Skriv en hexkod som #FFCF33'); const c = root.querySelector(`input[type=color][data-f="${f}"]`); el.value = c?.value.toUpperCase() || ''; colorSnap = false; return }
+      const c = root.querySelector(`input[type=color][data-f="${f}"]`)
       if (c?.value !== v) toolInput(el, v)
       el.value = v.toUpperCase()
     }
@@ -803,19 +923,24 @@ export async function presenterView(app, quiz, user) {
     colorSnap = false
     if (ed && FMT.includes(f)) setTimeout(() => { if (ed && !toolsDown) edSelect(true) })   // tillbaka till texten
     if (/^#/.test(el.value)) remember(el.value)
-    if (ed && (el.dataset.grad || el.dataset.fx)) endWrite(false)
-    if (el.dataset.grad) {
-      const k = el.dataset.grad, bg = k === 'bg', on = el.checked, s = slide()
-      return edit(() => { if (bg) { if (on) { s.bg2 = darker(s.bg || DEFAULT_BG); s.bgA = '180' } else { delete s.bg2; delete s.bgA } }
-        else for (const it of free()) { if (on) { it.fill2 = darker(it.fill); it.ga = '180' } else { delete it.fill2; delete it.ga } } }, 'stage')
-    }
+    if (ed && el.dataset.fx) endWrite(false)
     if (el.dataset.fx) return edit(() => { for (const it of free()) if (el.checked) it.shadow = true; else delete it.shadow }, 'stage')
-    if (el.type === 'range') el.blur()   // så att piltangenterna och Delete gäller slajden igen
-    if (f === 'borderW') drawTools()
+    if (['range', 'checkbox'].includes(el.type)) el.blur()   // så att piltangenterna och Delete gäller slajden igen
   })
-  $('tools').addEventListener('keydown', e => {
-    if (e.key === 'Enter' && (e.target.dataset.hex != null || e.target.dataset.f === 'size')) e.target.blur()
+  for (const root of tools) root.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target.matches('input')) e.target.blur()
     if (e.key === 'Escape' && pop) { e.stopPropagation(); pop = null; drawTools() }
+  })
+  // Texten i panelen är samma text som på slajden
+  let txSnap = false
+  $('ipanel').addEventListener('focusin', e => { if (e.target.matches('[data-tx]')) txSnap = false })
+  $('ipanel').addEventListener('input', e => {
+    const s = slide(), it = item(), v = e.target.value; if (!e.target.matches('[data-tx]') || !it) return
+    if (!txSnap) { snap(); txSnap = true }
+    const had = !!it.text
+    if (it.bind === 'label' && s.q) s.q.label = v; else { if (it.bind === 'title') s.title = v; if (it.bind !== 'title' || kindOf(s) !== 'round') retext(it, v) }
+    changed(); redraw(); markPeers(); drawPhone(); drawThumb(cur); grow(e.target)
+    if (had !== !!it.text) drawBar()   // en form som fått text får textverktygen
   })
 
   function removePicked() { if (free().length) edit(() => { const its = free(); slide().items = slide().items.filter(x => !its.includes(x)); sels = []; cropping = null }, 'stage') }
@@ -885,6 +1010,16 @@ export async function presenterView(app, quiz, user) {
       sels = [s.items.length - 1]
     })
   }
+  let swapTo = null   // bilden som ska bytas ut, om man tryckt på Byt bild
+  async function swapImage(file) {
+    const { sid, iid } = swapTo; swapTo = null; if (!file) return
+    $('saved').textContent = 'Laddar upp bilden…'
+    try {
+      const { url } = await uploadImage(file, quiz.id), it = deck.slides.find(x => x.id === sid)?.items.find(x => x.id === iid)
+      if (!it) { toast('Bilden som skulle bytas finns inte kvar'); return }
+      edit(() => { const x = deck.slides.find(z => z.id === sid).items.find(z => z.id === iid); x.src = url; delete x.crop })
+    } catch (err) { toast(nice(err)); $('saved').textContent = 'Bilden kom inte upp' }
+  }
   async function uploadFile(file, { asBg = false, at = null } = {}) {
     if (!file || !slide()) return
     $('saved').textContent = 'Laddar upp bilden…'
@@ -895,7 +1030,7 @@ export async function presenterView(app, quiz, user) {
     } catch (err) { toast(nice(err)); $('saved').textContent = 'Bilden kom inte upp' }
   }
   async function upload(input, asBg) { const file = input.files?.[0]; input.value = ''; await uploadFile(file, { asBg }) }
-  $('fimg').addEventListener('change', e => upload(e.target, false))
+  $('fimg').addEventListener('change', e => { if (!swapTo) return upload(e.target, false); const file = e.target.files?.[0]; e.target.value = ''; swapImage(file) })
   $('fbg').addEventListener('change', e => upload(e.target, true))
   $('fvid').addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; uploadVideoFile(f) })
   $('faud').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; uploadAudioFiles(f) })
@@ -959,7 +1094,7 @@ export async function presenterView(app, quiz, user) {
   // Urklippet sparas i webbläsaren, så det fungerar mellan slajdar och mellan quiz.
   // I datorns urklipp läggs en markör, så vi vet att det är vår text eller bild som ska klistras in.
   const MARK = 'quizappen-urklipp:'
-  const typing = () => editing || document.activeElement?.closest?.('input, textarea, select, [contenteditable]')
+  const typing = () => editing || $('edlg').open || document.activeElement?.closest?.('input, textarea, select, [contenteditable]')
   function copyItem(cut) {
     const its = picks(); if (!its.length) return null
     const c = its.map(x => { const k = structuredClone(x); delete k.bind; return k })
@@ -1204,9 +1339,14 @@ export async function presenterView(app, quiz, user) {
       if (Date.now() - ed.at > 600) edSnap()
       ed.at = Date.now()
     })
+    tx.addEventListener('input', () => {
+      // Det man skriver direkt efter en emoji hamnar i emojins bit, men ska ha textens toning
+      tx.querySelectorAll('.em').forEach(x => { if (x.textContent.replace(EMOJI, '')) x.classList.remove('em') })
+      const t = $('ipanel').querySelector('[data-tx]'); if (t && ed) { t.value = readDOM(ed.tx).text; grow(t) }
+    })
     tx.addEventListener('blur', e => {
       // Klickar man i verktygsraden fortsätter man skriva i samma ruta
-      if (!ed || toolsDown || e.relatedTarget?.closest?.('#tools')) return
+      if (!ed || toolsDown || inTools(e.relatedTarget)) return
       endWrite()
     })
   }
@@ -1225,7 +1365,10 @@ export async function presenterView(app, quiz, user) {
     const it = edItem(), i = slide()?.items.indexOf(it); if (!it) return
     tmp.innerHTML = slideHTML(slide())
     const box = tmp.content.querySelector(`.si[data-i="${i}"] .tx`)?.parentElement
-    if (box) ed.tx.parentElement.setAttribute('style', box.getAttribute('style'))
+    if (box) {
+      ed.tx.parentElement.setAttribute('style', box.getAttribute('style'))
+      const st = box.querySelector('.tx').getAttribute('style'); if (st) ed.tx.setAttribute('style', st); else ed.tx.removeAttribute('style')
+    }
     ed.tx.innerHTML = ed.text ? textBody(it, true) : ''
     edSelect()
   }
@@ -1255,7 +1398,7 @@ export async function presenterView(app, quiz, user) {
   function endWrite(tools = true) {
     if (!ed) return
     // Ett värde som är halvvägs skrivet i verktygsraden ska gälla det markerade, inte hela rutan
-    if (tools && document.activeElement?.closest?.('#tools')) document.activeElement.blur()
+    if (tools && inTools(document.activeElement)) document.activeElement.blur()
     const before = JSON.stringify(slide()?.q?.label) + slide()?.title
     edSync()
     ed = null; editing = false; CSS.highlights?.delete('marktext')
@@ -1265,11 +1408,13 @@ export async function presenterView(app, quiz, user) {
   }
   let toolsDown = false
   document.addEventListener('pointerdown', e => {
-    toolsDown = !!e.target.closest?.('#tools')
-    if (ed && !toolsDown && !ed.tx.contains(e.target)) endWrite()
+    const text = e.target.matches?.('#ipanel [data-tx]')
+    toolsDown = !!inTools(e.target) && !text
+    if (ed && text) { endWrite(false); e.target.value = item() ? txOf(item()) : '' }   // skriv vidare i panelen i stället
+    else if (ed && !toolsDown && !ed.tx.contains(e.target)) endWrite()
   }, true)
   document.addEventListener('pointerup', () => setTimeout(() => { toolsDown = false }), true)
-  $('tools').addEventListener('mousedown', e => { if (ed && !e.target.closest('input, select, label')) e.preventDefault() })   // knappar tar inte markören från texten
+  for (const root of tools) root.addEventListener('mousedown', e => { if (ed && !e.target.closest('input, select, label')) e.preventDefault() })   // knappar tar inte markören från texten
 
   // Vilken del av texten gäller formatet? Det markerade, ordet där markören står, eller hela rutan när man inte skriver.
   function fmtRange() {
@@ -1301,7 +1446,9 @@ export async function presenterView(app, quiz, user) {
       if (c === 'z' || c === 'y') { e.preventDefault(); edUndo(c === 'y' || e.shiftKey) }
       return
     }
+    if ($('edlg').open) return
     if (e.key === 'Escape' && $('ctx')) { closeCtx(); return }
+    if (e.key === 'Escape' && pop) { pop = null; drawTools(); return }
     if (e.target.closest('input, textarea, [contenteditable]')) return
     const mod = e.ctrlKey || e.metaKey
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(e.shiftKey); return }
@@ -1320,8 +1467,10 @@ export async function presenterView(app, quiz, user) {
       edit(() => { for (const x of free()) { x.x = round(x.x + mx); x.y = round(x.y + my) } }, 'stage')
       return
     }
+    if (!it && multi.size > 1 && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); removeSlides(marked()); return }
+    if (!it && multi.size && e.key === 'Escape') { multi.clear(); drawThumbs(); return }
     if (!it && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && deck.slides.length) {
-      e.preventDefault(); cur = clamp(cur + (e.key === 'ArrowDown' ? 1 : -1), 0, deck.slides.length - 1); askImport = null; drawAll()
+      e.preventDefault(); goTo(clamp(cur + (e.key === 'ArrowDown' ? 1 : -1), 0, deck.slides.length - 1))
     }
     if (e.key === 'Escape' && it) { sels = []; drawSel(); drawTools() }
   })
@@ -1358,7 +1507,7 @@ export async function presenterView(app, quiz, user) {
   }
   function drawWho() {
     const names = [...new Map(peers.map(p => [p.name + p.color, p])).values()]
-    $('who').innerHTML = names.map(p => `<span class="wchip"><i style="background:${esc(p.color)}"></i>${esc(p.name)} är här</span>`).join('') + (names.length ? ' · ' : '')
+    $('who').innerHTML = names.map(p => `<span class="wchip"><i style="background:${esc(p.color)}"></i>${esc(p.name)} är här</span>`).join('')
   }
 
   // Ändringar från den andra värden

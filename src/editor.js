@@ -7,66 +7,68 @@ import { stripNo as strip, isSolo } from './numbers.js'
 const blankText = () => ({ kind: 'text', label: '', fields: ['Svar'], facit: [''], options: [] })
 const blankMc = () => ({ kind: 'mc', label: '', fields: [], facit: '', options: ['', '', ''] })
 
-// Vad som saknas innan det går att spara
-export function check(rounds) {
-  const errs = []
-  if (!rounds.length) errs.push('Lägg till minst en fråga')
+// Vad som saknas innan det går att spara. text är hela meningen, msg bara vad som är fel.
+// r är rundan i ordningen och n frågans nummer, så att redigeraren kan visa rätt slajd.
+export function issues(rounds) {
+  const errs = [], add = (text, r, n, msg = text) => errs.push({ text, r, n, msg })
+  if (!rounds.length) add('Lägg till minst en fråga')
   let n = 0   // frågans löpande nummer
   rounds.forEach((r, i) => {
     const solo = r.solo || isSolo(r.title, r.questions.length)
     const R = r.title.trim() || `Runda ${i + 1}`
-    if (!r.title.trim()) errs.push(`Runda ${i + 1} saknar namn`)
-    if (!r.questions.length) errs.push(`${R} har inga frågor`)
+    if (!r.title.trim()) add(`Runda ${i + 1} saknar namn`, i + 1)
+    if (!r.questions.length) add(`${R} har inga frågor`, i + 1)
     r.questions.forEach(q => {
-      const Q = solo ? `Fråga ${++n}` : `Fråga ${++n} (${R})`
-      if (!q.label.trim()) errs.push(`${Q}: ${q.live ? 'rubriken' : 'frågetexten'} saknas`)
+      const nr = ++n, Q = solo ? `Fråga ${nr}` : `Fråga ${nr} (${R})`, bad = msg => add(`${Q}: ${msg}`, i + 1, nr, msg)
+      if (!q.label.trim()) bad(`${q.live ? 'rubriken' : 'frågetexten'} saknas`)
       if (q.live) {
         const b = q.live.bonus
-        if (!(b >= 0 && b <= 10) || b * 2 % 1) errs.push(`${Q}: bonusen ska vara 0–10 poäng (halva går bra)`)
+        if (!(b >= 0 && b <= 10) || b * 2 % 1) bad(`bonusen ska vara 0–10 poäng (halva går bra)`)
       } else if (q.layout?.pin) {
         const [x, y, g, yl] = q.facit
-        if (!q.layout.pin.img) errs.push(`${Q}: ladda upp en bild`)
-        else if (x == null || y == null) errs.push(`${Q}: klicka på bilden där rätt svar är`)
-        else if (!(g >= 0) || !(yl >= g)) errs.push(`${Q}: den gula ringen måste vara minst lika stor som den gröna`)
+        if (!q.layout.pin.img) bad(`ladda upp en bild`)
+        else if (x == null || y == null) bad(`klicka på bilden där rätt svar är`)
+        else if (!(g >= 0) || !(yl >= g)) bad(`den gula ringen måste vara minst lika stor som den gröna`)
       } else if (q.layout?.slider) {
         const { min, max, step } = q.layout.slider, [v, g, y] = q.facit
-        if (!(min < max)) errs.push(`${Q}: reglagets min måste vara mindre än max`)
-        else if (!(step > 0) || (max - min) / step > 100000) errs.push(`${Q}: reglagets steg är för litet`)
-        else if (v == null || v < min || v > max) errs.push(`${Q}: rätt svar måste ligga mellan ${min} och ${max}`)
-        else if (!(g >= 0) || !(y >= g)) errs.push(`${Q}: halv poäng måste ha minst lika stort spann som full poäng`)
+        if (!(min < max)) bad(`reglagets min måste vara mindre än max`)
+        else if (!(step > 0) || (max - min) / step > 100000) bad(`reglagets steg är för litet`)
+        else if (v == null || v < min || v > max) bad(`rätt svar måste ligga mellan ${min} och ${max}`)
+        else if (!(g >= 0) || !(y >= g)) bad(`halv poäng måste ha minst lika stort spann som full poäng`)
       } else if (q.layout?.brain) {
         const { max, bonus } = q.layout.brain
-        if (!q.facit.length) errs.push(`${Q}: skriv minst ett rätt svar i listan`)
-        if (q.facit.length > 50) errs.push(`${Q}: högst 50 rätta svar`)
-        if (new Set(q.facit.map(o => o.toLowerCase())).size !== q.facit.length) errs.push(`${Q}: två rätta svar är likadana`)
-        if (max != null && !(max >= 1 && max <= 200)) errs.push(`${Q}: spärren ska vara mellan 1 och 200 förslag (eller tom)`)
-        if (!(bonus >= 0 && bonus <= 10) || bonus * 2 % 1) errs.push(`${Q}: bonusen ska vara 0–10 poäng (halva går bra)`)
+        if (!q.facit.length) bad(`skriv minst ett rätt svar i listan`)
+        if (q.facit.length > 50) bad(`högst 50 rätta svar`)
+        if (new Set(q.facit.map(o => o.toLowerCase())).size !== q.facit.length) bad(`två rätta svar är likadana`)
+        if (max != null && !(max >= 1 && max <= 200)) bad(`spärren ska vara mellan 1 och 200 förslag (eller tom)`)
+        if (!(bonus >= 0 && bonus <= 10) || bonus * 2 % 1) bad(`bonusen ska vara 0–10 poäng (halva går bra)`)
       } else if (q.layout?.buzz) {
         const { mode, pts } = q.layout.buzz
-        if (mode === 'write' && !String(q.facit[0] || '').trim()) errs.push(`${Q}: skriv rätt svar (appen rättar i dragordning)`)
-        if (!(pts >= 0.5 && pts <= 10) || pts * 2 % 1) errs.push(`${Q}: poängen för rätt svar ska vara ½–10`)
+        if (mode === 'write' && !String(q.facit[0] || '').trim()) bad(`skriv rätt svar (appen rättar i dragordning)`)
+        if (!(pts >= 0.5 && pts <= 10) || pts * 2 % 1) bad(`poängen för rätt svar ska vara ½–10`)
       } else if (q.layout?.order) {
-        if (q.facit.length < 2) errs.push(`${Q}: minst 2 saker att sortera`)
-        if (new Set(q.facit.map(o => o.toLowerCase())).size !== q.facit.length) errs.push(`${Q}: två saker är likadana`)
+        if (q.facit.length < 2) bad(`minst 2 saker att sortera`)
+        if (new Set(q.facit.map(o => o.toLowerCase())).size !== q.facit.length) bad(`två saker är likadana`)
       } else if (q.layout?.cols) {
-        if (q.layout.cols.some(c => !String(c).trim())) errs.push(`${Q}: en kolumn saknar namn`)
+        if (q.layout.cols.some(c => !String(c).trim())) bad(`en kolumn saknar namn`)
         const n = q.facit.filter(f => !String(f).trim()).length
-        if (n) errs.push(`${Q}: ${n} ${n === 1 ? 'ruta saknar' : 'rutor saknar'} rätt svar`)
+        if (n) bad(`${n} ${n === 1 ? 'ruta saknar' : 'rutor saknar'} rätt svar`)
       } else if (q.kind === 'text') {
         q.fields.forEach((f, k) => {
-          if (!f.trim()) errs.push(`${Q}: ett svarsfält saknar namn`)
-          if (!q.facit[k]?.trim()) errs.push(`${Q}: rätt svar saknas${q.fields.length > 1 ? ` för "${f || 'fältet'}"` : ''}`)
+          if (!f.trim()) bad(`ett svarsfält saknar namn`)
+          if (!q.facit[k]?.trim()) bad(`rätt svar saknas${q.fields.length > 1 ? ` för "${f || 'fältet'}"` : ''}`)
         })
       } else {
         const opts = q.options.map(o => o.trim()).filter(Boolean)
-        if (opts.length < 2) errs.push(`${Q}: minst 2 alternativ`)
-        if (new Set(opts.map(o => o.toLowerCase())).size !== opts.length) errs.push(`${Q}: två alternativ är likadana`)
-        if (!q.facit || !opts.includes(q.facit.trim())) errs.push(`${Q}: välj vilket alternativ som är rätt`)
+        if (opts.length < 2) bad(`minst 2 alternativ`)
+        if (new Set(opts.map(o => o.toLowerCase())).size !== opts.length) bad(`två alternativ är likadana`)
+        if (!q.facit || !opts.includes(q.facit.trim())) bad(`välj vilket alternativ som är rätt`)
       }
     })
   })
   return errs
 }
+export const check = rounds => issues(rounds).map(e => e.text)
 
 // Rensa tomma flervalsalternativ innan det sparas
 export const clean = rounds => rounds.map(r => ({
