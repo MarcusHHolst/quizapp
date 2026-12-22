@@ -182,7 +182,15 @@ body.pres .mlib .mlpick:hover,.mlpick:focus-visible{box-shadow:0 0 0 3px var(--r
 .mlpath nav>:is(b,button){padding:6px 9px;border-radius:8px;min-height:36px;font-size:16px;overflow-wrap:anywhere}.mlpath nav button{background:none;color:var(--mut);font-weight:500;text-decoration:underline;text-underline-offset:3px}
 .mlpath .sec{display:flex;align-items:center;gap:7px;min-height:38px;padding:4px 14px}
 .mlpath select{width:auto;max-width:320px;min-height:38px;padding:4px 10px;font-size:16px;margin:0;border-width:1px;border-radius:9px}
-.mlfold .mlpick svg.i.i{width:46px;height:46px;stroke-width:1.5;color:var(--mut)}
+.mlfold .mlpick svg.i.i{width:46px;height:46px;stroke-width:1.5;color:var(--fc,var(--mut));fill:color-mix(in srgb,var(--fc,transparent) 45%,transparent)}
+.mlfold[style] .mlpick{background:color-mix(in srgb,var(--fc) 20%,var(--soft2))}
+.ctx.mlctx button.danger{color:light-dark(var(--red),#ff8c9b)}
+.mlctx{max-height:calc(100dvh - 16px);overflow:auto;max-width:min(360px,calc(100vw - 16px))}.mlctx p{padding:8px 10px}
+.mlin{display:flex;align-items:center;gap:9px;min-width:0;overflow-wrap:anywhere}.mlin svg.i.i{width:20px;height:20px;flex:none;color:var(--fc,var(--mut));fill:color-mix(in srgb,var(--fc,transparent) 45%,transparent)}
+.mlcols{display:grid;grid-template-columns:repeat(9,1fr);gap:2px;padding:2px 4px}
+.ctx .mlcols button{display:grid;place-items:center;width:32px;min-height:32px;padding:0;border-radius:50%}
+.mlcols button::before{content:"";width:20px;height:20px;border-radius:50%;background:var(--fc,var(--soft2));box-shadow:0 0 0 1px var(--mut)}
+.mlcols [aria-checked=true]::before{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink)}
 .mlsel{position:absolute;z-index:1;left:0;top:0;margin:0;padding:8px;opacity:0;cursor:pointer}.mlsel input{display:block;width:22px;height:22px;min-height:0;margin:0;accent-color:var(--red)}
 :is(.mlcard:hover,.mlcard:focus-within,.picking) .mlsel{opacity:1}@media(pointer:coarse){.mlsel{opacity:1}}
 .mlcard.on .mlpick{box-shadow:0 0 0 3px var(--red)}
