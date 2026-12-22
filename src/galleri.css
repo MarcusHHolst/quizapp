@@ -1,0 +1,66 @@
+/* Mina quiz. Ramen, knapparna och menyn kommer från redigeraren (redigera.css): mapparna till vänster, quizen till höger. */
+.gal .etop .logo{gap:8px}.gal .etop .logo img{border-radius:5px;box-shadow:0 0 0 1.5px #fff6}
+.gmail{font-size:15px;overflow:hidden;text-overflow:ellipsis}
+.gwork{flex:1;min-height:0;display:flex}
+.gside{width:260px;flex:none;overflow:auto;padding:16px 10px;border-right:1px solid var(--lin2);display:flex;flex-direction:column;gap:2px}.gside[hidden]{display:none}
+.gmain{flex:1;overflow:auto;background:var(--soft);padding:20px clamp(16px,3vw,40px) 48px}
+.gmain>*{max-width:1280px;margin-inline:auto}
+
+/* Mapparna */
+.gf{display:flex;align-items:center;gap:9px;border-radius:9px;flex:none}
+.gf button{flex:1;display:flex;align-items:center;gap:9px;min-height:42px;padding:5px 10px 5px calc(10px + var(--d)*18px);background:none;color:inherit;border-radius:9px;text-align:left;font-weight:500;font-size:16px}
+.gf b{flex:1;font-weight:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gf small{font-size:14px;color:var(--mut)}
+.gf [aria-current]{background:var(--ink);color:var(--bg);font-weight:700}.gf [aria-current] :is(small,.mlin:not([style]) svg.i.i){color:inherit}
+.gf>.mlin{padding-left:calc(10px + var(--d)*18px)}
+.gal .mlname{flex:1;min-height:38px;padding:4px 8px;font-size:16px;border-width:1px;border-radius:7px}
+.gadd{display:flex;align-items:center;gap:9px;min-height:42px;padding:5px 10px;margin-top:6px;background:none;color:var(--mut);font-weight:500;font-size:16px;border-radius:9px;flex:none}
+.gal .over,.gal .gf.over button{background:light-dark(#ffe9a3,#5a470f)!important;color:var(--ink)!important}
+.gmoving .gf{box-shadow:inset 0 0 0 1px var(--lin2)}
+
+/* Raden överst */
+.ghead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+.gtitle{flex:1 1 160px;display:flex;align-items:center;gap:4px;flex-wrap:wrap}.gtitle h1{margin:0;font-size:28px;line-height:1.2;overflow-wrap:anywhere}.gtitle i{font-style:normal;color:var(--mut)}
+.gup{background:none;color:var(--mut);font-weight:500;font-size:17px;padding:6px;min-height:36px;border-radius:8px;text-decoration:underline;text-underline-offset:3px}
+.gal :is(#gfind,#gsort){width:auto;min-height:42px;padding:6px 12px;font-size:16px;border:1px solid var(--lin2);border-radius:9px;margin:0}.gal #gfind{flex:0 1 200px}
+.gnew,.gb{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:6px 18px;border-radius:9px;font-weight:700;font-size:16px;text-decoration:none;background:var(--soft2);color:var(--ink)}
+.gnew,.gb.main{background:var(--red);color:#fff}
+
+/* Nästa quiz */
+.ghero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);background:var(--bg);border-radius:16px;overflow:hidden;box-shadow:0 0 0 1px var(--lin2);margin-bottom:28px}
+.ghtxt{padding:24px clamp(18px,2.5vw,36px);display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:8px}.ghtxt :is(p,h2){margin:0}
+.ghtxt h2{font-size:clamp(24px,2.6vw,38px);line-height:1.12;overflow-wrap:anywhere}.gkick{font-weight:700;color:var(--rt)}
+.ghero .gthumb{align-self:center}.gready a{text-decoration:none}.gready u{text-underline-offset:3px}
+.gready:empty{display:none}.gready>*{display:inline-flex;align-items:center;gap:8px;min-height:32px;color:inherit}.gok{font-weight:700;color:var(--grn)}
+.gacts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+
+/* Korten */
+.gh{font-size:19px;margin:0 auto 12px}
+.ggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:24px 20px}
+.gcard{align-self:start}
+.gcard .gthumb{border-radius:10px;box-shadow:0 0 0 1px var(--lin2)}
+.gthumb{position:relative;display:block;overflow:hidden;text-decoration:none}.gthumb .stage{pointer-events:none}
+.gcard .gthumb:hover,.gthumb:focus-visible{box-shadow:0 0 0 3px var(--red)}
+.past .stage{opacity:.6;filter:saturate(.5);transition:opacity .15s,filter .15s}.past:is(:hover,:focus-within) .stage{opacity:1;filter:none}
+.gempty{display:grid;place-items:center;font-size:15px;color:#ffffffc0}
+.glive{position:absolute;top:8px;right:8px;background:#11734a;color:#fff;font-size:14px;font-weight:700;border-radius:7px;padding:1px 9px}
+.gmeta{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;align-items:start;padding:6px 0 0 2px}.gmeta .ic{justify-self:end;height:36px;min-height:36px}
+.gmeta h3{margin:0;padding-top:6px;font-size:17px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.gmeta small{display:block;font-size:14px;color:var(--mut)}
+.gplay{margin-top:4px;display:grid;place-items:center;min-height:40px;padding:4px 16px;border-radius:9px;background:var(--soft2);color:var(--ink);font-weight:700;text-decoration:none}
+.gin{font-size:14px;color:var(--mut);gap:6px}.gin svg.i.i{width:16px;height:16px}
+.gsubs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}.gsubs button{min-height:44px;padding:6px 16px 6px 12px;border-radius:9px;background:var(--bg);color:inherit;font-weight:500;font-size:16px;box-shadow:0 0 0 1px var(--lin2)}
+.gnone{padding:32px 0}
+@media(hover:hover){body.gal :is(.gf,.gadd,.gup,.gsubs button,.ghead .ic,.gmeta .ic,.gacts .ic):not(.over) :is(button):not([aria-current]):hover,body.gal :is(.gadd,.gsubs button,.gmeta .ic,.gacts .ic,.gtitle .ic):hover{background:var(--soft2)}
+  .gplay:hover{background:var(--red);color:#fff}.gb:hover{filter:brightness(1.12)}}
+body.gal :is(.gf button,.gadd,.gup,.gsubs button,.ic):not(:disabled):hover{transform:none;filter:none;box-shadow:none}
+
+/* Rutorna */
+.gdlg{width:min(440px,calc(100vw - 32px))}.gdlg label{font-size:15px}.gdlg select{width:100%;min-height:48px}
+.gdact{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:22px}
+
+@media(max-width:1180px){.gtitle{flex-basis:45%}.gal :is(#gfind,#gsort){order:1}.gal #gfind{flex:1 1 130px}.ghero .gthumb{margin:16px 0 16px 16px;border-radius:10px}.ghtxt{padding:18px}.gacts .gb{padding-inline:13px}}
+@media(max-width:860px){
+  .gwork{flex-direction:column}.gside{width:auto;border:0;border-bottom:1px solid var(--lin2);padding:8px 12px;flex-direction:row;overflow:auto hidden}
+  .gf button{padding-inline:10px 12px}.gf>.mlin{padding-left:10px}.gf b{overflow:visible}.gal .gf .mlname{width:180px}.gadd{margin:0;white-space:nowrap}
+  .gmain{overflow:visible;padding-top:16px}.ghero{grid-template-columns:minmax(0,1fr)}.ghero .gthumb{margin:0;border-radius:0}
+}
+@media(max-width:600px){.gmail{display:none}.ggrid{gap:26px}}

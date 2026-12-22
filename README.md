@@ -34,6 +34,10 @@ Under + Form finns tolv former med fyllning, toning, kant och text. Dubbelklicka
 
 Markera några ord medan du skriver i en text, så gäller storlek, färg, typsnitt och stil bara dem. Hur det sparas står överst i `src/richtext.js`.
 
+## Mina quiz
+
+Startsidan för värdarna (`/?vard`). Överst ligger nästa quiz, och resten går att sortera i mappar och undermappar. En kväll räknas till klockan sex morgonen efter, sedan tonas quizet ner. Allt i högerklicksmenyn finns också under de tre prickarna, så att det fungerar på platta. Sidan finns i `src/gallery.js`, mapparna och menyn som delas med mediebiblioteket i `src/folders.js` och databasdelen i `supabase/migrations/036_mappar_for_quizen.sql`. En flytt ändrar aldrig själva quizet.
+
 ## Mediebiblioteket
 
 Bild-, ljud- och videoknapparna i redigeraren öppnar ett bibliotek med allt som laddats upp, i alla quiz. Samma fil laddas aldrig upp två gånger, och en fil som används på en slajd går inte att ta bort. Filerna kan sorteras i mappar (`supabase/migrations/034_mappar_i_biblioteket.sql` och `035_farg_pa_mappar.sql`). En mapp påverkar bara listan, aldrig filens adress eller slajderna. Uppladdningen finns i `src/media.js`, rutan i `src/library.js` och databasdelen i `supabase/migrations/033_mediebibliotek.sql`. Bilderna ligger hos Supabase (1 GB gratis). Ljud och video, upp till 200 MB per fil, ligger hos Cloudflare R2 (10 GB gratis).

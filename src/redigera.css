@@ -186,8 +186,8 @@ body.pres .mlib .mlpick:hover,.mlpick:focus-visible{box-shadow:0 0 0 3px var(--r
 .mlpath select{width:auto;max-width:320px;min-height:38px;padding:4px 10px;font-size:16px;margin:0;border-width:1px;border-radius:9px}
 .mlfold .mlpick svg.i.i{width:46px;height:46px;stroke-width:1.5;color:var(--fc,var(--mut));fill:color-mix(in srgb,var(--fc,transparent) 45%,transparent)}
 .mlfold[style] .mlpick{background:color-mix(in srgb,var(--fc) 20%,var(--soft2))}
-.ctx.mlctx button.danger{color:light-dark(var(--red),#ff8c9b)}
-.mlctx{max-height:calc(100dvh - 16px);overflow:auto;max-width:min(360px,calc(100vw - 16px))}.mlctx p{padding:8px 10px}
+.ctx.mlctx button.danger{color:light-dark(var(--red),#ff8c9b)!important}.ctx.mlctx button.danger:disabled{color:var(--mut)!important;opacity:1;filter:none}
+.mlctx{outline:0;max-height:calc(100dvh - 16px);overflow:auto;max-width:min(360px,calc(100vw - 16px))}.mlctx p{padding:8px 10px}
 .mlin{display:flex;align-items:center;gap:9px;min-width:0;overflow-wrap:anywhere}.mlin svg.i.i{width:20px;height:20px;flex:none;color:var(--fc,var(--mut));fill:color-mix(in srgb,var(--fc,transparent) 45%,transparent)}
 .mlcols{display:grid;grid-template-columns:repeat(9,1fr);gap:2px;padding:2px 4px}
 .ctx .mlcols button{display:grid;place-items:center;width:32px;min-height:32px;padding:0;border-radius:50%}
