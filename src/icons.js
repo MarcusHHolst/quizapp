@@ -57,6 +57,7 @@ const PATHS = {
   tip: '<path d="M3 12h17M14 6l6 6-6 6"/>',
   unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 017.7-1.5"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 115 0c0 1.7-2.5 2-2.5 3.7M12 17v.01"/>',
+  folder: '<path d="M3 6a2 2 0 012-2h4l2 3h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>',
   play: '<path d="M7 4l13 8-13 8z"/>',
   note: '<path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5"/>',
   border: '<rect x="4" y="4" width="16" height="16" rx="2" stroke-width="3"/>'

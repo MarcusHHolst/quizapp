@@ -1053,7 +1053,7 @@ export async function presenterView(app, quiz, user) {
     const step = t => { row.t = t; drawUpl() }
     for (const [i, file] of files.entries()) {
       try {
-        const m = await uploadMedia(file, quiz.id, { only: LIB_ONLY[to.what], onStep: t => step(files.length > 1 ? `${i + 1} av ${files.length}: ${t}` : t) })
+        const m = await uploadMedia(file, quiz.id, { only: LIB_ONLY[to.what], folder: to.folder, onStep: t => step(files.length > 1 ? `${i + 1} av ${files.length}: ${t}` : t) })
         await useMedia(m, to)
         if (m.known) toast(`${m.name || 'Filen'} fanns redan i biblioteket, så den behövde inte laddas upp igen`)
       } catch (err) { toast(nice(err)) }
