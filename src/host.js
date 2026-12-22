@@ -905,6 +905,17 @@ async function hostView(app, quizCode, user, device = null) {
         <div id="kratt" class="kstage"><div id="kgrade"></div><aside class="kside"><section><h3>På storbilden nu</h3><div class="kpad"><div id="klv2" class="kscreen lv" role="img" aria-label="Det som syns på storbilden nu"></div></div></section><section id="ktab"></section></aside></div>
         <div id="kteams" role="group" aria-label="Lagen"></div><div id="kfoot"><div id="klist" role="group" aria-label="Alla slajder" hidden></div><div id="kdock"></div></div>`
       for (const k in drawn) delete drawn[k]
+      // Göm rutor i sidospalten som är tomma just nu. Det görs här och inte med :has(:empty) i css,
+      // för Safari på äldre iPad märker inte när en gömd ruta får innehåll (då försvann playknappen).
+      const tidy = () => {
+        for (const x of app.querySelectorAll('.livepanel')) x.classList.toggle('tom', !x.querySelector('.lvup')?.childNodes.length)
+        for (const x of app.querySelectorAll('.kside>section')) {
+          const gone = ![...x.children].some(y => !y.hidden && y.childNodes.length)
+          if (x.hidden !== gone) x.hidden = gone   // bara vid en ändring, annars väcker den sig själv om och om igen
+        }
+      }
+      new MutationObserver(tidy).observe(app.querySelector('.kside'), { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] })
+      tidy()
     }
     const L = layoutNow(), big = wide(), ratt = view === 'ratt', mode = quiz.display?.mode || 'lobby', live = mode === 'slide', n = S.deck.slides.length
     for (const x of ['desk', 'pad', 'mob']) document.body.classList.toggle(`l-${x}`, x === L)
