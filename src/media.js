@@ -67,10 +67,14 @@ const withUrls = m => {
 }
 
 export async function listMedia() {
-  const { used, files } = await rpc('media_list')
-  return { used: Number(used) || 0, files: files.filter(m => STORES[m.store]).map(withUrls) }   // used: utrymmet hos Supabase
+  const { used, files, folders } = await rpc('media_list')
+  return { folders: folders || null, used: Number(used) || 0, files: files.filter(m => STORES[m.store]).map(withUrls) }   // used: utrymmet hos Supabase
 }
 export const renameMedia = (id, name) => rpc('media_rename', { p_id: id, p_name: name })
+// Mappar i biblioteket. De sorterar bara listan, filerna ligger kvar på samma adress.
+export const saveFolder = (id, name, parent = null) => rpc('media_folder_save', { p_id: id, p_name: name, p_parent: parent })
+export const deleteFolder = id => rpc('media_folder_delete', { p_id: id })
+export const moveMedia = (files, folders, to) => rpc('media_move', { p_files: files, p_folders: folders, p_to: to })
 // Databasen säger nej om filen används. Först därefter tas själva filen bort.
 export async function deleteMedia(m) {
   if (await rpc('media_delete', { p_id: m.id })) {
@@ -153,8 +157,8 @@ async function findSame(kind, hash, blob) {
 }
 
 // Ladda upp en fil, eller hitta den i biblioteket. Ger raden med url, och known: true om den redan fanns.
-// only: 'image' om bara en bild duger, t.ex. som bakgrund
-export async function uploadMedia(file, quizId, { only = null, onStep = () => {} } = {}) {
+// only: 'image' om bara en bild duger, t.ex. som bakgrund.  folder: mappen i biblioteket som en ny fil hamnar i
+export async function uploadMedia(file, quizId, { only = null, folder = null, onStep = () => {} } = {}) {
   const kind = kindOfFile(file)
   if (only === 'image' && kind !== 'image') throw new Error('Det där är ingen bild')
   if (!kind) throw new Error(`${file.name} är varken bild, ljud eller video`)
@@ -184,7 +188,9 @@ export async function uploadMedia(file, quizId, { only = null, onStep = () => {}
   // Stillbilden och den lilla bilden är bara extra. Kommer de inte upp går filen ändå att använda.
   const extra = async (key, path, b) => { if (b) try { await STORES.supabase.put(path, b, b.type); row[key] = path } catch {} }
   await Promise.all([extra('poster', `${base}.jpg`, poster), extra('thumb', `mini/${id}.${img?.thumb?.type === 'image/png' ? 'png' : 'jpg'}`, img?.thumb)])
-  return withUrls(await addRow(row))
+  const m = await addRow(row)
+  if (folder && m.id) await moveMedia([m.id], [], folder).catch(() => {})   // går det inte hamnar filen utanför mapparna
+  return withUrls(m)
 }
 // Filer hos Supabase hittar biblioteket själv i efterhand. En fil hos Cloudflare som inte kom med i listan
 // skulle bara ta plats utan att synas, så då tas den bort igen.

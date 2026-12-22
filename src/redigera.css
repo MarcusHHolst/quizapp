@@ -171,6 +171,17 @@ body.pres .mlib .mlpick:hover,.mlpick:focus-visible{box-shadow:0 0 0 3px var(--r
 .mlask{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:15px;padding:4px 0}.mlask span{flex-basis:100%;font-weight:700}
 .mlask button{min-height:34px;padding:2px 12px}.mlask .bad{background:var(--red);color:#fff}
 .mlib .mlname{min-height:34px;padding:3px 8px;font-size:15px;border-width:1px;border-radius:7px;margin:0}
+.mlpath{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-height:40px}.mlpath[hidden]{display:none}
+.mlpath nav{display:flex;align-items:center;flex-wrap:wrap;gap:2px;flex:1;min-width:0}.mlpath i{color:var(--mut);font-style:normal}
+.mlpath nav>:is(b,button){padding:6px 9px;border-radius:8px;min-height:36px;font-size:16px;overflow-wrap:anywhere}.mlpath nav button{background:none;color:var(--mut);font-weight:500;text-decoration:underline;text-underline-offset:3px}
+.mlpath .sec{display:flex;align-items:center;gap:7px;min-height:38px;padding:4px 14px}
+.mlpath select{width:auto;max-width:320px;min-height:38px;padding:4px 10px;font-size:16px;margin:0;border-width:1px;border-radius:9px}
+.mlfold .mlpick svg.i.i{width:46px;height:46px;stroke-width:1.5;color:var(--mut)}
+.mlsel{position:absolute;z-index:1;left:0;top:0;margin:0;padding:8px;opacity:0;cursor:pointer}.mlsel input{display:block;width:22px;height:22px;min-height:0;margin:0;accent-color:var(--red)}
+:is(.mlcard:hover,.mlcard:focus-within,.picking) .mlsel{opacity:1}@media(pointer:coarse){.mlsel{opacity:1}}
+.mlcard.on .mlpick{box-shadow:0 0 0 3px var(--red)}
+.moving .mlfold .mlpick{box-shadow:0 0 0 2px var(--red)}
+.mlfold.over .mlpick{background:light-dark(#ffe9a3,#5a470f);box-shadow:0 0 0 4px var(--yel)}.mlpath .over{background:light-dark(#ffe9a3,#5a470f)}
 .mlfoot{font-size:14px}
 .mlib.dropping{outline:4px dashed var(--yel);outline-offset:-8px}
 .upl{position:fixed;left:16px;bottom:16px;z-index:70;display:grid;gap:4px;background:var(--ink);color:var(--bg);border-radius:10px;padding:10px 16px;font-size:15px;max-width:min(420px,calc(100vw - 32px));box-shadow:0 8px 30px #0006}.upl[hidden]{display:none}
