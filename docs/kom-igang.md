@@ -229,3 +229,11 @@ Facit får vara tomt och fyllas i senare, även i rättningen. **Ta tillbaka fr�
 **+ Bonus** finns vid varje lag i Kör quiz, hela kvällen. Välj ½–10 poäng, så firas laget på storbilden och poängen räknas in direkt. Ångra finns i åtta sekunder, och tidigare bonusar går att ta bort i samma ruta. **Nollställ** tar bort bonusarna och tömmer livefrågorna.
 
 Utkastet ligger i en tabell som bara värdarna når (`live_state`), så ingen kan smygtitta. Koden finns i `src/live.js`.
+
+## Databasen hålls vaken
+
+Ingen migration behövs. Supabase gratisversion pausar projekt som nästan inte används på en vecka. Därför läser appen lite ur databasen av sig själv fyra gånger om dygnet, varje dag. Tiderna står i `vercel.json` och koden i `api/vaken.js`. Inget ändras i databasen, och det kostar inget.
+
+- **Kolla själv:** öppna `https://quizahoy.vercel.app/api/vaken`. Det ska stå "Databasen är vaken".
+- **Larmet:** GitHub öppnar samma adress en gång om dagen (`.github/workflows/databaskoll.yml`). Svarar databasen inte skickar GitHub ett mejl. GitHub stänger av larmet om inget har hänt i repot på 60 dagar. Slå på det igen under **Actions → Databaskoll → Enable workflow**. Databasen hålls vaken ändå, för det sköter Vercel.
+- **Om den ändå har pausats:** Supabase mejlar ungefär en vecka innan. Öppna projektet på [supabase.com/dashboard](https://supabase.com/dashboard) och tryck **Resume project**. Allt innehåll finns kvar.
