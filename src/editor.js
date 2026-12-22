@@ -19,8 +19,11 @@ export function check(rounds) {
     if (!r.questions.length) errs.push(`${R} har inga frågor`)
     r.questions.forEach(q => {
       const Q = solo ? `Fråga ${++n}` : `Fråga ${++n} (${R})`
-      if (!q.label.trim()) errs.push(`${Q}: frågetexten saknas`)
-      if (q.layout?.pin) {
+      if (!q.label.trim()) errs.push(`${Q}: ${q.live ? 'rubriken' : 'frågetexten'} saknas`)
+      if (q.live) {
+        const b = q.live.bonus
+        if (!(b >= 0 && b <= 10) || b * 2 % 1) errs.push(`${Q}: bonusen ska vara 0–10 poäng (halva går bra)`)
+      } else if (q.layout?.pin) {
         const [x, y, g, yl] = q.facit
         if (!q.layout.pin.img) errs.push(`${Q}: ladda upp en bild`)
         else if (x == null || y == null) errs.push(`${Q}: klicka på bilden där rätt svar är`)
@@ -80,7 +83,7 @@ export async function editorView(app, quiz) {
   const draftKey = `quiz-utkast2-${quiz.id}`
   const fromDb = src.map(r => ({ title: r.title, questions: r.questions.map(q => ({
     kind: q.kind, label: strip(q.label), fields: [...q.fields], options: [...q.options],
-    facit: q.kind === 'mc' ? q.facit : [...q.facit], ...(q.layout ? { layout: q.layout } : {}) })) }))
+    facit: q.kind === 'mc' ? q.facit : [...q.facit], ...(q.layout ? { layout: q.layout } : {}), ...(q.live ? { live: q.live } : {}) })) }))
   const savedJson = JSON.stringify(fromDb)
   let rounds
   try { rounds = JSON.parse(localStorage.getItem(draftKey)) } catch {}

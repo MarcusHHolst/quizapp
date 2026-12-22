@@ -1027,3 +1027,23 @@ body.kor.touch summary{min-height:44px;display:flex;align-items:center;gap:6px;f
 .croptools .pcol input{width:160px}
 .pgroup .szin{width:68px;min-height:40px;padding:4px 6px;font-size:15px;text-align:center}
 ::highlight(marktext){background:#3b82f670}
+
+/* ---------- Livefrågan och bonuspoäng ---------- */
+.livewait{text-align:center}.livewait .ql{text-align:left}
+.livemic{font-size:54px;line-height:1;margin:14px 0 6px;animation:livemic 1.8s ease-in-out infinite}
+.livewait p{margin:4px 0}
+.card.livenew{animation:pop .4s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes livemic{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg) scale(1.08)}}
+#bonusbox{position:fixed;inset:0;z-index:46;pointer-events:none}
+#bonusbox:empty{display:none}
+.bonus{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;background:#140508f2;animation:bonusbg 5s linear both}
+.bonus>*{animation:bonusin .7s cubic-bezier(.2,1.5,.4,1) both}
+.bflags{display:flex;justify-content:center;gap:3vw}
+.bonus .flag.fsweep{height:26vh;width:auto;border-radius:1vw;box-shadow:0 1vw 3vw #000a}
+.bonus:is(.n3,.n4,.n5) .flag.fsweep{height:17vh}
+body.big .bonus p{margin:0}
+body.big .bonus .bplus{font-size:9vw;font-weight:900;line-height:1.05;color:var(--yel);margin-top:2vw;animation-delay:.25s}
+body.big .bonus .bto{font-size:4.6vw;font-weight:800;line-height:1.15;max-width:88vw;overflow-wrap:anywhere;animation-delay:.45s}
+@keyframes bonusin{from{transform:scale(.5) translateY(6vh);opacity:0}to{transform:none;opacity:1}}
+@keyframes bonusbg{0%{opacity:0}5%,92%{opacity:1}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.livemic,.bonus>*,.card.livenew{animation:none}}

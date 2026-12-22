@@ -40,4 +40,4 @@ export async function revealedQuestion(quizId) {
   const { data } = await sb.from('quizzes').select('display').eq('id', quizId).maybeSingle()
   return data?.display?.mode === 'reveal' ? data.display.question : null
 }
-export const findRevealed = (list, d) => list.find(q => q.id === d.qid && q.label === d.label) || list.find(q => q.label === d.label)
+export const findRevealed = (list, d) => list.find(q => q.id === d.qid && q.label === d.label) || list.find(q => q.label === d.label) || list.find(q => q.id === d.qid)

@@ -6,7 +6,7 @@ import { esc } from './ui.js'
 import { fx, lines, sldFmt, brainMatch, brainBonus } from './grade.js'
 import { pinBoardHTML } from './qcards.js'
 import { flagSVG } from './flag.js'
-import { showSlideIn, activateVideos, controlVideo, setVideoVolume } from './slides.js'
+import { showSlideIn, activateVideos, controlVideo, setVideoVolume, liveSlide } from './slides.js'
 import { bigScreenChrome } from './screen.js'
 import { cameraReceiver } from './camera.js'
 import { createHarbor } from './harbor.js'
@@ -29,7 +29,9 @@ export async function bigScreen(app, quizCode) {
     const { data, error } = await sb.rpc('public_display', { p_quiz_code: quizCode })
     if (error || !data) return
     mode = data.mode
+    data.slide = liveSlide(data.slide, data.live)   // en skickad livefråga syns i stället för rubriken
     shown = data
+    loadBonus(data.quiz_id)
     if (quizId) { if (data.mode === 'slide' || data.mode === 'reveal') await loadBuzz(); drawBuzz() }
     if (data.quiz_id) loadTimers(data.quiz_id)
     if (data.quiz_id && data.mode !== 'slide' && data.mode !== 'camera') await loadFlags(data.quiz_id)
@@ -217,7 +219,7 @@ export async function bigScreen(app, quizCode) {
       const facit = d.kind === 'mc' ? d.facit : (d.facit || []).join(' · ')
       const ans = f => f == null ? 'Blankt' : d.kind === 'mc' ? f : f.filter(Boolean).join(' · ') || 'Blankt'
       const cls = p => p == null ? '' : p >= max ? 'right' : p > 0 ? 'half' : 'wrong'
-      return `<p class="sub">${esc(qtitle(d))}</p><div class="facit">${esc(facit)}</div>
+      return `<p class="sub">${esc(qtitle(d))}</p>${facit ? `<div class="facit">${esc(facit)}</div>` : ''}
         ${d.rows.map((r, i) => { const p = r.points == null ? null : Number(r.points)
           return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${tf(r.team)}${esc(r.team)}</b><span>${esc(ans(r.final))}</span><b>${p == null ? '' : (p >= max ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}`
     }
@@ -323,6 +325,42 @@ export async function bigScreen(app, quizCode) {
     sweep.append(el)
     setTimeout(() => { el.remove(); sweeping = false; runSweeps() }, len)
   }
+
+  // ---------- Bonuspoäng ----------
+  // När värdarna ger en bonus visas lagets flagga stort med en fanfar, ovanpå det som råkar visas.
+  // Ett tryck kan gälla flera lag. Ångrar värdarna medan den syns försvinner den direkt.
+  const bonusEl = document.createElement('div'); bonusEl.id = 'bonusbox'; document.body.append(bonusEl)
+  const bonusQ = []
+  let bonusSeen = null, bonusNow = null, bonusT = null, bonusNr = 0
+  async function loadBonus(id) {
+    const nr = ++bonusNr
+    const { data } = await sb.from('bonuses').select('batch, team_id, points, at').eq('quiz_id', id).order('at')
+    if (!data || nr !== bonusNr) return
+    const batches = new Set(data.map(b => b.batch))
+    // Det som redan var utdelat när storbilden öppnades firas inte en gång till
+    const fresh = bonusSeen ? [...batches].filter(b => !bonusSeen.has(b)) : []
+    bonusSeen = batches
+    if (bonusNow && !batches.has(bonusNow)) endBonus()
+    for (let i = bonusQ.length - 1; i >= 0; i--) if (!batches.has(bonusQ[i].batch)) bonusQ.splice(i, 1)
+    if (!fresh.length) return
+    const { data: teams } = await sb.from('teams').select('id, name, flag').eq('quiz_id', id).order('created_at')
+    for (const batch of fresh) {
+      const list = data.filter(b => b.batch === batch)
+      bonusQ.push({ batch, points: Number(list[0].points), teams: list.map(b => (teams || []).find(t => t.id === b.team_id)).filter(Boolean) })
+    }
+    runBonus()
+  }
+  function runBonus() {
+    if (bonusNow || !bonusQ.length) return
+    const x = bonusQ.shift(); if (!x.teams.length || !bonusSeen.has(x.batch)) return runBonus()
+    bonusNow = x.batch
+    const names = x.teams.map(t => esc(t.name)), who = names.length < 2 ? names[0] : `${names.slice(0, -1).join(', ')} och ${names.at(-1)}`
+    bonusEl.innerHTML = `<div class="bonus n${Math.min(x.teams.length, 5)}"><div class="bflags">${x.teams.map(t => flagSVG(t.flag, t.name, 'fsweep wave')).join('')}</div>
+      <p class="bplus">+${fx(x.points)} bonus</p><p class="bto">till ${who}!</p></div><div class="confetti">${confettiHTML(0.2)}</div>`
+    if (!fanfare()) needSound()
+    bonusT = setTimeout(endBonus, 5000)
+  }
+  function endBonus() { clearTimeout(bonusT); bonusEl.innerHTML = ''; bonusNow = null; runBonus() }
 
   // ---------- Timern ----------
   // Stor nedräkning i hörnet. De sista tio sekunderna blir den röd och pulserar.

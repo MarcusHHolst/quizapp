@@ -5,7 +5,14 @@ import { esc } from './ui.js'
 // Sant/falskt sparas som ett flerval med just alternativen Sant och Falskt
 export const isTF = q => q.kind === 'mc' && q.options?.length === 2 && q.options[0] === 'Sant' && q.options[1] === 'Falskt'
 
+// Livefrågan innan värdarna har skickat den: bara rubriken, inget att svara på
+export const isIdle = q => !!q?.live && !q.live.sent
+
 export function cardHTML(q, label) {
+  if (isIdle(q)) return `
+    <div class="card livewait" id="c-${q.id}"><div class="ql">${esc(label)}</div>
+      <p class="livemic" aria-hidden="true">🎤</p><p><b>Det här händer på scenen!</b></p>
+      <p class="mut">Håll ögonen öppna. Kommer det en fråga dyker den upp här.</p></div>`
   if (q.layout?.brain) {
     // Kasta in: en ruta att skriva i, som töms efter varje förslag, och lagets gemensamma lista
     const { max, bonus } = q.layout.brain
