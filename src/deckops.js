@@ -50,3 +50,20 @@ export function applyOps(deck, ops) {
   }
   return touched
 }
+
+// För ångra: lägg in bara det den andra värden faktiskt ändrade (sak för sak) i en äldre kopia av presentationen.
+// prev är slajden som den såg ut hos mig innan ändringen kom, next är den nya. Det jag själv jobbar med (mine) rörs inte.
+export function mergeSlide(old, prev, next, mine = new Set()) {
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), byId = s => new Map((s.items || []).map(it => [it.id, it]))
+  for (const k of new Set([...Object.keys(prev), ...Object.keys(next)])) {
+    if (k === 'items' || same(prev[k], next[k])) continue
+    if (k in next) old[k] = structuredClone(next[k]); else delete old[k]
+  }
+  const was = byId(prev), now = byId(next)
+  old.items = (old.items || []).filter(it => mine.has(it.id) || !was.has(it.id) || now.has(it.id))
+  for (const [id, it] of now) {
+    if (mine.has(id) || same(was.get(id), it)) continue
+    const k = old.items.findIndex(x => x.id === id)
+    if (k >= 0) old.items[k] = structuredClone(it); else if (!was.has(id)) old.items.push(structuredClone(it))
+  }
+}
