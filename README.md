@@ -28,6 +28,10 @@ För att sätta upp Supabase och Vercel, följ [docs/kom-igang.md](docs/kom-igan
 
 Öppna Meny i Kör quiz på datorn, tryck på Visa kod vid Platta och mobil och skanna QR-koden (eller skriv koden på `/?fjarr`). Plattan får styra just det quizet i 12 timmar, eller tills ni kopplar bort den. Datorn ska vara igång med storbilden öppen, för ljud och video spelas därifrån. På platta och mobil visar Rättning en fråga i taget med stora knappar; på datorn finns hela listan kvar. Koden finns i `src/control.js` och databasdelen i `supabase/migrations/031_fjarrkontroll.sql`.
 
+## Bygga egna bakgrunder i redigeraren
+
+Under + Form finns tolv former med fyllning, toning, kant och text. Dubbelklicka på en bild för att beskära den, och välj en form för att till exempel göra den rund. Ctrl-klicka eller dra en ruta för att markera flera saker, och lås bakgrunden så att den ligger still. Formerna ritas i `src/shapes.js`, matematiken bakom att dra, snäppa och beskära finns i `src/geom.js` och färgrutan i `src/toolbar.js`.
+
 ## Teknik
 
 GitHub för koden, Supabase för realtid och sparade svar, Vercel för att publicera sidan. Allt är gratis i vår skala.

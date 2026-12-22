@@ -9,12 +9,16 @@
 //                                         genom hela quizet, och vilken rundstart i ordningen den hör till)
 //     solo: true,   (frågan ligger efter en rundstart men hör inte till den: rundan har slutat)
 //     items: [ { type: 'text',  x, y, w, h, text, size, color, align, bold },
-//              { type: 'image', x, y, w, h, src, fit: 'contain' | 'cover' } ] }
+//              { type: 'image', x, y, w, h, src, fit: 'contain' | 'cover', crop: { x, y, z }, mask: 'circle' },
+//              { type: 'shape', x, y, w, h, shape: 'star', fill, border, borderW, text … } ] }
+// Toningar: bg2 och bgA på slajden, fill2 och ga på en sak (andra färgen, och riktningen i grader eller 'r' för rund).
+// Allt på en slajd kan också ha rot (grader), op (synlighet i procent), shadow, lock (låst i redigeraren) och group.
 // x, y, w och h är procent av bildens bredd och höjd. size är procent av bredden,
 // så texten blir lika stor i förhållande till bilden på en mobil som på projektorn.
 import { sb } from './supabase.js'
 import { stripNo, isSolo, soloTitle } from './numbers.js'
 import { esc } from './ui.js'
+import { SW, SH, SHAPES, isShape, shapeSVG, maskCSS } from './shapes.js'
 
 export const DEFAULT_BG = '#6e0a1d'
 
@@ -39,29 +43,56 @@ const color = (c, d) => /^#[0-9a-f]{3,8}$/i.test(c || '') ? c : d
 const url = u => /^https:\/\/[^\s"'()<>\\]+$/.test(u || '') ? u : ''
 export const uid = () => crypto.randomUUID?.() || Math.random().toString(36).slice(2) + Date.now().toString(36)
 
-function itemHTML(it, i) {
-  const pos = `left:${num(it.x)}%;top:${num(it.y)}%;width:${num(it.w, 20)}%;height:${num(it.h, 10)}%;`
-  if (it.type === 'video') {
-    // Överallt utom på storbilden visas videon som en stillbild med en liten play-symbol
-    const poster = url(it.poster) || (it.embed?.p === 'youtube' && /^[\w-]{6,20}$/.test(it.embed.id) ? `https://i.ytimg.com/vi/${it.embed.id}/hqdefault.jpg` : '')
-    const tag = it.embed ? { youtube: 'YouTube', vimeo: 'Vimeo' }[it.embed.p] || 'Video' : 'Video'
-    return `<div class="si st-vid" data-i="${i}" style="${pos}">${poster ? `<img src="${esc(poster)}" style="object-fit:${it.fit === 'cover' ? 'cover' : 'contain'}" alt="" draggable="false">` : `<span class="vtag">${tag}</span>`}<span class="vplay" aria-hidden="true">▶</span></div>`
-  }
-  if (it.type === 'image') {
-    const src = url(it.src)
-    return `<div class="si st-img" data-i="${i}" style="${pos}">${src ? `<img src="${esc(src)}" style="object-fit:${it.fit === 'cover' ? 'cover' : 'contain'}" alt="" draggable="false">` : ''}</div>`
-  }
+// En färg, eller en toning mellan två färger
+const paint = (c1, c2, a) => !color(c2, '') ? c1 : a === 'r' ? `radial-gradient(circle,${c1},${c2})` : `linear-gradient(${num(a, 180)}deg,${c1},${c2})`
+
+// Rotation, genomskinlighet och skugga. Skuggan faller alltid nedåt, även när saken är roterad.
+function fxCSS(it, fade = true) {
+  const rot = num(it.rot), op = Math.min(100, Math.max(0, num(it.op ?? 100, 100))), a = rot * Math.PI / 180
+  return (rot ? `transform:rotate(${rot}deg);` : '') + (fade && op < 100 ? `opacity:${op / 100};` : '')
+    + (it.shadow ? `filter:drop-shadow(${num(Math.sin(a) * 0.5)}cqw ${num(Math.cos(a) * 0.5)}cqw .6cqw rgb(0 0 0/.5));` : '')
+}
+function textCSS(it) {
   const align = ['left', 'center', 'right'].includes(it.align) ? it.align : 'center'
   const valign = { top: 'flex-start', bottom: 'flex-end' }[it.valign] || 'center'
   const font = FONTS.includes(it.font) ? it.font : 'Rubik'
   const deco = [it.underline && 'underline', it.strike && 'line-through'].filter(Boolean).join(' ') || 'none'
-  const bw = num(it.borderW, 0)
-  const box = `${color(it.fill, '') ? `background:${it.fill};` : ''}${bw && color(it.border, '') ? `border:${bw / 10}cqw solid ${it.border};` : ''}${color(it.fill, '') || bw ? 'padding:.6cqw 1cqw;border-radius:.6cqw;' : ''}`
-  const style = `${pos}${box}color:${color(it.color, '#ffffff')};font-size:${num(it.size, 4)}cqw;text-align:${align};justify-content:${valign};`
+  return `color:${color(it.color, '#ffffff')};font-size:${num(it.size, 4)}cqw;text-align:${align};justify-content:${valign};`
     + `font-family:'${font}',system-ui,sans-serif;font-weight:${it.bold ? 800 : 500};font-style:${it.italic ? 'italic' : 'normal'};text-decoration:${deco};line-height:${num(it.lh, 1.15)}`
-  const lines = (it.text || '').split('\n')
-  const body = it.list ? `<ul>${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : esc(it.text || '').replace(/\n/g, '<br>')
-  return `<div class="si st-text" data-i="${i}" style="${style}"><div class="tx">${body}</div></div>`
+}
+const textBody = it => it.list && it.text ? `<ul>${it.text.split('\n').map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : esc(it.text || '').replace(/\n/g, '<br>')
+
+function shapeHTML(it, i, pos) {
+  const kind = isShape(it.shape) ? it.shape : 'rect', w = num(it.w, 20) * SW / 100, h = num(it.h, 10) * SH / 100
+  const bw = color(it.border, '') ? num(it.borderW) * 1.6 : 0, fill = color(it.fill, ''), grad = fill && color(it.fill2, '')
+  const op = Math.min(100, Math.max(0, num(it.op ?? 100, 100)))
+  const art = (grad && kind !== 'line' ? `<div class="fl" style="background:${paint(fill, it.fill2, it.ga)};${maskCSS(kind, w, h, bw)}"></div>` : '')
+    + shapeSVG(kind, w, h, { fill: grad ? 'transparent' : fill, stroke: it.border, bw, tip: !!it.tip })
+  const [t, r, b, l] = SHAPES[kind].text || []
+  return `<div class="si st-shape" data-i="${i}" style="${pos}${fxCSS(it, false)}"><div class="sh"${op < 100 ? ` style="opacity:${op / 100}"` : ''}>${art}</div>`
+    + (kind === 'line' ? '' : `<div class="stx" style="inset:${t}% ${r}% ${b}% ${l}%;${textCSS(it)}"><div class="tx">${textBody(it)}</div></div>`) + '</div>'
+}
+
+function itemHTML(it, i) {
+  const pos = `left:${num(it.x)}%;top:${num(it.y)}%;width:${num(it.w, 20)}%;height:${num(it.h, 10)}%;`
+  if (it.type === 'shape') return shapeHTML(it, i, pos)
+  if (it.type === 'video') {
+    // Överallt utom på storbilden visas videon som en stillbild med en liten play-symbol
+    const poster = url(it.poster) || (it.embed?.p === 'youtube' && /^[\w-]{6,20}$/.test(it.embed.id) ? `https://i.ytimg.com/vi/${it.embed.id}/hqdefault.jpg` : '')
+    const tag = it.embed ? { youtube: 'YouTube', vimeo: 'Vimeo' }[it.embed.p] || 'Video' : 'Video'
+    return `<div class="si st-vid" data-i="${i}" style="${pos}${fxCSS(it)}">${poster ? `<img src="${esc(poster)}" style="object-fit:${it.fit === 'cover' ? 'cover' : 'contain'}" alt="" draggable="false">` : `<span class="vtag">${tag}</span>`}<span class="vplay" aria-hidden="true">▶</span></div>`
+  }
+  if (it.type === 'image') {
+    const src = url(it.src), mask = isShape(it.mask) && it.mask !== 'line' ? it.mask : '', bw = color(it.border, '') ? num(it.borderW) * 1.6 : 0
+    if (!mask && !it.crop && !bw) return `<div class="si st-img" data-i="${i}" style="${pos}${fxCSS(it)}">${src ? `<img src="${esc(src)}" style="object-fit:${it.fit === 'cover' ? 'cover' : 'contain'}" alt="" draggable="false">` : ''}</div>`
+    // Beskuren eller klippt till en form: bilden täcker alltid rutan, zoomas runt den valda punkten och klipps
+    const w = num(it.w, 20) * SW / 100, h = num(it.h, 10) * SH / 100, c = it.crop || {}
+    const cx = Math.min(100, Math.max(0, num(c.x, 50))), cy = Math.min(100, Math.max(0, num(c.y, 50))), z = Math.min(40, Math.max(1, Number(c.z) || 1))
+    return `<div class="si st-img" data-i="${i}" style="${pos}${fxCSS(it)}"><div class="cl" style="${maskCSS(mask || 'rect', w, h, bw)}">${src ? `<img src="${esc(src)}" style="object-fit:cover;object-position:${cx}% ${cy}%;transform:scale(${z});transform-origin:${cx}% ${cy}%" alt="" draggable="false">` : ''}</div>${bw ? shapeSVG(mask || 'rect', w, h, { stroke: it.border, bw }) : ''}</div>`
+  }
+  const bw = num(it.borderW, 0)
+  const box = `${color(it.fill, '') ? `background:${paint(it.fill, it.fill2, it.ga)};` : ''}${bw && color(it.border, '') ? `border:${bw / 10}cqw solid ${it.border};` : ''}${color(it.fill, '') || bw ? 'padding:.6cqw 1cqw;border-radius:.6cqw;' : ''}`
+  return `<div class="si st-text" data-i="${i}" style="${pos}${fxCSS(it)}${box}${textCSS(it)}"><div class="tx">${textBody(it)}</div></div>`
 }
 
 // Typsnitten som går att välja. De hämtas från Google Fonts första gången de används.
@@ -83,7 +114,8 @@ export function slideHTML(s) {
   loadFonts(s)
   if (!s) return `<div class="stage" style="background-color:${DEFAULT_BG}"></div>`
   const img = url(s.bgImage)
-  const bg = `background-color:${color(s.bg, DEFAULT_BG)};${img ? `background-image:url('${esc(img)}');` : ''}`
+  const base = color(s.bg, DEFAULT_BG), layers = [img && `url('${esc(img)}')`, color(s.bg2, '') && paint(base, s.bg2, s.bgA)].filter(Boolean)
+  const bg = `background-color:${base};${layers.length ? `background-image:${layers.join(',')};` : ''}`
   return `<div class="stage" style="${bg}">${(s.items || []).map(itemHTML).join('')}</div>`
 }
 
