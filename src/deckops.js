@@ -3,7 +3,9 @@
 // databasen och den andra värden lägger ihop det. Samma regler gäller i databasen
 // (patch_presentation i migration 015) som här.
 //
-//   { op: 'slide', slide, after }  lägg in eller ersätt en slajd (ny slajd hamnar efter slajden med id = after)
+//   { op: 'slide', slide, after }  lägg in eller ersätt en slajd (ny slajd hamnar efter slajden med id = after).
+//                                  Direkt mellan värdarna följer prev med, slajden före ändringen, så att bara
+//                                  det som faktiskt ändrats läggs in (mergeSlide)
 //   { op: 'del', id }              ta bort en slajd
 //   { op: 'order', ids }           ny ordning (slajdar som inte finns i listan hamnar sist)
 //   { op: 'meta', meta }           allt utom slajdarna, t.ex. quizInSlides
@@ -51,19 +53,49 @@ export function applyOps(deck, ops) {
   return touched
 }
 
-// För ångra: lägg in bara det den andra värden faktiskt ändrade (sak för sak) i en äldre kopia av presentationen.
-// prev är slajden som den såg ut hos mig innan ändringen kom, next är den nya. Det jag själv jobbar med (mine) rörs inte.
-export function mergeSlide(old, prev, next, mine = new Set()) {
-  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), byId = s => new Map((s.items || []).map(it => [it.id, it]))
+// Slå ihop ett värde: mine är hur det ser ut här, prev är det den andra värden utgick från och next det den gjorde om det till.
+// Bara det som den andra faktiskt har ändrat läggs in. Har båda ändrat samma sak gäller den andras om win är sant.
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v)
+function mergeValue(mine, prev, next, win) {
+  if (same(prev, next)) return mine
+  if (same(mine, prev) || same(mine, next)) return structuredClone(next)
+  if ([mine, prev, next].every(isObj) && mine.kind === prev.kind && prev.kind === next.kind) { mergeKeys(mine, prev, next, win); return mine }
+  if ([mine, prev, next].every(Array.isArray) && mine.length === prev.length && prev.length === next.length) return mine.map((v, k) => mergeValue(v, prev[k], next[k], win))
+  return win ? structuredClone(next) : mine
+}
+function mergeKeys(mine, prev, next, win, skip = []) {
   for (const k of new Set([...Object.keys(prev), ...Object.keys(next)])) {
-    if (k === 'items' || same(prev[k], next[k])) continue
-    if (k in next) old[k] = structuredClone(next[k]); else delete old[k]
+    if (skip.includes(k) || same(prev[k], next[k])) continue
+    const v = mergeValue(mine[k], prev[k], next[k], win)
+    if (v === undefined) delete mine[k]; else mine[k] = v
   }
+}
+// Texten och formatet på dess delar (runs) hör ihop och byts alltid tillsammans
+function mergeItem(mine, prev, next, win) {
+  mergeKeys(mine, prev, next, win, ['text', 'runs'])
+  const words = x => [x.text ?? null, x.runs ?? null], a = words(prev), b = words(next), m = words(mine)
+  if (same(a, b) || !(win || same(m, a))) return
+  for (const k of ['text', 'runs']) if (k in next) mine[k] = structuredClone(next[k]); else delete mine[k]
+}
+
+// Lägg in det den andra värden ändrade på en slajd, fält för fält, så att två kan jobba på samma slajd samtidigt.
+// old är slajden här (eller i en kopia för ångra), prev och next är slajden före och efter den andras ändring.
+// Det jag själv har markerat (mine) rörs inte.
+export function mergeSlide(old, prev, next, mine = new Set(), win = true) {
+  const byId = s => new Map((s.items || []).map(it => [it.id, it])), ids = s => (s.items || []).map(it => it.id)
+  mergeKeys(old, prev, next, win, ['items'])
   const was = byId(prev), now = byId(next)
   old.items = (old.items || []).filter(it => mine.has(it.id) || !was.has(it.id) || now.has(it.id))
   for (const [id, it] of now) {
     if (mine.has(id) || same(was.get(id), it)) continue
-    const k = old.items.findIndex(x => x.id === id)
-    if (k >= 0) old.items[k] = structuredClone(it); else if (!was.has(id)) old.items.push(structuredClone(it))
+    const o = old.items.find(x => x.id === id)
+    if (o) mergeItem(o, was.get(id) || {}, it, win); else if (!was.has(id)) old.items.push(structuredClone(it))
+  }
+  // Ny ordning, t.ex. något som lagts längst fram
+  const both = ids(prev).filter(id => now.has(id)), order = ids(next).filter(id => was.has(id))
+  if (!same(both, order)) {
+    const pos = new Map(ids(next).map((id, k) => [id, k]))
+    old.items = old.items.map((it, k) => [it, pos.get(it.id) ?? 1e6 + k]).sort((a, b) => a[1] - b[1]).map(x => x[0])
   }
 }
