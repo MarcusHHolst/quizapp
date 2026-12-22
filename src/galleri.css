@@ -57,10 +57,10 @@ body.gal :is(.gf button,.gadd,.gup,.gsubs button,.ic):not(:disabled):hover{trans
 .gdlg{width:min(440px,calc(100vw - 32px))}.gdlg label{font-size:15px}.gdlg select{width:100%;min-height:48px}
 .gdact{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:22px}
 
-@media(max-width:1180px){.ghero .gthumb{margin:16px 0 16px 16px;border-radius:10px}.ghtxt{padding:18px}.gacts .gb{padding-inline:13px}}
+@media(max-width:1180px){.gtitle{flex-basis:45%}.gal :is(#gfind,#gsort){order:1}.gal #gfind{flex:1 1 130px}.ghero .gthumb{margin:16px 0 16px 16px;border-radius:10px}.ghtxt{padding:18px}.gacts .gb{padding-inline:13px}}
 @media(max-width:860px){
   .gwork{flex-direction:column}.gside{width:auto;border:0;border-bottom:1px solid var(--lin2);padding:8px 12px;flex-direction:row;overflow:auto hidden}
   .gf button{padding-inline:10px 12px}.gf>.mlin{padding-left:10px}.gf b{overflow:visible}.gal .gf .mlname{width:180px}.gadd{margin:0;white-space:nowrap}
   .gmain{overflow:visible;padding-top:16px}.ghero{grid-template-columns:minmax(0,1fr)}.ghero .gthumb{margin:0;border-radius:0}
 }
-@media(max-width:600px){.gmail{display:none}.gtitle{flex-basis:45%}.gal :is(#gfind,#gsort){order:1}.gal #gfind{flex:1 1 130px}.ggrid{gap:26px}}
+@media(max-width:600px){.gmail{display:none}.ggrid{gap:26px}}
