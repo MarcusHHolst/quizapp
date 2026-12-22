@@ -21,6 +21,16 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
   // Medan man drar i ett reglage ritas panelen inte om, annars tappar man greppet om det
   let busy = false, dirty = false, ctx = null, blocked = false, lastN = null
   const setVol = c => { c.el.volume = vol; if (c.gain) c.gain.gain.value = vol }
+  // När storbilden castas hörs ljuden ur tv:n. Då spelar datorn dem tyst, så att tidslinjen och knapparna
+  // fungerar som vanligt, och skickar samma tryck till tv:n (se cast.js). here: tv:n klarade inte filen.
+  let out = null
+  const tell = (c, cmd) => { if (out && !c.here) out({ cmd, id: c.id, url: c.url, t: c.el.currentTime, vol }) }
+  const hush = c => { c.el.muted = !!out && !c.here }
+  function setOut(send) {
+    out = send
+    for (const c of clips.values()) { c.here = false; hush(c); tell(c, c.el.paused ? 'load' : 'play') }
+  }
+  function playHere(id) { const c = clips.get(id); if (c && out) { c.here = true; hush(c) } }
   // Kopplas in första gången ett ljud spelas, eftersom webbläsaren kräver ett tryck först
   function gainFor(c) {
     if (volumeWorks) return
@@ -49,10 +59,13 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
       const c = clips.get(a.id)
       if (c) { Object.assign(c, { name: a.name, slide: a.slide, nr: a.nr }); if (c.url === a.url) continue; c.el.pause() }
       const el = new Audio()
-      const n = { ...a, el, state: 'loading' }; setVol(n)
+      const n = { ...a, el, state: 'loading' }; setVol(n); hush(n)
+      el.addEventListener('play', () => tell(n, 'play'))
+      el.addEventListener('pause', () => { if (!el.ended) tell(n, 'pause') })   // tar ljudet slut av sig självt får tv:n spela klart
+      el.addEventListener('seeked', () => tell(n, 'seek'))
       for (const ev of ['play', 'pause', 'ended', 'loadedmetadata']) el.addEventListener(ev, draw)
       el.addEventListener('timeupdate', () => tick(n))
-      clips.set(a.id, n); fetchClip(n)
+      clips.set(a.id, n); fetchClip(n); tell(n, 'load')
     }
     for (const [id, c] of clips) if (!seen.has(id) && c.el.paused) { if (c.el.src.startsWith('blob:')) URL.revokeObjectURL(c.el.src); clips.delete(id) }
     draw()
@@ -136,7 +149,7 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
     if (cmd === 'stopall') { clips.forEach(x => x.el.pause()); return draw() }
     if (cmd === 'vol') {
       if (!(v >= 0 && v <= 1)) return
-      vol = v; localStorage.setItem('ljud-volym', vol); clips.forEach(setVol); onVolume(vol); return draw()
+      vol = v; localStorage.setItem('ljud-volym', vol); clips.forEach(setVol); out?.({ cmd: 'vol', vol }); onVolume(vol); return draw()
     }
     if (!c) return
     // Webbläsaren vägrar spela ljud innan någon har klickat på sidan. Då får plattan veta det.
@@ -146,7 +159,7 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
   }
   for (const box of [panel, volPanel]) box.addEventListener('input', e => {
     if (e.target.dataset.f === 'vol') {
-      vol = e.target.value / 100; localStorage.setItem('ljud-volym', vol); clips.forEach(setVol)
+      vol = e.target.value / 100; localStorage.setItem('ljud-volym', vol); clips.forEach(setVol); out?.({ cmd: 'vol', vol })
       const p = volPanel.querySelector('.vpct'); if (p) p.textContent = `${Math.round(vol * 100)} %`
       onVolume(vol)
     }
@@ -184,5 +197,5 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
     const m = unplayed(); if (!m) return
     if (m.kind === 'video') { vstate[m.i] = 'play'; draw(); onVideo(m.i, 'play') } else run('toggle', clips.get(m.id))
   }
-  return { panel, volPanel, unplayed, playNext, load, setSlide, setMedia, state, command: m => run(m.cmd, clips.get(m.id), m.v), get size() { return clips.size }, get busy() { return busy }, get volume() { return vol } }
+  return { panel, volPanel, unplayed, playNext, load, setOut, playHere, setSlide, setMedia, state, command: m => run(m.cmd, clips.get(m.id), m.v), get size() { return clips.size }, get busy() { return busy }, get volume() { return vol } }
 }

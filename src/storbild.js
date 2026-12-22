@@ -10,6 +10,7 @@ import { showSlideIn, activateVideos, controlVideo, setVideoVolume, liveSlide } 
 import { bigScreenChrome } from './screen.js'
 import { getFile, savedFile } from './offline.js'
 import { cameraReceiver } from './camera.js'
+import { castReceiver } from './cast.js'
 import { createHarbor } from './harbor.js'
 import { reactionStream } from './reactions.js'
 import { fetchTimers, timerState, secsLeft, fmtSecs, shipBell, unlockAudio, fanfare, teamSound, wrongBuzz } from './timer.js'
@@ -18,7 +19,9 @@ import { fetchBuzz, listenBuzz, buzzInfo, queueOf, fmtMs } from './buzz.js'
 
 export async function bigScreen(app, quizCode) {
   document.body.classList.add('big')
-  bigScreenChrome()
+  // På en tv som man castar till finns ingen som kan klicka, så där behövs varken helskärmsknapp eller tips
+  const cast = !!navigator.presentation?.receiver
+  if (cast) castReceiver(); else bigScreenChrome()
   let mode = null
   let last = null, quizId = null, qr = '', lastQ = null, lastSlide = null, lastSlideKey = null, lastMedia = null
   // Videovolymen styrs från Kör quiz och sparas här, så nästa video får samma volym
@@ -140,7 +143,7 @@ export async function bigScreen(app, quizCode) {
   }
   // Webbläsaren låter bara video med ljud spela efter ett klick i fönstret
   function needClick() {
-    if (document.querySelector('.clickhint')) return
+    if (cast || document.querySelector('.clickhint')) return
     const h = document.createElement('div'); h.className = 'clickhint'
     h.textContent = 'Klicka en gång på storbilden så att videon får spela med ljud'
     document.body.append(h)
@@ -406,7 +409,7 @@ export async function bigScreen(app, quizCode) {
   // Ljud får bara spela efter ett klick i fönstret (samma klick som ger helskärm räcker)
   addEventListener('pointerdown', unlockAudio); addEventListener('keydown', unlockAudio)
   function needSound() {
-    if (document.querySelector('.clickhint')) return
+    if (cast || document.querySelector('.clickhint')) return
     const h = document.createElement('div'); h.className = 'clickhint'
     h.textContent = 'Klicka en gång på storbilden så att skeppsklockan hörs'
     document.body.append(h)
