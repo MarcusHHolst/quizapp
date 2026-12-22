@@ -9,7 +9,7 @@ import { pinBoardHTML, isIdle } from './qcards.js'
 import { livePanel, liveAsk, liveFacit, liveMissing, liveOptions } from './live.js'
 import { flagSVG } from './flag.js'
 import { listQuizzes } from './editor.js'
-import { slideHTML, audioClips, videoItems, imageUrls, preload, quizFromDeck, applyBinds, liveSlide, uid } from './slides.js'
+import { slideHTML, audioClips, videoItems, imageUrls, gifUrls, preload, quizFromDeck, applyBinds, liveSlide, uid } from './slides.js'
 import { snapshot, diffOps } from './deckops.js'
 import { numberQuestions, slideNumbers, stripNo } from './numbers.js'
 import { createMixer } from './audio.js'
@@ -139,7 +139,7 @@ async function hostView(app, quizCode, user, device = null) {
     // Datorn laddar ner både ljud och video i förväg. Storbilden använder samma filer.
     if (!device && !coarse()) {
       const v = videoItems(S.deck)
-      downloads.set([...audioClips(S.deck), ...v.filter(x => x.url)].map(x => ({ url: x.url, name: x.name || 'Video' })), v.filter(x => !x.url).length)
+      downloads.set([...audioClips(S.deck), ...v.filter(x => x.url)].map(x => ({ url: x.url, name: x.name || 'Video' })), v.filter(x => !x.url).length, gifUrls(S.deck))
     }
   }
   // Tidslinjen skickas en gång i sekunden, men play, paus och volym direkt

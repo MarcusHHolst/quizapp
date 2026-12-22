@@ -237,3 +237,13 @@ Ingen migration behövs. Supabase gratisversion pausar projekt som nästan inte 
 - **Kolla själv:** öppna `https://quizahoy.vercel.app/api/vaken`. Det ska stå "Databasen är vaken".
 - **Larmet:** GitHub öppnar samma adress en gång om dagen (`.github/workflows/databaskoll.yml`). Svarar databasen inte skickar GitHub ett mejl. GitHub stänger av larmet om inget har hänt i repot på 60 dagar. Slå på det igen under **Actions → Databaskoll → Enable workflow**. Databasen hålls vaken ändå, för det sköter Vercel.
 - **Om den ändå har pausats:** Supabase mejlar ungefär en vecka innan. Öppna projektet på [supabase.com/dashboard](https://supabase.com/dashboard) och tryck **Resume project**. Allt innehåll finns kvar.
+
+## GIF-sökningen
+
+Ingen migration behövs, men en nyckel från Klipy. Utan nyckeln fungerar allt annat som vanligt, och GIF-rutan säger att nyckeln saknas.
+
+1. Skapa ett konto på [partner.klipy.com](https://partner.klipy.com) och en nyckel under **API Keys**. Testnyckeln ger 100 sökningar i timmen.
+2. Öppna projektet i Vercel, gå till **Settings → Environment Variables** och lägg in `KLIPY_KEY` med nyckeln som värde. Skriv **inte** `VITE_` framför, för då blir nyckeln synlig för alla. Lägg aldrig in den på GitHub, för koden där är öppen.
+3. Publicera om under **Deployments** (de tre prickarna, **Redeploy**), så börjar nyckeln gälla.
+
+Sökningen ber Klipy om det strängaste innehållsfiltret (`high`). I Klipys Partner Panel går det också att blockera egna sökord.
