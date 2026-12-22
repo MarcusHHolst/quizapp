@@ -76,7 +76,7 @@ h3{font-size:18px;margin:0}
 .pts button{background:var(--soft);color:var(--ink);min-width:48px;padding:6px 10px;border:2px solid var(--line)}
 .pts button.on{background:var(--red);color:#fff;border-color:var(--red)}
 .pts button.sug:not(.on){border-color:var(--red)}
-.gfoot{margin-top:8px}
+
 a.link{color:var(--mut)}
 /* Storbilden */
 body.big{background:#6e0a1d;color:#fff;height:100vh;overflow:hidden}
@@ -114,9 +114,9 @@ textarea#src{font:15px/1.6 ui-monospace,Menlo,monospace;width:100%;min-height:46
 .filebtn{cursor:pointer}
 .danger{color:var(--red)!important}
 select{font:inherit;font-size:16px;min-height:40px;padding:6px 10px;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
-.quizbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
 .btnlink{display:inline-block;text-decoration:none;padding:12px 18px;border-radius:12px;font-weight:700;width:auto}
-.quizbar label,.filebtn{margin:0;display:inline}
+.filebtn{margin:0;display:inline}
 /* Redigerare med rutor */
 .eround .rhead{gap:8px}
 .rtitle{font-size:20px;font-weight:700;flex:1}
@@ -142,9 +142,7 @@ select{font:inherit;font-size:16px;min-height:40px;padding:6px 10px;border:2px s
 .savebar{position:sticky;bottom:0;background:var(--bg);border-top:2px solid var(--line);padding:12px 0;z-index:5}
 .savebar .pri{margin-top:8px}
 /* Storbildsknappar fasta högst upp i värdvyn */
-.stickybar{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0;border-bottom:2px solid var(--line);margin:0 0 8px}
-.stickybar .row button{min-height:44px}
-.stickybar .sbtop{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+
 /* Live-skrivande i lagets svar */
 .typing{min-height:20px;font-size:14px;color:var(--ink);font-weight:600;margin-top:2px}
 .typing .pen{display:inline-block;animation:wig .6s ease-in-out infinite alternate}
@@ -174,11 +172,7 @@ body.big .ra.right b:last-child,body.big .ra.half b:last-child{color:#fff}
 body.big .anim .facit{animation:pop .6s cubic-bezier(.2,1.6,.4,1) both}
 body.big .anim .ra{animation:pop .5s cubic-bezier(.2,1.6,.4,1) both}
 body.big main>div{height:100%}
-.stickybar .revnav{margin-top:6px}
-.stickybar .pri{margin-top:0}
-.gqfoot{margin-top:10px}
-.gqfoot .pri{margin-top:0}
-.gqfoot .ok{flex:1 1 140px;align-self:center}
+
 /* Prispallen på storbilden */
 body.big .podium{position:relative;height:100%;display:flex;flex-direction:column;overflow:hidden}
 body.big .ptitle{text-align:center;margin:0 0 1vw;animation:pop .8s cubic-bezier(.2,1.6,.4,1) both}
@@ -234,9 +228,7 @@ body.big.slidemode main>.slidewrap{width:min(100vw,177.78vh);height:auto}
 .mslide{margin:12px 0}
 .mslide .stage{border-radius:12px;box-shadow:0 2px 10px #0003}
 /* Värdvyn: bilden som visas och nästa */
-.pnow{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
-.pnow .stage{border-radius:8px}
-.pnow span{display:block;font-size:13px}
+
 /* Redigeraren */
 body.pres main{max-width:1500px}
 .ptools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0;min-height:52px;position:sticky;top:0;background:var(--bg);z-index:5;padding:6px 0}
@@ -286,7 +278,7 @@ body.pres main{max-width:1500px}
 .tbadge.r{background:#fff}
 .addk{display:flex;flex-direction:column;gap:6px}
 .addk button{min-height:40px;padding:6px 10px}
-.rnow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--soft);border-radius:12px;padding:8px 12px;margin-top:8px}
+
 .card.now{border-color:var(--yel);box-shadow:0 0 0 3px var(--yel)}
 @media(max-width:1100px){.pz{grid-template-columns:170px minmax(0,1fr)}.qpanel{grid-column:1/-1;position:static;max-height:none}}
 @media(max-width:700px){.pz{grid-template-columns:1fr}}
@@ -380,7 +372,6 @@ body.pres main{max-width:1500px}
 .noteslbl{margin-top:14px}
 #notes{font:inherit;font-size:15px;width:100%;padding:10px 12px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);resize:vertical}
 .ed-stage.dropping,#stage.dropping{outline:4px dashed var(--yel);outline-offset:4px}
-.hostnotes{white-space:pre-wrap;background:var(--soft);border-left:4px solid var(--yel);border-radius:8px;padding:10px 12px;margin:8px 0;font-size:15px}
 
 /* Ljud */
 .tbadge.a{top:auto;bottom:3px;background:#fff}
@@ -393,10 +384,7 @@ body.pres main{max-width:1500px}
 .mixer:empty{display:none}
 .mixer{margin-top:10px;padding:10px 12px;background:var(--soft);border-radius:12px}
 .mhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
-.mvol{display:flex;align-items:center;gap:10px}
-.mvol label{display:flex;align-items:center;gap:6px;margin:0}
-.mvol input{width:110px;min-height:0;padding:0}
-.mtop{padding-bottom:6px;border-bottom:1px solid #00000014}
+
 .mvolume{display:flex;align-items:center;gap:10px;margin:0;flex:1 1 220px}
 .mvolume input{flex:1;max-width:260px;min-height:0;padding:0}
 .mvolume .vpct{font-variant-numeric:tabular-nums;min-width:3.5em;color:var(--mut)}
@@ -594,16 +582,7 @@ body.big .segfacit.c2{columns:2;column-gap:4vw}
 .bsld:not(.mini)+.bsends{font-size:1.3vw;color:#fffa;margin:0 3%}
 /* Kör quiz i två spalter: storbilden till vänster, svar och rättning till höger */
 body.kor main{max-width:1680px}
-.colbtns{display:none;gap:6px;justify-content:flex-end;margin:4px 0}
-@media (min-width:1100px){
-  .colbtns{display:flex}
-  .hostcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
-  .hostcols.noleft,.hostcols.noright{grid-template-columns:minmax(0,1fr)}
-  .hostcols.noleft .hleft,.hostcols.noright .hright{display:none}
-  .hleft{position:sticky;top:0;max-height:100vh;overflow:auto;padding-right:6px}
-  .hostcols:not(.noright) .hleft .stickybar{position:static;border-bottom:0}
-  .hright>.box:first-child{margin-top:0}
-}
+
 /* Fäst svar */
 .pinbox{position:relative;width:100%;border-radius:10px;overflow:hidden;background:var(--soft);touch-action:none;user-select:none;margin:4px 0}
 .pinbox.grab{cursor:crosshair}
@@ -654,21 +633,12 @@ body.kor main{max-width:1680px}
 .plock .btnlink{background:var(--red);color:#fff;padding:8px 14px;font-size:14px}
 .seg.kinds button:disabled{cursor:not-allowed}
 .addk .addlock{font-size:13px;margin:2px 0 0}
-#d-reset.flash{outline:3px solid var(--yel);outline-offset:4px;border-radius:12px}
 /* Förberedelse i Kör quiz: röd ram = på storbilden, gul ram = nästa */
-.pframe{position:relative;border:3px solid transparent;border-radius:12px;padding:4px}
-.pnow .pframe>.ftag{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.4px;border-radius:6px;padding:1px 8px;margin:0 0 4px}
-.pframe.live{border-color:#e0202e}.pframe.live>.ftag{background:#e0202e;color:#fff}
-.pframe.next{border-color:var(--yel)}.pframe.next>.ftag{background:var(--yel);color:#1a0d10}
-.pnow .pframe>.ftag.plain{background:none;color:var(--mut);padding:0;font-weight:400;letter-spacing:0}
-.pframe.txt{display:flex;flex-direction:column}
-.ptxt{flex:1;display:grid;place-items:center;text-align:center;font-size:20px;font-weight:800;background:var(--soft);border-radius:8px;min-height:90px;padding:10px}
+
 .prep{background:var(--card);border:2px dashed var(--yel);border-radius:14px;padding:10px 12px;margin-top:10px}
-.prephead{margin:0 0 4px}
+
 /* Timern i värdvyn */
-.tstrip{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:var(--soft);border:2px solid var(--red);border-radius:12px;padding:6px 12px;margin-top:8px}
-.tstrip.paused{border-style:dashed}
-.tstrip .row button{min-height:40px}
+
 .tleft{font-size:22px;font-variant-numeric:tabular-nums}
 .tleft.low{color:#e0202e}
 /* Timern i redigeraren */
@@ -719,8 +689,7 @@ body.kor main{max-width:1680px}
 /* Värdvyn: vilka lag som är redo, och reaktionernas av/på-knapp */
 .tchips span.ready{border-color:var(--grn)}
 .tchips .rdy{color:var(--grn);font-weight:700}
-.reactrow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--soft);border-radius:10px;padding:6px 10px;margin:8px 0}
-.reactrow button{min-height:36px;padding:4px 16px}
+
 /* Storbildens lobby och hamnen med de hissade flaggorna */
 body.big main{position:relative;z-index:1}
 body.big .blobby{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4vw;align-items:start;height:100%}
@@ -823,13 +792,10 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:12px;mi
 .testband.big{position:fixed;top:0;left:0;right:0;z-index:9999;border-radius:0;margin:0;padding:4px 0;justify-content:center;font-size:clamp(14px,1.6vw,26px);pointer-events:none;box-shadow:0 2px 12px rgba(0,0,0,.35)}
 .testband[hidden],.testtag[hidden]{display:none!important}
 body.kor.testmode{box-shadow:inset 0 0 0 6px #ff8a00}
-.testbtn.on{background:#ff8a00;color:#1a0d10;border:none;font-weight:700}
+
 .testtag{display:inline-block;background:#ff8a00;color:#1a0d10;font-weight:800;font-size:12px;border-radius:999px;padding:2px 10px;margin:0 0 6px}
 /* Flytta en person mellan lag (värdvyn) */
-.movebox .moveteam{margin:8px 0}
-.movebox .moverow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 4px 10px}
-.movebox .moverow span{min-width:90px}
-.movebox select{width:auto;min-height:36px;margin:0}
+
 /* Kasta in: skrivrutan som töms, räknaren och lagets gemensamma lista */
 .brainform{display:flex;gap:8px;align-items:stretch;margin:4px 0}
 .brainform input{flex:1;min-width:0}
@@ -916,10 +882,7 @@ ol.bqueue li.right{background:#1f8a5233}
 .bzms{font-variant-numeric:tabular-nums;color:var(--mut)}
 
 /* Kör quiz */
-.bzpanel{border:2px solid var(--yel);border-radius:14px;padding:10px 12px;margin:8px 0;background:var(--soft)}
-.bzhead{margin-bottom:6px}
-.bzpanel .bzbig{font-size:22px;min-height:64px;margin-top:4px}
-.bzstate{margin:6px 0;font-size:17px}
+
 .bzjudge button{font-size:20px;min-height:56px}
 .ownpts{display:inline-flex;align-items:center;gap:6px;margin:0 0 0 8px;font-size:13px}
 .ownpts input{width:76px;min-height:40px;padding:6px 8px;margin:0}
@@ -949,9 +912,6 @@ ol.bqueue li.right{background:#1f8a5233}
 .bzsname{font-size:6vw;font-weight:900;margin-top:1vw}
 .bzsms{font-size:3.4vw;font-weight:800;color:var(--yel)}
 @keyframes bzsweep{0%{transform:translateX(-70vw) rotate(-8deg) scale(.7);opacity:0}18%{transform:none;opacity:1}70%{transform:none;opacity:1}100%{transform:translateY(30vh) scale(.25);opacity:0}}
-.rnow .bzpanel{flex:1 1 100%;width:100%}
-.bzjudge .bzok{background:#1f8a52;color:#fff}
-.bzjudge .bzno{background:var(--red);color:#fff}
 
 /* En fråga som är sin egen runda: kompaktare ruta i Kör quiz, och kryssrutan "Hör till rundan" i presentatören */
 .box.solo{padding:12px 16px;margin:10px 0}
@@ -1011,119 +971,3 @@ body.kor.touch :is(.pts button,.segpts button){min-width:54px}
 body.kor.touch .aplay{min-width:60px;min-height:60px}
 body.kor.touch input[type=range]{height:44px}
 body.kor.touch summary{min-height:44px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-body.kor.touch .movebox select{min-height:48px}
-/* Gemensamt för platta och mobil */
-body:is(.l-pad,.l-mob){overscroll-behavior:none}
-body:is(.l-pad,.l-mob)>header{display:none}
-.rtop{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0}
-.rtop b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rlive{flex:none;color:#e0202e;font-weight:800;font-size:14px}
-.rview{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);gap:10px;align-items:start;touch-action:pan-y;user-select:none;-webkit-user-select:none}
-.rview .pframe{padding:3px}
-.rview .stage{border-radius:8px;pointer-events:none}
-.rview .ftag{display:inline-block;font-size:12px;font-weight:800;border-radius:6px;padding:1px 8px;margin:0 0 4px}
-.rview .pframe.small>.ftag{background:none;color:var(--mut);padding:0}
-.rview .pframe.small.live{border-color:transparent}
-.rview .pframe.live.small>.ftag{color:#e0202e}
-.rview .ptxt{min-height:70px;font-size:16px}
-.rmodes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
-.rmodes button{padding:8px 6px;font-size:16px}
-.rnav{display:grid;grid-template-columns:minmax(72px,1fr) auto minmax(0,2fr);gap:10px;align-items:center;padding:8px 0}
-body.kor .rnav button{min-height:64px;font-size:22px;margin:0;width:100%;padding:6px 12px}
-.rnav:has(.rshow){grid-template-columns:72px minmax(0,1fr) 72px}
-body.kor .rnav .rshow{font-size:18px}
-.rpos{font-weight:800;font-size:20px;min-width:74px;text-align:center;font-variant-numeric:tabular-nums}
-.rpos small{font-weight:400;color:var(--mut)}
-.rcount{display:inline-block;min-width:22px;padding:0 6px;border-radius:11px;background:var(--yel);color:#1a0d10;font-size:13px;line-height:22px;font-weight:800}
-/* Liggande platta: två kolumner som rullar var för sig, bläddringen alltid vid vänster tumme */
-body.l-pad{overflow:hidden}
-body.l-pad main{max-width:none;padding:0}
-.rpad{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);height:100vh;height:100dvh;
-  padding:env(safe-area-inset-top) max(14px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(14px,env(safe-area-inset-left));gap:16px}
-.rcol{display:flex;flex-direction:column;min-height:0}
-.rscroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 2px 12px}
-.rcol>.rnav{border-top:2px solid var(--line)}
-.rseg{display:flex;gap:4px;background:var(--soft);border-radius:14px;padding:4px;margin:8px 0}
-.rseg button{flex:1;background:transparent;color:var(--mut);padding:8px 6px}
-.rseg button.on{background:var(--card);color:var(--red);box-shadow:0 1px 4px #0003}
-.rscroll>.box:first-child{margin-top:0}
-body.l-pad .hostnotes{font-size:18px}
-/* Mobil och stående platta: en kolumn med flikar längst ner */
-body.l-mob main{max-width:820px;padding:env(safe-area-inset-top) max(14px,env(safe-area-inset-right)) calc(190px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
-.rfoot{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--bg);border-top:2px solid var(--line);padding:0 max(12px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(12px,env(safe-area-inset-left))}
-.rfoot>*{max-width:820px;margin:0 auto}
-.rtabs{display:grid;grid-template-columns:repeat(3,1fr)}
-.rtabs button{background:none;color:var(--mut);border-radius:0;font-size:14px;padding:6px 2px;line-height:1.3;position:relative}
-.rtabs button span:first-child{display:block;font-size:18px}
-.rtabs button.on{color:var(--red);box-shadow:inset 0 3px 0 var(--red)}
-.rtabs .rcount{position:absolute;top:4px;left:calc(50% + 14px)}
-body.l-mob #toast{bottom:calc(150px + env(safe-area-inset-bottom))}
-@media(max-width:560px){.rmob .box{padding:12px}.rmob .gq{padding:10px}.rview{grid-template-columns:minmax(0,1fr)}.rview .pframe.small{display:grid;grid-template-columns:auto minmax(0,150px);gap:10px;align-items:center;justify-content:end}.rview .pframe.small .ptxt{min-height:44px;font-size:14px}}
-body.l-pad #toast{bottom:auto;top:calc(10px + env(safe-area-inset-top));transform:translate(-50%,-40px)}
-body.l-pad #toast.show{transform:translate(-50%,0)}
-body:is(.l-pad,.l-mob) .tstrip{margin:0 0 10px}
-body:is(.l-pad,.l-mob) .tstrip .row button{flex:1 0 auto;padding:6px 10px;white-space:nowrap;font-size:15px}
-body.kor.touch #d-reset summary::before{content:'▸'}
-body.kor.touch #d-reset[open] summary::before{content:'▾'}
-.stickybar .sbtop .row button{flex:0 0 auto;white-space:nowrap}
-/* Knapparna för storbilden får plats även på smala mobiler */
-@media(max-width:430px){body.l-mob .rmodes button{font-size:14.5px;padding:8px 2px}}
-/* Rättning med fingret: en fråga i taget */
-.gstrip{display:flex;gap:6px;overflow-x:auto;padding:6px 2px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch;position:relative}
-.gstrip::-webkit-scrollbar{display:none}
-body.kor.touch .gstrip button{flex:none;width:58px;min-height:56px;padding:4px 0;margin:0;border:2px solid var(--line);background:var(--card);color:var(--ink);line-height:1.15}
-.gstrip b,.gstrip small{display:block}
-.gstrip small{font-size:13px;min-height:16px}
-.gstrip .gap{margin-left:12px!important}
-.gstrip .gqdraft{opacity:.6}
-.gstrip .gqopen small,.gstrip .gqfin small{color:var(--grn)}
-body.kor.touch .gstrip .gqtodo{background:var(--yel);color:#1a0d10;border-color:var(--yel)}
-body.kor.touch .gstrip .on{border-color:var(--red);box-shadow:inset 0 0 0 2px var(--red);opacity:1}
-.gcard{background:var(--soft);border-radius:16px;padding:14px 16px;margin:0 0 12px}
-.gcard h2{font-size:21px;margin:0;overflow-wrap:anywhere;min-width:0}
-.gcard .rhead{align-items:flex-start;flex-wrap:nowrap}
-.gcard .rhead .badge{flex:none;margin-top:4px}
-.gcard>p{font-size:18px;margin:8px 0}
-.gcard .gr{background:var(--card);border:0;border-radius:14px;padding:12px;margin:10px 0;gap:10px;align-items:center;font-size:18px}
-.gcard .gr>div:first-child{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
-.gcard .gr>div:first-child>b{font-size:16px}
-.gcard .gr small{font-size:14px}
-.gcard .segr{flex-direction:column;align-items:stretch}
-.gcard .segr>div:first-child{flex:none}
-.gcard .pts{gap:8px;flex:0 1 auto}
-body.kor.touch .gcard .pts button{min-width:64px;min-height:60px;font-size:20px;margin:0}
-.gcard .segpts{gap:8px;flex:0 1 auto;justify-content:flex-end}
-.gcard .segpts>b{min-width:76px;text-align:center;font-size:20px}
-.gcard .segpts>b small{display:inline;font-weight:400}
-body.kor.touch .gcard .segpts button{min-width:60px;min-height:56px;font-size:18px;margin:0;padding:4px 8px}
-body.kor.touch .gcard .segpts .gend{background:var(--soft);color:var(--ink);border:2px solid var(--line)}
-body.kor.touch .gcard .segpts .gend.on{background:var(--red);color:#fff;border-color:var(--red)}
-.gcard .bchips{gap:8px}
-.gcard .sgrid{gap:6px}
-.gcard .sgn{font-size:14px;align-self:center;padding:0}
-body.kor.touch .gcard .sgc{min-height:48px;padding:6px 12px;font-size:16px;border-width:2px;border-radius:10px;margin:0;white-space:normal;overflow-wrap:anywhere}
-.gcard .flines{font-size:16px;line-height:1.5}
-.gcard .flines b{display:block;white-space:pre-line}
-.gcard .sgc small{font-size:13px;margin-top:2px;line-height:1.2}
-.gcard .sgc small::before{content:'Facit: '}
-body.kor.touch .gcard .segpts button:not(.gend){background:var(--soft);color:var(--ink);border:2px solid var(--line)}
-body:is(.l-pad,.l-mob) .revnav .pri{margin-top:0}
-.gmore{margin-top:12px;align-items:center}
-.gmore .ok{flex:1 1 140px;font-weight:700}
-.greopen{display:block;margin:10px auto 0}
-.gscore ol{margin:6px 0 0;padding:0;list-style:none}
-.gscore li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:18px}
-body.kor.touch .gscore summary::before{content:'▸'}
-body.kor.touch .gscore[open] summary::before{content:'▾'}
-.rnav.gnav{grid-template-columns:72px minmax(0,1fr) 72px}
-body.kor .gnav .gmid{font-size:18px;line-height:1.2}
-.gnav .rpos{text-align:center}
-@media(max-width:560px){.gcard{padding:12px 10px}
-  .gcard .pts{flex:1 1 100%}
-  .gcard .pts{gap:6px}
-  body.kor.touch .gcard .pts button{flex:1;min-width:46px;padding:6px 2px}
-  .gcard .segpts{flex:1 1 100%;justify-content:space-between;gap:6px}
-  body.kor.touch .gcard .segpts button{flex:1;min-width:0}
-  .gcard .segpts>b{min-width:66px;font-size:18px}
-  body.kor.touch .gcard .sgc{padding:6px 8px;font-size:15px}
-  .gcard .sgrid{grid-template-columns:20px repeat(var(--nc,2),minmax(0,1fr))}}

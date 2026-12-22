@@ -14,6 +14,7 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
   const clips = new Map()   // id -> { id, name, url, slide, nr, el: Audio, state: 'loading'|'ready'|'stream'|'error' }
   const panel = document.createElement('div')
   panel.className = 'mixer'
+  const volPanel = document.createElement('div'); volPanel.className = 'volpanel'   // volymen ligger för sig, under storbilden i Kör quiz
   let slideId = null, slideObj = null, vstate = {}, vol = Number(localStorage.getItem('ljud-volym') ?? 1)
   if (!Number.isFinite(vol) || vol < 0 || vol > 1) vol = 1
   // Medan man drar i ett reglage ritas panelen inte om, annars tappar man greppet om det
@@ -88,7 +89,7 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
   function videoHTML() {
     const vids = (slideObj?.obj.items || []).map((it, i) => [it, i]).filter(([it]) => it.type === 'video')
     if (!vids.length) return ''
-    return `<div class="mhead"><b>🎬 Video på storbilden</b></div>` + vids.map(([it, i], k) => {
+    return `<div class="mhead"><b>Video på storbilden</b></div>` + vids.map(([it, i], k) => {
       const on = vstate[i] === 'play'
       const name = it.name || (it.embed ? `${{ youtube: 'YouTube', vimeo: 'Vimeo' }[it.embed.p] || ''}-video` : `Video ${k + 1}`)
       return `<div class="aclip${on ? ' playing' : ''}" data-vid="${i}">
@@ -106,17 +107,17 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
     const here = all.filter(c => c.slide === slideId)
     const other = all.filter(c => c.slide !== slideId && !c.el.paused)
     const vid = videoHTML()
-    if (!all.length && !vid) { panel.innerHTML = ''; return }
+    if (!all.length && !vid) { panel.innerHTML = volPanel.innerHTML = ''; return }
     // En volym för både ljudfilerna och videon på storbilden
-    const top = `<div class="mhead mtop"><label class="mvolume"><b>🔈 Volym</b>
+    volPanel.innerHTML = `<label class="mvolume"><b>Volym</b>
         <input type="range" data-f="vol" min="0" max="100" value="${Math.round(vol * 100)}" aria-label="Volym för ljud och video">
-        <span class="vpct">${Math.round(vol * 100)} %</span></label>
-        ${other.length + here.filter(c => !c.el.paused).length ? '<button class="sec small" data-au="stopall">■ Stoppa allt ljud</button>' : ''}</div>`
-    if (!all.length) { panel.innerHTML = top + vid; return }
+        <span class="vpct">${Math.round(vol * 100)} %</span></label>`
+    if (!here.length && !other.length) { panel.innerHTML = vid; return }
     const ready = all.filter(c => c.state === 'ready').length
-    panel.innerHTML = top + vid + `<div class="mhead"><span><b>🔊 Ljud</b> <span class="mut">${ready === all.length ? (all.length === 1 ? 'filen är nedladdad ✓' : `alla ${all.length} filer är nedladdade ✓`) : `laddar ner ${ready} av ${all.length}…`}</span></span></div>
+    panel.innerHTML = vid + `<div class="mhead"><span><b>Ljud</b> <span class="mut">${ready === all.length ? (all.length === 1 ? 'filen är nedladdad ✓' : `alla ${all.length} filer är nedladdade ✓`) : `laddar ner ${ready} av ${all.length}…`}</span></span>
+        ${other.length + here.filter(c => !c.el.paused).length ? '<button class="sec small" data-au="stopall">Stoppa allt ljud</button>' : ''}</div>
       ${other.map(c => rowHTML(c, true)).join('')}
-      ${here.map(c => rowHTML(c, false)).join('') || (other.length ? '' : '<p class="mut">Inget ljud på den här slajden.</p>')}`
+      ${here.map(c => rowHTML(c, false)).join('')}`
   }
 
   panel.addEventListener('click', e => {
@@ -143,15 +144,15 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
     if (cmd === 'restart') { c.el.currentTime = 0; tick(c) }
     if (cmd === 'seek' && c.el.duration && v >= 0 && v <= 1) { c.el.currentTime = v * c.el.duration; tick(c) }
   }
-  panel.addEventListener('input', e => {
+  for (const box of [panel, volPanel]) box.addEventListener('input', e => {
     if (e.target.dataset.f === 'vol') {
       vol = e.target.value / 100; localStorage.setItem('ljud-volym', vol); clips.forEach(setVol)
-      const p = panel.querySelector('.vpct'); if (p) p.textContent = `${Math.round(vol * 100)} %`
+      const p = volPanel.querySelector('.vpct'); if (p) p.textContent = `${Math.round(vol * 100)} %`
       onVolume(vol)
     }
     if (e.target.dataset.f === 'seek') { const c = clips.get(e.target.closest('[data-clip]')?.dataset.clip); if (c?.el.duration) c.el.currentTime = e.target.value / 1000 * c.el.duration }
   })
-  panel.addEventListener('pointerdown', e => { if (e.target.matches('input[type=range]')) busy = true })
+  for (const box of [panel, volPanel]) box.addEventListener('pointerdown', e => { if (e.target.matches('input[type=range]')) busy = true })
   const release = () => {
     if (!busy) return
     busy = false
@@ -159,9 +160,9 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
     onRelease()
   }
   window.addEventListener('pointerup', release); window.addEventListener('pointercancel', release)
-  panel.addEventListener('change', release)   // tangentbord och skärmläsare
+  for (const box of [panel, volPanel]) box.addEventListener('change', release)   // tangentbord och skärmläsare
   // Mellanslag på en ljudknapp ska bara trycka på knappen, inte byta slajd
-  panel.addEventListener('keydown', e => { if (e.key === ' ' || e.key.startsWith('Arrow')) e.stopPropagation() })
+  for (const box of [panel, volPanel]) box.addEventListener('keydown', e => { if (e.key === ' ' || e.key.startsWith('Arrow')) e.stopPropagation() })
 
   // Läget som plattan visar: vad som spelar, hur långt det har kommit och volymen
   const state = () => ({ vol, blocked, clips: Object.fromEntries([...clips.values()].map(c => [c.id, { p: !c.el.paused, t: Math.round(c.el.currentTime * 10) / 10, d: Number.isFinite(c.el.duration) ? c.el.duration : null, s: c.state }])) })
@@ -171,5 +172,17 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
     lastN = m.n
     if (m.i >= 0) { const s = m.cmd === 'pause' ? 'pause' : 'play'; if (vstate[m.i] !== s) { vstate[m.i] = s; draw() } }
   }
-  return { panel, load, setSlide, setMedia, state, command: m => run(m.cmd, clips.get(m.id), m.v), get size() { return clips.size }, get busy() { return busy }, get volume() { return vol } }
+  // Ljud eller video på slajden som ingen har spelat än. Den gula knappen i Kör quiz erbjuder den först.
+  function unplayed() {
+    const v = (slideObj?.obj.items || []).findIndex((it, i) => it.type === 'video' && !it.autoplay && !vstate[i])
+    if (v >= 0) return { kind: 'video', i: v, name: slideObj.obj.items[v].name || 'Visas på storbilden' }
+    const here = [...clips.values()].filter(c => c.slide === slideId && c.state !== 'error')
+    if (!here.length || here.some(c => !c.el.paused || c.el.currentTime > 0)) return null
+    return here[0].state === 'loading' ? null : { kind: 'audio', id: here[0].id, name: here[0].name }
+  }
+  function playNext() {
+    const m = unplayed(); if (!m) return
+    if (m.kind === 'video') { vstate[m.i] = 'play'; draw(); onVideo(m.i, 'play') } else run('toggle', clips.get(m.id))
+  }
+  return { panel, volPanel, unplayed, playNext, load, setSlide, setMedia, state, command: m => run(m.cmd, clips.get(m.id), m.v), get size() { return clips.size }, get busy() { return busy }, get volume() { return vol } }
 }

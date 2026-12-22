@@ -77,6 +77,8 @@ export function bigScreenChrome() {
 
   document.addEventListener('keydown', e => {
     // Bläddra med piltangenterna eller klickern även när storbilden har fokus
+    // Mellanslag trycker på den gula knappen i Kör quiz
+    if (e.key === ' ' && window.opener && !(ask && !isFull())) { e.preventDefault(); if (!e.repeat) window.opener.postMessage({ type: 'storbild-steg' }, location.origin); return }
     const dir = ['ArrowRight', 'PageDown', ' '].includes(e.key) ? 1 : ['ArrowLeft', 'PageUp'].includes(e.key) ? -1 : 0
     if (dir && window.opener && !(ask && !isFull())) { e.preventDefault(); window.opener.postMessage({ type: 'storbild-nav', dir }, location.origin); return }
     if (ask && !isFull() && e.key === 'Escape') { ask = false; update(); return }   // Esc: visa utan helskärm

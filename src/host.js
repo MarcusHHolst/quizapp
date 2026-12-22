@@ -2,8 +2,8 @@
 import QRCode from 'qrcode'
 import { sb } from './supabase.js'
 import { esc, nice, toast, call } from './ui.js'
-import { suggest, fx, show, lines, linesTxt, isSeg, isOrd, isSld, isPin, isBrain, isBuzz, maxPoints, sldFmt } from './grade.js'
-import { hasParts, isAllOrd, marksOf, marksPoints, nextMark, markCls, markSign, markWord, brainMissing } from './facit.js'
+import { suggest, fx, show, close, linesTxt, norm, lev, segMatch, isSeg, isOrd, isSld, isPin, isBrain, isBuzz, maxPoints, sldFmt } from './grade.js'
+import { fullPoints, hasParts, isAllOrd, marksOf, marksPoints, nextMark, markCls, markSign, markWord, brainMissing } from './facit.js'
 import { fetchBuzz, listenBuzz, buzzInfo, fmtMs, buzzSuggest, buzzTextOk, SOUND_NAMES } from './buzz.js'
 import { pinBoardHTML } from './qcards.js'
 import { flagSVG } from './flag.js'
@@ -15,6 +15,8 @@ import { createMixer } from './audio.js'
 import { openBigScreen, bigScreenOpen, keepAwake } from './screen.js'
 import { createControl, createRemoteMixer, devicePanel, layoutNow, followPointer, coarse, savedRemote, forgetRemote } from './control.js'
 import { cameraWatch, cameraUrl } from './camera.js'
+import { nextStep } from './nextstep.js'
+import './kor.css'
 import { fetchTimers, timerState, secsLeft, fmtSecs } from './timer.js'
 
 export async function hostApp(app, quizCode) {
@@ -85,11 +87,11 @@ function loginView(app) {
 async function hostView(app, quizCode, user, device = null) {
   const S = { quiz: null, rounds: [], teams: [], members: [], questions: [], answers: [], votes: [], grades: [], facit: {}, deck: { slides: [] }, timers: [], toff: 0, buzz: null }
   const armed = {}   // "Säker?"-läge på stäng-knappen
-  // Två spalter: vänster styr storbilden, höger är svar och rättning. Var och en går att fälla ihop.
-  const hide = JSON.parse(localStorage.getItem('korspalter') || '{}')
+  // Två flikar: scenen (storbilden) och rättningen. Varje enhet minns sin egen.
+  let view = sessionStorage.getItem('kor-vy') === 'ratt' ? 'ratt' : 'scen'
+  const setView = v => { view = v; sessionStorage.setItem('kor-vy', v) }
   document.body.classList.add('kor')
   followPointer()
-  const pane = { mob: sessionStorage.getItem('kor-flik') || 'pres', pad: sessionStorage.getItem('kor-hoger') || 'ratt' }   // vald flik på mobil och platta
   const unlocked = {}  // frågor som värden har låst upp för att ändra rättningen
   const quizzes = device ? [] : await listQuizzes()
   // Video-knapparna skickar play/paus/börja om till storbilden via samma läge som slajden
@@ -115,11 +117,17 @@ async function hostView(app, quizCode, user, device = null) {
     onVideo: sendMedia,
     onVolume: sendVol,
     onRelease: () => { if (renderLater) { renderLater = false; render() } },
-    onState: slow => shareAudio(slow)
+    onState: slow => { shareAudio(slow); if (!slow) mediaChanged() }
   })
   // Ljudet spelas från datorn. En platta visar samma knappar men skickar trycken dit.
   // En värd som är inloggad på en platta utan att någon dator är igång spelar ljudet själv, som förut.
   const remote = createRemoteMixer({ player: () => ctl.player(), send: m => ctl.send(m), onVideo: sendMedia })
+  // Den gula knappen erbjuder "Spela ljudet" tills det är spelat, så den ritas om när ljudet startar eller stannar
+  let mediaT = null, mediaSeen = ''
+  function mediaChanged() {
+    clearTimeout(mediaT)
+    mediaT = setTimeout(() => { const k = JSON.stringify(mixer().unplayed()); if (S.ready && k !== mediaSeen) { mediaSeen = k; render() } }, 60)
+  }
   const mixer = () => device || (coarse() && ctl.player()) ? remote : local
   let localDeck = null
   function loadAudio() {
@@ -135,7 +143,7 @@ async function hostView(app, quizCode, user, device = null) {
   }
 
   const { data: quiz } = await sb.from('quizzes').select('id, title, join_code, display, reactions_on, test_mode').eq('join_code', quizCode).maybeSingle()
-  if (!quiz) { app.innerHTML = `${hostTabs('kor')}<h1>Hittar inget quiz med koden ${esc(quizCode)}</h1><a class="link" href="/?vard">Till Mina quiz</a>`; return }
+  if (!quiz) { document.body.classList.remove('kor'); app.innerHTML = `${hostTabs('kor')}<h1>Hittar inget quiz med koden ${esc(quizCode)}</h1><a class="link" href="/?vard">Till Mina quiz</a>`; return }
   const cam = cameraPanel()
   S.quiz = quiz
   // Rummet där enheterna hittar varandra, och panelen där en platta kopplas
@@ -144,7 +152,7 @@ async function hostView(app, quizCode, user, device = null) {
     onPeers: () => { showDevices(); if (S.ready) { loadAudio(); render() } },
     onMsg: m => {
       if (m.type === 'ask') { if (!device && !coarse()) shareAudio(); if (S.ready && quiz.display?.mode !== 'slide') ctl.send({ type: 'prep', to: m.from, id: sessionStorage.getItem(slideKey) }) }
-      if (m.type === 'state' && m.from === ctl.player()?.tab) remote.setState(m.audio)
+      if (m.type === 'state' && m.from === ctl.player()?.tab) { remote.setState(m.audio); mediaChanged() }
       if (m.type === 'audio' && !device) local.command(m)
       if (m.type === 'prep' && m.id && m.id !== sessionStorage.getItem(slideKey)) { sessionStorage.setItem(slideKey, m.id); if (S.ready) render() }
       if (m.type === 'cancelled') sessionStorage.setItem(cancelledKey, JSON.stringify(m.list || []))
@@ -191,7 +199,7 @@ async function hostView(app, quizCode, user, device = null) {
     S.questions = numberQuestions(S.rounds, q.data || [])
     const qids = S.questions.map(x => x.id)
     const [m, a, v, g] = await Promise.all([
-      tids.length ? sb.from('members').select('id, team_id, name, joined_at').in('team_id', tids).order('joined_at') : { data: [] },
+      tids.length ? sb.from('members').select('id, team_id, name, joined_at, last_seen, ashore').in('team_id', tids).order('joined_at') : { data: [] },
       qids.length ? sb.from('answers').select('team_id, question_id, vals, locked_at').in('question_id', qids) : { data: [] },
       qids.length ? sb.from('votes').select('team_id, question_id, member_id').in('question_id', qids) : { data: [] },
       qids.length ? sb.from('grades').select('team_id, question_id, final, points, graded, marks').in('question_id', qids) : { data: [] }
@@ -270,7 +278,6 @@ async function hostView(app, quizCode, user, device = null) {
         if (other) { toast(`${other.name} är fortfarande öppen. Stäng den, så öppnas ${r.name} av sig själv.`); return }
         await call('set_round_status', { p_round: r.id, p_status: 'open' })
         r.status = 'open'; changed = true
-        toast(`${r.name} öppnades när den syntes på storbilden`)
       }
       const q = questionOf(s)
       if (q && r.status === 'open' && Number(s.timer) > 0 && !timerOf(q.id) && !cancelled().includes(q.id)) {
@@ -280,53 +287,20 @@ async function hostView(app, quizCode, user, device = null) {
     if (changed) { await load(); render() }
   }
 
-  // Timrarna som går eller är pausade, med knappar. Syns oavsett vad storbilden visar.
-  const qName = q => { const r = S.rounds.find(x => x.id === q.round_id); return !r || r.solo ? `Fråga ${q.nr}` : `${r.title}, fråga ${q.nr}` }
-  function timerStrip() {
-    const live = S.timers.filter(t => ['run', 'pause'].includes(timerState(t)))
-    return live.map(t => {
-      const q = S.questions.find(x => x.id === t.q); if (!q) return ''
-      const run = timerState(t) === 'run'
-      return `<div class="tstrip${run ? '' : ' paused'}"><span>⏱️ <b class="tleft" data-q="${t.q}">${fmtSecs(secsLeft(t, S.toff))}</b> <span class="mut">${run ? '' : 'pausad · '}${esc(qName(q))}</span></span>
-        <span class="row">${run ? `<button class="sec small" data-act="tmr" data-v="pause" data-q="${t.q}">⏸ Pausa</button>` : `<button class="pri small" data-act="tmr" data-v="resume" data-q="${t.q}">▶ Fortsätt</button>`}
-          <button class="sec small" data-act="tmr" data-v="add" data-q="${t.q}">+15 s</button>
-          <button class="${armed['tc' + t.q] ? 'veto' : 'link'} small" data-act="tmr" data-v="cancel" data-q="${t.q}">${armed['tc' + t.q] ? 'Säker? Tryck igen' : '✕ Avbryt timern'}</button></span></div>`
-    }).join('')
-  }
-  // Timern för frågan på en slajd: starta för hand, eller visa att tiden är ute
-  function slideTimer(s, prep) {
-    const q = questionOf(s); if (!q) return ''
-    const t = timerOf(q.id), st = timerState(t), secs = Number(s.timer) || 0
-    if (st === 'done') return '<span class="mut">⏱️ Tiden är ute. Svaren på frågan är låsta.</span>'
-    if (st) return ''   // syns i timerraden ovanför
-    const r = roundOf(s)
-    if (r?.status !== 'open' || prep) return secs ? `<span class="mut">⏱️ Timer ${fmtSecs(secs)}, startar när frågan visas på storbilden</span>` : ''
-    return `<button class="sec small" data-act="tstart" data-q="${q.id}" data-s="${secs || 60}">⏱️ Starta timern (${fmtSecs(secs || 60)})</button>`
-  }
-
-  // Snabbhetsfrågan: släpp spaken, se kön och tryck Rätt eller Fel på laget som har turen
   const teamName = id => S.teams.find(t => t.id === id)?.name || 'Ett lag'
   function buzzPanel(q) {
-    const B = buzzInfo(S.buzz, q.id), write = q.layout.buzz.mode === 'write', facit = S.facit[q.round_id]?.[q.id]
-    const ansOf = id => S.answers.find(a => a.team_id === id && a.question_id === q.id)
+    const B = buzzInfo(S.buzz, q.id), write = q.layout.buzz.mode === 'write'
     const row = (x, i) => {
-      const a = ansOf(x.team_id), txt = write ? (a?.locked_at ? a.vals?.[0] || '' : '') : ''
-      return `<li class="${x === B.turn ? 'turn' : ''}${x.result ? ' ' + x.result : ''}"><span class="bzn">${i + 1}</span><span class="bzt">${esc(teamName(x.team_id))}${txt ? ` <span class="mut">“${esc(txt)}”</span>` : ''}</span>
-        <span class="bzms">${fmtMs(x.ms)}</span><span class="bzres">${x.result === 'right' ? '✅' : x.result === 'wrong' ? '❌' : x === B.turn ? '👉' : ''}</span></li>` }
+      const a = S.answers.find(a => a.team_id === x.team_id && a.question_id === q.id), txt = write && a?.locked_at ? a.vals?.[0] || '' : ''
+      const t = S.teams.find(t => t.id === x.team_id)
+      return `<li class="${x === B.turn ? 'turn' : ''}">${flagSVG(t?.flag, t?.name, 'fchip')}<b>${esc(teamName(x.team_id))}${txt ? ` <span>“${esc(txt)}”</span>` : ''}</b>
+        <span>${x.result === 'right' ? '<b class="kok">Rätt</b>' : x.result === 'wrong' ? '<b class="kbad">Fel</b>' : fmtMs(x.ms)}</span></li>` }
     const auto = write && B.turn && autoAt[`${q.id}:${B.turn.team_id}`] && !noAuto.has(`${q.id}:${B.turn.team_id}`)
-    return `<div class="bzpanel">
-      <div class="bzhead"><b>⚡ Snabbhetsfråga</b> <span class="mut">${write ? '✍️ Skriv först' : '🗣️ Ropa ut'}${facit?.[0] ? ` · Facit: <b>${esc(facit[0])}</b>` : ''}</span></div>
-      ${!B.open ? `<button class="pri bzbig" data-act="bzrel" data-q="${q.id}">⚡ Släpp spaken</button>
-          <p class="mut small">Spaken är låst. Släpp den när ni har läst frågan, då kan kaptenerna dra.</p>`
-        : `<p class="bzstate">${B.right ? `✅ <b>${esc(teamName(B.right.team_id))}</b> svarade rätt. Frågan är avgjord.`
-          : B.turn ? `👉 <b>${esc(teamName(B.turn.team_id))}</b> har turen${auto ? ' · appen kollar svaret…' : ''}`
-          : B.queue.length ? 'Alla i kön har svarat fel. Spaken är fri för resten av lagen.' : '⚡ Spaken är fri. Väntar på första draget…'}</p>
-          ${B.queue.length ? `<ol class="bqueue host">${B.queue.map(row).join('')}</ol>` : ''}
-          ${B.turn ? `<div class="row bzjudge"><button class="bzok" data-act="bzjudge" data-q="${q.id}" data-t="${B.turn.team_id}" data-v="right">✅ Rätt</button>
-            <button class="bzno" data-act="bzjudge" data-q="${q.id}" data-t="${B.turn.team_id}" data-v="wrong">❌ Fel</button></div>` : ''}
-          <div class="row">${B.last ? `<button class="link small" data-act="bzundo" data-q="${q.id}">↩ Ångra senaste ${B.last.result === 'right' ? 'Rätt' : 'Fel'}</button>` : ''}
-            <button class="${armed['bz' + q.id] ? 'veto' : 'link'} small" data-act="bzreset" data-q="${q.id}">${armed['bz' + q.id] ? 'Säker? Kön töms' : '♻️ Lås spaken och töm kön'}</button></div>`}
-      <p class="mut small">Lagens ljud: ${S.teams.map((t, i) => `${esc(t.name)} ${SOUND_NAMES[i % SOUND_NAMES.length].toLowerCase()}`).join(' · ') || 'inga lag än'}</p></div>`
+    return `<h3>Kön till spaken <small>${write ? 'Skriv först' : 'Ropa ut'}</small></h3>
+      ${B.queue.length ? `<ol class="kque">${B.queue.map(row).join('')}</ol>` : `<p class="mut">${B.open ? 'Ingen har dragit än.' : 'Spaken är låst tills du släpper den.'}</p>`}
+      ${auto ? '<p class="mut">Appen kollar svaret…</p>' : ''}
+      ${B.last ? `<button class="link" data-act="bzundo" data-q="${q.id}">Ångra senaste ${B.last.result === 'right' ? 'Rätt' : 'Fel'}</button>` : ''}
+      ${B.open ? `<button class="${armed['bz' + q.id] ? 'veto small' : 'link'}" data-act="bzreset" data-q="${q.id}">${armed['bz' + q.id] ? 'Säker? Kön töms' : 'Lås spaken och töm kön'}</button>` : ''}`
   }
   // Skriv först: appen rättar laget som har turen, en liten stund efter att det blev dess tur
   // (så att storbilden hinner visa flaggan). Ångrar ni ett beslut rättar appen inte det laget igen.
@@ -376,83 +350,46 @@ async function hostView(app, quizCode, user, device = null) {
     } catch {} finally { closing = false }
   }
 
-  function roundInfo(s, prep) {
-    const r = roundNear(s)
-    if (!r) return ''
-    const other = S.rounds.find(x => x.status === 'open' && x.id !== r.id)
-    return `<div class="rnow"><span>${s.kind === 'question' && !r.solo ? `<b>Fråga ${questionOf(s).nr}</b> i ` : ''}<b>${esc(r.name)}</b> · ${{ draft: 'inte öppnad', open: 'öppen, lagen svarar', closed: 'stängd' }[r.status]}</span>
-        ${slideTimer(s, prep)}
-        ${!prep && r.status === 'open' && isBuzz(questionOf(s)) ? buzzPanel(questionOf(s)) : ''}
-        ${r.status === 'draft' && other ? `<span class="msg">${esc(other.name)} är fortfarande öppen. Stäng den, så öppnas ${esc(r.name)} ${prep ? 'när den visas' : 'direkt'}.</span>
-            <button class="${armed[other.id] ? 'veto' : 'sec'} small" data-act="close" data-r="${other.id}">${armed[other.id] ? 'Säker? Tryck igen för att stänga' : `Stäng ${esc(other.name)}`}</button>`
-        : r.status === 'draft' ? `<button class="pri small" data-act="open" data-r="${r.id}">Öppna ${thing(r)}</button>`
-        : r.status === 'open' ? `<button class="${armed[r.id] ? 'veto' : 'sec'} small" data-act="close" data-r="${r.id}">${armed[r.id] ? 'Säker? Tryck igen för att stänga' : `Stäng ${thing(r)}`}</button>` : ''}</div>`
-  }
-
-  const MODE_TXT = { lobby: 'QR och lag', slide: 'presentationen', status: 'rundstatus', grading: 'att värdarna rättar', reveal: 'ett avslöjande', scores: 'ställningen', podium: 'prispallen', camera: 'kameran' }
-  function slideNav() {
-    if (quiz.display?.mode !== 'slide') return prepNav()
-    const i = slideIdx(), n = S.deck.slides.length, s = S.deck.slides[i], next = S.deck.slides[i + 1]
-    return `<div class="row revnav">
-        <button class="sec" data-act="slide" data-n="${i - 1}" ${i > 0 ? '' : 'disabled'}>← Förra slajden</button>
-        <button class="veto" disabled>Slajd ${i + 1} av ${n}</button>
-        <button class="pri" data-act="slide" data-n="${i + 1}" ${i < n - 1 ? '' : 'disabled'}>Nästa slajd →</button></div>
-      ${roundInfo(s)}
-      <div id="audioslot"></div>
-      ${s?.notes?.trim() ? `<div class="hostnotes"><b>🗒️ Anteckningar</b><br>${esc(s.notes)}</div>` : ''}
-      <div class="pnow"><div class="pframe live"><span class="ftag">● PÅ STORBILDEN</span>${slideHTML(s)}</div>
-        <div class="pframe"><span class="ftag plain">${next ? 'Slajden efter' : 'Sista slajden'}</span>${next ? slideHTML(next) : ''}</div></div>
-      <p class="mut hint">Piltangenterna (eller en presentationsklicker) bläddrar också.</p>`
-  }
-  // Storbilden visar något annat än presentationen: bläddra fram nästa slajd utan att storbilden ändras
-  function prepNav() {
-    const n = S.deck.slides.length; if (!n) return ''
-    const i = prepIdx(), s = S.deck.slides[i], now = MODE_TXT[quiz.display?.mode] || ''
-    return `<div class="prep">
-      <p class="prephead"><b>Förbered presentationen</b> <span class="mut">Bläddra fram det du vill visa sen. Storbilden ändras inte förrän du trycker på Presentation.</span></p>
-      <div class="row revnav">
-        <button class="sec" data-act="prep" data-n="${i - 1}" ${i > 0 ? '' : 'disabled'}>← Förra</button>
-        <button class="sec" disabled>Slajd ${i + 1} av ${n}</button>
-        <button class="sec" data-act="prep" data-n="${i + 1}" ${i < n - 1 ? '' : 'disabled'}>Nästa →</button></div>
-      ${roundInfo(s, true)}
-      <div class="pnow"><div class="pframe live txt"><span class="ftag">● PÅ STORBILDEN</span><div class="ptxt">${esc(now[0]?.toUpperCase() + now.slice(1))}</div></div>
-        <div class="pframe next"><span class="ftag">NÄSTA · visas när du trycker Presentation</span>${slideHTML(s)}</div></div>
-      ${s?.notes?.trim() ? `<div class="hostnotes"><b>🗒️ Anteckningar för nästa slajd</b><br>${esc(s.notes)}</div>` : ''}
-      <div class="row revnav"><button class="pri" data-act="display" data-m="slide">▶ Visa slajd ${i + 1} på storbilden</button></div>
-      <p class="mut hint">Piltangenterna och klickern bläddrar i förberedelsen nu. Ljud och video startar först när slajden visas.</p></div>`
-  }
+  const MODE_TXT = { lobby: 'QR-koden', slide: 'presentationen', status: 'rundstatus', grading: 'att värdarna rättar', reveal: 'ett facit', scores: 'ställningen', podium: 'prispallen', camera: 'kameran' }
 
   const fx2 = v => String(Number(v)).replace('.', ',')
   const grade = (t, q) => S.grades.find(x => x.team_id === t.id && x.question_id === q.id)
   const total = t => S.grades.filter(g => g.team_id === t.id && g.graded).reduce((s, g) => s + Number(g.points), 0)
 
-  // Frågorna i stängda rundor, i ordning, för att bläddra vid avslöjandet
-  const revealable = () => S.rounds.filter(r => r.status === 'closed').flatMap(r => S.questions.filter(q => q.round_id === r.id))
-  function revNav() {
-    const list = revealable(), cur = quiz.display?.mode === 'reveal' ? list.findIndex(q => q.id === quiz.display.question) : -1
-    if (!list.length) return ''
-    const lbl = q => { const r = S.rounds.find(x => x.id === q.round_id); return r.solo ? r.name : `${r.title}, F${q.nr}` }
-    if (cur < 0) return `<div class="row revnav"><button class="sec" data-act="reveal" data-q="${list[0].id}">Börja avslöja: ${esc(lbl(list[0]))}</button></div>`
-    return `<div class="row revnav">
-      <button class="sec" data-act="reveal" data-q="${list[cur - 1]?.id || ''}" ${cur > 0 ? '' : 'disabled'}>← Förra frågan</button>
-      <button class="veto" disabled>Visar ${esc(lbl(list[cur]))}</button>
-      <button class="pri" data-act="reveal" data-q="${list[cur + 1]?.id || ''}" ${cur < list.length - 1 ? '' : 'disabled'}>Nästa fråga →</button></div>`
-  }
-
-  const allGraded = q => S.teams.every(t => grade(t, q)?.graded)
+  // Ett lag som kom med efter att frågan stängdes har inget svar att rätta och ska inte hålla kvar frågan
+  const allGraded = q => S.teams.every(t => { const g = grade(t, q); return !g || g.graded })
   const done = q => !!q.revealed_at && allGraded(q)
 
-  // En fråga med facit och alla lagens svar. Används i datorns lista och i plattans "en fråga i taget".
+  // Svar som appen är osäker på: ett godkänt stavfel, eller något som liknar facit utan att räknas som rätt.
+  // De visas överst i rättningen. Resten är självklara. Svarar med varför, eller null.
+  const like = (x, f) => { const a = norm(x), b = norm(f); return !!a && !!b && (a !== b) && ((a.length > 2 && b.includes(a)) || (b.length > 2 && a.includes(b)) || lev(a, b) / Math.max(a.length, b.length) <= 0.4) }
+  function doubt(q, t, facit) {
+    const g = grade(t, q), f = g?.final
+    if (isBuzz(q)) { const m = buzzInfo(S.buzz, q.id), me = m.queue.find(x => x.team_id === t.id); return me && !me.result && !m.right ? 'Drog i spaken men blev inte bedömt' : null }
+    if (!f || !facit || q.kind !== 'text' || isPin(q) || isSld(q) || isOrd(q)) return null
+    const s = suggest(q, f, facit)
+    if (/Stavfel/.test(s.note)) return 'Troligt stavfel'
+    const near = isSeg(q) ? segMatch(q, f, facit).some((row, r) => row.cells.some((c, j) => !c.ok && like(f[r * row.cells.length + j], facit[row.to * row.cells.length + j])))
+      : isBrain(q) ? (s.list || []).some((x, i) => s.brain.of[i] < 0 && facit.some((y, j) => s.brain.hits[j] < 0 && like(x, y)))
+      : q.fields.some((_, k) => like(f[k], facit[k]) && !close(f[k], facit[k]).ok)
+    return near ? 'Liknar facit, men räknas inte som rätt' : null
+  }
+
+  // En fråga med facit och alla lagens svar, de tveksamma först.
   function gradeBody(r, q) {
     const facit = S.facit[r.id]?.[q.id]
     const mx = isBrain(q) ? maxPoints(q, facit) : q.kind === 'text' && !isPin(q) ? q.fields.length : 1, steps = []
     for (let x = 0; x <= mx; x += 0.5) steps.push(x)
     const locked = done(q) && !unlocked[q.id], big = layoutNow() !== 'desk'   // big = platta eller mobil: större knappar
     const facitTxt = facit == null ? '?' : q.kind === 'mc' ? facit : isPin(q) ? `punkten på bilden (gröna ringen ${fx2(facit[2])} %, gula ${fx2(facit[3])} % av bredden)` : isSld(q) ? `${sldFmt(q.layout, facit[0])} (±${sldFmt(q.layout, facit[1], true)} hel poäng, ±${sldFmt(q.layout, facit[2], true)} halv)` : q.layout ? linesTxt(q.layout, facit, big ? '\n' : '  ') : facit.join(' · ')
+    const why = S.teams.map(t => doubt(q, t, facit)), pick = (rows, on) => rows.filter((_, i) => !!why[i] === on)
+    const groups = rows => { const a = pick(rows, true), b = pick(rows, false)
+      return `${a.length ? `<h3 class="gh">Behöver dina ögon</h3>${a.map((x, i) => x.replace('class="gr', `data-why="${why.filter(Boolean)[i]}" class="gr hot`)).join('')}` : ''}
+        ${b.length ? `<h3 class="gh">${a.length ? 'De här är självklara, redan ifyllda' : 'Allt är självklart och redan ifyllt'}</h3>${b.join('')}` : ''}` }
     const body = `
       <p${big && facitTxt.includes('\n') ? ' class="flines"' : ''}>Facit: <b>${esc(facitTxt)}</b></p>
       ${isPin(q) && facit ? `<div class="pingrade">${pinBoardHTML(q.layout, facit, S.teams.map(t => { const f = grade(t, q)?.final; return { label: t.name, x: f?.[0], y: f?.[1] } }))}</div>` : ''}
-      ${S.teams.map(t => {
+      ${groups(S.teams.map(t => {
         const g = grade(t, q), s = sugg(q, t, g, facit)
         const cur = g?.graded ? Number(g.points) : null
         if (isBuzz(q)) return buzzGrade(q, t, g, s, cur, locked, big)
@@ -462,37 +399,8 @@ async function hostView(app, quizCode, user, device = null) {
         return `<div class="gr"><div><b>${esc(t.name)}</b>${parts ? partGrade(q, t, g, facit, locked) : `<div>${esc(show(q, g?.final ?? null))}</div>`}
             <small>${g?.graded ? 'Rättat' : `Förslag: ${fx(s.points)} p`}${s.note && s.note !== 'Blankt' ? ' · ' + esc(s.note) : ''}</small></div>
           ${big && mx > 2 ? halfBtns(q, t, g, cur ?? s.points, mx, locked, true) : `<div class="pts">${steps.map(x => `<button class="${x === cur ? 'on' : ''}${!g?.graded && x === s.points ? ' sug' : ''}" data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${x}" aria-label="${fx(x)} poäng" ${locked ? 'disabled' : ''}>${fx(x)}</button>`).join('')}</div>`}</div>`
-      }).join('')}`
+      }))}`
     return { facitTxt, body }
-  }
-
-  // Rättningen av en stängd runda
-  function grading(r, qs) {
-    const disp = quiz.display || {}
-    const focusId = revealable().find(q => !done(q))?.id   // frågan som är aktuell just nu, en i hela quizet
-    const open = qs.map(q => {
-      const { facitTxt, body } = gradeBody(r, q)
-      const shown = disp.mode === 'reveal' && disp.question === q.id
-      const locked = done(q) && !unlocked[q.id]
-      const title = `F${q.nr}. ${esc(stripNo(q.label))}`
-      const foot = `
-        <div class="row gqfoot">
-          ${(() => { const n = S.teams.filter(t => { const g = grade(t, q); return g && !g.graded }).length
-            return n ? `<button class="sec" data-act="accept" data-r="${r.id}" data-q="${q.id}">Godkänn förslagen (${n})</button>` : '<span class="ok">Frågan är rättad</span>' })()}
-          ${locked
-            ? `<button class="sec" disabled>${shown ? 'Visas på storbilden' : 'Godkänd och avslöjad'}</button>
-               <button class="link" data-act="unlock" data-q="${q.id}">🔓 Lås upp för att ändra</button>`
-            : `<button class="${shown ? 'veto' : 'pri'}" data-act="reveal" data-q="${q.id}">${shown ? 'Visas på storbilden' : done(q) ? 'Visa igen på storbilden' : 'Godkänn och avslöja på storbilden'}</button>
-               ${unlocked[q.id] ? `<button class="link" data-act="relock" data-q="${q.id}">🔒 Klar, lås igen</button>` : ''}`}
-        </div>`
-      // Avslöjade och rättade frågor fälls ihop. Den aktuella frågan får fokus.
-      if (done(q)) return `<details class="gq done" id="d-q-${q.id}"${unlocked[q.id] ? ' open' : ''}>
-        <summary><span class="h3">${title}</span><span class="mut"> ✓ Avslöjad · ${esc(facitTxt)}</span></summary>${body}${foot}</details>`
-      return `<div class="gq${q.id === focusId ? ' focus' : ''}"><div class="rhead"><h3>${title}</h3></div>${body}${foot}</div>`
-    }).join('')
-    const left = S.teams.length * qs.length - S.grades.filter(g => g.graded && qs.some(q => q.id === g.question_id)).length
-    return `${open}
-      ${left ? '' : `<p class="ok">Alla svar ${r.solo ? 'på frågan' : 'i rundan'} är rättade.</p>`}`
   }
 
   // Rättningsförslaget: på snabbhetsfrågan avgör spaken (Rätt eller Fel), annars appens vanliga förslag
@@ -571,8 +479,7 @@ async function hostView(app, quizCode, user, device = null) {
   const openRound = (r, qs) => `
       <div class="scroll"><table><thead><tr><th>Lag</th>${qs.map(q => `<th>F${q.nr}</th>`).join('')}</tr></thead>
       <tbody>${S.teams.map(t => `<tr><td>${esc(t.name)}</td>${qs.map(q => cell(r, q, t)).join('')}</tr>`).join('')}</tbody></table></div>
-      <p class="mut">Svaren är dolda tills ${thing(r)} stängs.</p>
-      ${r.status === 'open' ? qs.filter(q => isBuzz(q) && q.id !== questionOf(S.deck.slides[slideIdx()])?.id).map(q => `<p class="mut small">F${q.nr}:</p>${buzzPanel(q)}`).join('') : ''}`
+      <p class="mut">Svaren är dolda tills ${thing(r)} stängs.</p>`
 
   function cell(r, q, t) {
     if (r.status === 'closed') {
@@ -596,26 +503,11 @@ async function hostView(app, quizCode, user, device = null) {
     return n ? `<td>${n} ${n === 1 ? 'röst' : 'röster'}</td>` : '<td class="mut">–</td>'
   }
 
-  // Värdarna flyttar en person till ett annat lag (deltagarna kan inte byta lag själva)
-  function moveBox() {
-    if (S.teams.length < 2 || !S.members.length) return ''
-    const busy = S.rounds.some(r => r.status === 'open')
-    return `<details class="qrd movebox" id="d-move"><summary>↔ Flytta en person till ett annat lag</summary>
-      ${busy ? '<p class="mut small">En runda är öppen. Det går att flytta ändå, men personens röster och godkännanden i det gamla laget försvinner.</p>' : ''}
-      ${S.teams.map(t => { const ms = S.members.filter(m => m.team_id === t.id); if (!ms.length) return ''
-        return `<div class="moveteam"><b>${esc(t.name)}</b>${ms.map(m => `<div class="moverow"><span>${esc(m.name)}</span>
-          <select data-mv="${m.id}" aria-label="Flytta ${esc(m.name)} till"><option value="">Flytta till…</option>${S.teams.filter(x => x.id !== t.id).map(x => {
-            const n = S.members.filter(y => y.team_id === x.id).length
-            return `<option value="${x.id}" ${n >= 5 ? 'disabled' : ''}>${esc(x.name)}${n >= 5 ? ' (fullt)' : ` (${n} pers)`}</option>` }).join('')}</select>
-          <button class="${armed['mv' + m.id] ? 'veto' : 'sec'} small" data-act="move" data-m="${m.id}">${armed['mv' + m.id] ? 'Säker? Tryck igen' : 'Flytta'}</button></div>`).join('')}</div>` }).join('')}
-      <p class="mut small">Personen hamnar sist i det nya laget och telefonen byter lag av sig själv.</p></details>`
-  }
   const moveTo = {}   // vald destination per person, så valet överlever en omritning
 
-  // ---------- Platta och mobil ----------
-  // Rättningen visar en fråga i taget. Valet ligger kvar tills du byter själv, så att inget hoppar
-  // undan under fingret. Bara när en runda öppnas eller stängs, och frågan du tittar på redan är klar
-  // (eller inte öppnad), går den vidare av sig själv.
+  // ---------- Rättningen, en fråga i taget ----------
+  // Valet ligger kvar tills du byter själv, så att inget hoppar undan under fingret. Bara när en runda öppnas
+  // eller stängs, och frågan du tittar på redan är klar (eller inte öppnad), går den vidare av sig själv.
   let gsel = null, gsig = ''
   const qRound = q => S.rounds.find(r => r.id === q.round_id)
   const gradeList = () => S.rounds.flatMap(r => S.questions.filter(q => q.round_id === r.id))
@@ -629,192 +521,347 @@ async function hostView(app, quizCode, user, device = null) {
     gsig = sig; gsel = q?.id || null
     return { list, q, i: list.indexOf(q) }
   }
-  function touchGrading() {
+  function gradeView() {
     const { list, q, i } = gradeNow()
-    if (!q) return { html: '', nav: '' }
+    if (!q) return '<p class="kempty">Inga frågor än. Bygg dem i presentationen, så dyker de upp här.</p>'
     const r = qRound(q), qs = S.questions.filter(x => x.round_id === r.id), disp = quiz.display || {}
     const shown = disp.mode === 'reveal' && disp.question === q.id, fin = r.status === 'closed' && done(q)
-    const left = r.status === 'closed' ? S.teams.filter(t => { const g = grade(t, q); return g && !g.graded }).length : 0
-    const state = x => { const st = qRound(x).status; return st === 'draft' ? ['draft', 'inte öppnad', ''] : st === 'open' ? ['open', 'öppen', '●'] : done(x) ? ['fin', 'rättad och avslöjad', '✓'] : ['todo', 'att rätta', '✎'] }
-    const strip = `<div class="gstrip" data-keep="gstrip" role="group" aria-label="Välj fråga">${list.map((x, n) => { const [c, w, ic] = state(x)
-      return `<button class="gq${c}${x === q ? ' on' : ''}${n && x.round_id !== list[n - 1].round_id && !(qRound(x).solo && qRound(list[n - 1]).solo) ? ' gap' : ''}" data-act="gsel" data-q="${x.id}" aria-pressed="${x === q}" aria-label="Fråga ${x.nr}, ${w}"><b>F${x.nr}</b><small>${ic}</small></button>` }).join('')}</div>`
+    const left = r.status === 'closed' ? leftOf(q) : 0, ended = S.rounds.every(r => r.status === 'closed')
+    const state = x => { const st = qRound(x).status, n = st === 'closed' && leftOf(x) ? doubts(x) : 0
+      return st === 'draft' ? ['draft', 'inte öppnad', '–'] : st === 'open' ? ['open', 'öppen', 'öppen'] : done(x) ? ['fin', 'rättad och avslöjad', 'visad']
+        : n ? ['todo', `${n} svar att kolla`, `kolla ${n}`] : leftOf(x) ? ['todo', 'att godkänna', 'ifylld'] : ['fin', 'rättad', 'rättad'] }
+    const strip = `<div class="gstrip" data-keep="gstrip" role="group" aria-label="Välj fråga">${list.map((x, n) => { const [c, w, txt] = state(x)
+      return `<button class="gq${c}${x === q ? ' on' : ''}${n && x.round_id !== list[n - 1].round_id && !(qRound(x).solo && qRound(list[n - 1]).solo) ? ' gap' : ''}" data-act="gsel" data-q="${x.id}" aria-pressed="${x === q}" aria-label="Fråga ${x.nr}, ${w}"><b>F${x.nr}</b><small>${txt}</small></button>` }).join('')}</div>`
     const again = armed['re' + r.id]
     const card = r.status === 'closed' ? `${gradeBody(r, q).body}
-        <div class="row gmore">${left ? `<button class="sec" data-act="accept" data-r="${r.id}" data-q="${q.id}">Godkänn förslagen utan att avslöja (${left})</button>` : '<span class="ok">✓ Alla lag är rättade</span>'}
-          ${fin ? unlocked[q.id] ? `<button class="sec" data-act="relock" data-q="${q.id}">🔒 Klar, lås igen</button>` : `<button class="sec" data-act="unlock" data-q="${q.id}">🔓 Lås upp för att ändra</button>` : ''}</div>
-        <button class="${again ? 'veto' : 'link'} greopen" data-act="reopen" data-r="${r.id}">${again ? 'Säker? Tryck igen för att öppna' : `Öppna ${thing(r)} igen för lagen`}</button>`
+        <div class="kmore">${left && ended ? `<button class="sec" data-act="accept" data-r="${r.id}" data-q="${q.id}">Godkänn utan att avslöja</button>` : ''}
+          ${!ended && !fin ? `<button class="sec" data-act="reveal" data-q="${q.id}">Avslöja redan nu</button>` : ''}
+          ${fin && !shown ? `<button class="sec" data-act="reveal" data-q="${q.id}">Visa igen på storbilden</button>` : ''}
+          ${fin ? unlocked[q.id] ? `<button class="sec" data-act="relock" data-q="${q.id}">Klar, lås igen</button>` : `<button class="sec" data-act="unlock" data-q="${q.id}">Lås upp för att ändra</button>` : ''}
+          <button class="${again ? 'veto' : 'link'}" data-act="reopen" data-r="${r.id}">${again ? 'Säker? Tryck igen för att öppna' : `Öppna ${thing(r)} igen för lagen`}</button></div>`
       : r.status === 'open' ? openRound(r, qs)
-        : `<p class="mut">${r.solo ? 'Frågan' : 'Rundan'} är inte öppnad än. Den öppnas av sig själv när du visar den på storbilden.</p><button class="sec" data-act="open" data-r="${r.id}">Öppna ${thing(r)} nu</button>`
-    const st = { draft: 'Inte öppnad', open: 'Öppen', closed: fin ? 'Klar' : 'Att rätta' }[r.status]
-    const scores = S.grades.some(g => g.graded) ? `<details class="box gscore" id="d-stall"><summary><b>Ställning just nu</b></summary><ol>${[...S.teams].sort((a, b) => total(b) - total(a)).map(t => `<li><span>${esc(t.name)}</span><b>${fx(total(t))} p</b></li>`).join('')}</ol></details>` : ''
-    const html = `${strip}<section class="gcard" data-gq="${q.id}"><div class="rhead"><h2>F${q.nr}. ${esc(stripNo(q.label))}</h2><span class="badge b-${r.status}">${st}</span></div>
-      ${r.solo ? '' : `<p class="mut small">${esc(r.name)}</p>`}${card}</section>${scores}`
-    const mid = r.status === 'closed'
-      ? shown ? '<button class="veto gmid" disabled>● Visas på storbilden</button>'
-        : `<button class="${fin ? 'sec' : 'pri'} gmid" data-act="reveal" data-q="${q.id}">${fin ? 'Visa igen på storbilden' : left ? 'Godkänn och avslöja' : 'Avslöja på storbilden'}</button>`
-      : r.status === 'open' ? `<button class="${armed[r.id] ? 'veto' : 'pri'} gmid" data-act="close" data-r="${r.id}">${armed[r.id] ? 'Säker? Tryck igen' : `Stäng ${thing(r)}`}</button>`
-        : `<span class="rpos gmid">${i + 1} <small>av ${list.length}</small></span>`
-    const step = (d, label, sign) => `<button class="${d > 0 && shown ? 'pri' : 'sec'}" data-act="gsel" data-q="${list[i + d]?.id || ''}" data-v="${d}" aria-label="${label}" ${list[i + d] ? '' : 'disabled'}>${sign}</button>`
-    return { html, nav: `<div class="rnav gnav">${step(-1, 'Förra frågan i rättningen', '←')}${mid}${step(1, 'Nästa fråga i rättningen', '→')}</div>` }
+        : `<p class="mut">${r.solo ? 'Frågan' : 'Rundan'} är inte öppnad än. Den öppnas av sig själv när du visar den på storbilden.</p>`
+    return `${strip}<section class="gcard" data-gq="${q.id}"><h2>${q.nr}. ${esc(stripNo(q.label))}</h2>${r.solo ? '' : `<p class="mut small">${esc(r.name)}</p>`}${card}</section>`
   }
-  const offlineBar = () => S.offline ? '<p class="conn">📡 Ingen kontakt just nu. Försöker igen…</p>' : ''
-  const TABS = [['pres', '🖥️', 'Presentation'], ['ratt', '✓', 'Rättning'], ['lag', '⚓', 'Lag']]
-  function touchView(L, { lagBox, rattBox, resetBox }) {
-    const G = touchGrading(), ratt = G.html || rattBox
-    const mode = quiz.display?.mode, live = mode === 'slide', n = S.deck.slides.length, i = live ? slideIdx() : prepIdx()
-    const s = S.deck.slides[i], next = S.deck.slides[i + 1], now = MODE_TXT[mode] || ''
-    const toGrade = S.grades.filter(g => !g.graded).length
-    const notes = s?.notes?.trim() ? `<div class="hostnotes"><b>🗒️ Anteckningar${live ? '' : ' för nästa slajd'}</b><br>${esc(s.notes)}</div>` : ''
-    const frame = (cls, tag, html) => `<div class="pframe ${cls}"><span class="ftag">${tag}</span>${html}</div>`
-    const text = t => `<div class="ptxt">${esc(t[0]?.toUpperCase() + t.slice(1))}</div>`
-    const head = `<div class="rtop"><b>${esc(quiz.title)}</b><span class="rlive">● ${esc(now)}</span></div>
-      ${offlineBar()}${quiz.test_mode ? '<div class="testband">🧪 TESTLÄGE</div>' : ''}`
-    const pres = `${timerStrip()}
-      <div class="rview" data-swipe>${live
-        ? frame('live', '● PÅ STORBILDEN', slideHTML(s)) + (next ? frame('small', 'Nästa', slideHTML(next)) : frame('txt small', 'Nästa', text('sista slajden')))
-        : n ? frame('next', 'FÖRBEREDD · syns inte än', slideHTML(s)) + frame('live txt small', '● STORBILDEN', text(now)) : frame('live txt', '● STORBILDEN', text(now))}</div>
-      ${n ? roundInfo(s, !live) : ''}
-      <div class="rmodes">${[['lobby', 'QR och lag'], ['slide', 'Presentation'], ['status', 'Rundstatus'], ['scores', 'Ställning']].map(([m, l]) =>
-        `<button class="${mode === m ? 'veto' : 'sec'}" data-act="display" data-m="${m}" aria-pressed="${mode === m}">${l}</button>`).join('')}
-        ${mode === 'camera' ? '<button class="veto" data-act="camback">📷 Stäng kameran</button>' : '<button class="sec" data-act="camshow">📷 Kamera</button>'}
-        ${S.rounds.length && S.rounds.every(r => r.status === 'closed') ? `<button class="${mode === 'podium' ? 'veto' : 'sec'}" data-act="display" data-m="podium">🏆 Prispall</button>` : ''}</div>
-      ${live ? '' : revNav()}
-      <div id="audioslot"></div>`
-    const nav = !n ? '' : `<div class="rnav">
-      <button class="sec" data-act="${live ? 'slide' : 'prep'}" data-n="${i - 1}" aria-label="Förra slajden" ${i > 0 ? '' : 'disabled'}>←</button>
-      ${live ? `<span class="rpos">${i + 1} <small>av ${n}</small></span>` : `<button class="veto rshow" data-act="display" data-m="slide">▶ Visa slajd ${i + 1}</button>`}
-      <button class="${live ? 'pri' : 'sec'} rnext" data-act="${live ? 'slide' : 'prep'}" data-n="${i + 1}" aria-label="Nästa slajd" ${i < n - 1 ? '' : 'disabled'}>${live ? 'Nästa ' : ''}→</button></div>`
-    const lag = `${lagBox}
-      <section class="box"><h2>📱 Enheter som styr</h2>${device ? '' : `<button class="${dev.open ? 'veto' : 'sec'}" data-act="pair">${dev.open ? 'Stäng' : 'Koppla en till'}</button>`}<div id="devslot"></div></section>
-      <section class="box"><h2>Kvällen</h2><button class="${quiz.test_mode ? 'testbtn on' : 'sec'}" data-act="testmode" aria-pressed="${!!quiz.test_mode}">🧪 Testläge: ${quiz.test_mode ? 'På' : 'Av'}</button>
-        ${device ? '' : `<p><a class="link" href="/?vard">Till Mina quiz</a> · <button class="link" id="out">Logga ut</button></p>`}</section>
-      ${resetBox}`
-    const badge = toGrade ? ` <span class="rcount" aria-label="${toGrade} svar kvar att rätta">${toGrade}</span>` : ''
-    if (L === 'pad') {
-      const tab = pane.pad, tabs = [['ratt', 'Rättning'], ['lag', 'Lag'], ['ant', 'Anteckningar']]
-      return `<div class="rpad"><div class="rcol">${head}<div class="rscroll" data-keep="pres">${pres}</div>${nav}</div>
-        <div class="rcol"><div class="rseg" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="pane" data-v="${k}">${l}${k === 'ratt' ? badge : ''}</button>`).join('')}</div>
-          <div class="rscroll" data-keep="r-${tab}">${tab === 'lag' ? lag : tab === 'ant' ? notes || '<p class="mut">Den här slajden har inga anteckningar.</p>' : ratt}</div>${tab === 'ratt' ? G.nav : ''}</div></div>`
+  const leftOf = q => S.teams.filter(t => { const g = grade(t, q); return g && !g.graded }).length
+  const doubts = q => S.teams.filter(t => doubt(q, t, S.facit[q.round_id]?.[q.id])).length
+
+  // ---------- Lagen just nu ----------
+  const alive = m => !m.ashore && Date.parse(m.last_seen) > Date.now() + S.toff - 60000
+  // Frågan som lagen svarar på: den på slajden, annars den ensamma fråga som är öppen
+  function activeQ() {
+    const r = S.rounds.find(r => r.status === 'open'); if (!r) return null
+    const q = questionOf(S.deck.slides[liveOrPrep()])
+    return q?.round_id === r.id ? q : r.solo ? S.questions.find(q => q.round_id === r.id) : null
+  }
+  const liveOrPrep = () => quiz.display?.mode === 'slide' ? slideIdx() : prepIdx()
+  // Hur långt ett lag har kommit på en fråga: { t: text, ok: klart }
+  function progress(t, q) {
+    const a = S.answers.find(a => a.team_id === t.id && a.question_id === q.id), n = S.votes.filter(v => v.team_id === t.id && v.question_id === q.id).length
+    if (a?.locked_at) return { t: 'Klara', ok: true }
+    if (q.kind === 'mc') {
+      const on = S.members.filter(m => m.team_id === t.id && alive(m)).length
+      return n && n >= on ? { t: 'Klara', ok: true } : { t: n ? `${n} av ${Math.max(on, n)} har röstat` : 'Läser frågan' }
     }
-    const tab = pane.mob
-    return `<div class="rmob">${head}${tab === 'lag' ? lag : tab === 'ratt' ? ratt : pres + notes}</div>
-      <div class="rfoot">${tab === 'pres' ? nav : tab === 'ratt' ? G.nav : ''}<nav class="rtabs" role="tablist">${TABS.map(([k, ic, l]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="pane" data-v="${k}"><span>${ic}</span>${l}${k === 'ratt' ? badge : ''}</button>`).join('')}</nav></div>`
+    const k = (a?.vals || []).filter(v => String(v).trim()).length
+    if (isBrain(q)) return { t: k ? `${k} förslag` : 'Läser frågan' }
+    return { t: k ? 'Har börjat svara' : n ? 'Röstar på förslag' : 'Läser frågan' }
   }
+  function teamRow() {
+    if (!S.teams.length) return '<p class="mut knoteam">Inga lag än. De dyker upp här när de skannar QR-koden.</p>'
+    const q = activeQ(), started = S.rounds.some(r => r.status !== 'draft'), open = S.rounds.find(r => r.status === 'open'), scored = S.grades.some(g => g.graded)
+    const B = q && isBuzz(q) ? buzzInfo(S.buzz, q.id) : null
+    return S.teams.map(t => {
+      const ms = S.members.filter(m => m.team_id === t.id), on = ms.filter(alive).length
+      let c = '', txt = on === ms.length ? `${ms.length} ombord` : `${on} av ${ms.length} mobiler igång`
+      if (!started) txt = t.flag_ready ? 'Redo, flaggan är hissad' : 'Gör sin flagga'
+      else if (B) {
+        const m = B.queue.find(x => x.team_id === t.id)
+        txt = m ? m.result === 'right' ? 'Svarade rätt' : m.result === 'wrong' ? 'Svarade fel' : m === B.turn ? 'Har turen' : `Drog på ${fmtMs(m.ms)}` : 'Redo vid spaken'
+        c = m && m === B.turn ? 'turn' : ''
+      } else if (q) { const p = progress(t, q); txt = p.t; c = p.ok ? 'fin' : '' }
+      else if (open) { const qs = S.questions.filter(q => q.round_id === open.id), n = qs.filter(q => progress(t, q).ok).length; txt = `${n} av ${qs.length} svar klara`; c = n === qs.length ? 'fin' : '' }
+      if (ms.length && !on) { c = 'off'; txt = 'Ingen mobil är igång' }
+      return `<button class="kteam ${c}" data-act="team" data-t="${t.id}">${flagSVG(t.flag, t.name, 'fchip')}<b>${esc(t.name)}</b><span class="kpt">${scored ? `${fx(total(t))} p` : ''}</span><small>${esc(txt)}</small></button>` }).join('')
+  }
+
+  // ---------- Det storbilden visar, i litet format ----------
+  function preview() {
+    const mode = quiz.display?.mode || 'lobby', text = (h, p = '') => `<div class="kpv"><h2>${esc(h)}</h2>${p ? `<p>${esc(p)}</p>` : ''}</div>`
+    const row = (t, c, x) => `<li class="${c}">${flagSVG(t.flag, t.name, 'fchip')}<b>${esc(t.name)}</b><span>${esc(x)}</span></li>`
+    if (mode === 'slide') {
+      const s = S.deck.slides[slideIdx()], q = questionOf(s), t = q && S.timers.find(t => t.q === q.id && ['run', 'pause'].includes(timerState(t)))
+      return s ? `${slideHTML(s)}${t ? `<span class="kclk tleft" data-q="${t.q}"></span>` : ''}` : text('Slajden finns inte längre')
+    }
+    if (mode === 'lobby') return `<div class="kpv"><h2>QR och lag</h2>${qrUrl ? `<img src="${qrUrl}" alt="QR-kod till quizet">` : ''}<p>${esc(location.host)}</p></div>`
+    if (mode === 'status') { const r = S.rounds.find(r => r.status === 'open'), qs = r ? S.questions.filter(q => q.round_id === r.id) : []
+      return `<div class="kpv"><p class="k">Rundstatus${r ? `: ${esc(r.name)}` : ''}</p><ul>${S.teams.map(t => row(t, '', r ? `${qs.filter(q => progress(t, q).ok).length} av ${qs.length} klara` : '')).join('')}</ul></div>` }
+    if (mode === 'scores') return `<div class="kpv"><p class="k">Ställning</p><ul>${ranked().map(t => row(t, '', `${fx(total(t))} p`)).join('')}</ul></div>`
+    if (mode === 'podium') { const [a, b, c] = ranked(), col = (t, k) => t ? `<div class="p${k}">${flagSVG(t.flag, t.name, 'fchip')}<b>${esc(t.name)}</b><span>${fx(total(t))} p</span></div>` : ''
+      return `<div class="kpv"><h2>Prispallen</h2><div class="kpod">${col(b, 2)}${col(a, 1)}${col(c, 3)}</div></div>` }
+    if (mode === 'reveal') {
+      const q = S.questions.find(q => q.id === quiz.display.question); if (!q) return text('Facit')
+      const facit = S.facit[q.round_id]?.[q.id], full = fullPoints({ ...q, facit })
+      return `<div class="kpv"><p class="k">${q.nr}. ${esc(stripNo(q.label))}</p><h2>${esc(facitText(q, facit, ' · '))}</h2><ul>${S.teams.map(t => { const g = grade(t, q), p = g?.graded ? Number(g.points) : null
+        return row(t, p == null ? '' : p >= full ? 'r' : p > 0 ? 'h' : 'w', p == null ? '' : `${fx(p)} p`) }).join('')}</ul></div>`
+    }
+    if (mode === 'camera') return text('Kameran', 'Livebilden syns på storbilden')
+    return text('Värdarna rättar', 'Snart avslöjas svaren')
+  }
+  const ranked = () => [...S.teams].sort((a, b) => total(b) - total(a))
+  const facitText = (q, facit, sep) => facit == null ? '' : q.kind === 'mc' ? facit : isPin(q) ? 'Punkten på bilden' : isSld(q) ? sldFmt(q.layout, facit[0]) : q.layout ? linesTxt(q.layout, facit, sep) : facit.join(sep)
+
+  // ---------- Den gula knappen ----------
+  const typeName = q => isBuzz(q) ? 'Snabbhetsfråga' : isBrain(q) ? 'Kasta in' : isSeg(q) ? 'Segment' : isOrd(q) ? 'Ordning' : isSld(q) ? 'Reglage' : isPin(q) ? 'Fäst svar' : q.kind === 'mc' ? 'Flerval' : 'Skriv svaret'
+  const nameOfSlide = s => s?.items?.find(x => x.type === 'text' && x.text?.trim())?.text.trim().split('\n')[0].slice(0, 40) || ''
+  function situation() {
+    const q = questionOf(S.deck.slides[liveOrPrep()]), a = activeQ(), B = q && isBuzz(q) ? buzzInfo(S.buzz, q.id) : null
+    const qs = S.questions.map(q => ({ id: q.id, nr: q.nr, label: stripNo(q.label), r: qRound(q), left: leftOf(q), shown: !!q.revealed_at, done: done(q) }))
+    const sel = view === 'ratt' ? gradeNow().q : null
+    return {
+      view, mode: quiz.display?.mode || 'lobby', i: liveOrPrep(), rounds: S.rounds, qs,
+      slides: S.deck.slides.map(s => { const x = questionOf(s), secs = Number(s.timer) || 0
+        return { kind: s.kind || 'slide', q: x && qs.find(q => q.id === x.id), r: roundNear(s), name: s.kind === 'round' ? roundNear(s)?.name || '' : nameOfSlide(s), type: x ? `${typeName(x)}${secs ? `, timern ${fmtSecs(secs)} startar själv` : ''}` : '' } }),
+      sel: sel?.id, doubts: sel ? doubts(sel) : 0, media: mixer().unplayed(),
+      buzz: B && { open: B.open, turn: B.turn, right: B.right, all: S.teams.length > 0 && B.queue.length >= S.teams.length && !B.turn },
+      ready: a && !isBuzz(a) ? { n: S.teams.filter(t => progress(t, a).ok).length, of: S.teams.length } : null,
+      over: q && timerState(timerOf(q.id)) === 'done', back: MODE_TXT[quiz.display?.back?.mode] || 'QR-koden'
+    }
+  }
+  const names = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} och ${a.at(-1)}`
+  // Raden till vänster om knappen: vad som händer just nu
+  function say() {
+    const mode = quiz.display?.mode || 'lobby', n = S.deck.slides.length, i = liveOrPrep(), s = S.deck.slides[i]
+    if (view === 'ratt') {
+      const k = S.questions.filter(q => qRound(q).status === 'closed' && leftOf(q)).length
+      return [k ? `${k} ${k === 1 ? 'fråga' : 'frågor'} kvar att rätta` : 'Allt hittills är rättat', S.rounds.every(r => r.status === 'closed') ? 'Pilarna byter fråga' : 'Ni kan rätta nu eller spara allt till slutet']
+    }
+    if (mode !== 'slide') {
+      if (mode === 'lobby' && S.rounds.every(r => r.status === 'draft')) {
+        const f = S.teams.filter(t => t.flag_ready).length
+        return [S.teams.length ? `${S.teams.length} lag ombord` : 'Väntar på lagen', S.teams.length ? `${S.members.length} spelare, ${f} av ${S.teams.length} flaggor är hissade` : 'Storbilden visar QR-koden']
+      }
+      return [`Storbilden visar ${MODE_TXT[mode] || ''}`, mode === 'camera' || !n ? '' : 'Pilarna förbereder nästa slajd utan att den syns']
+    }
+    const q = questionOf(s), r = roundOf(s), pos = `Slajd ${i + 1} av ${n}`
+    if (!q) return [r ? r.name : nameOfSlide(s) || pos, pos]
+    const facit = S.facit[q.round_id]?.[q.id], other = S.rounds.find(x => x.status === 'open' && x.id !== r?.id)
+    if (r?.status === 'draft') return other ? [`${other.name} är fortfarande öppen`, 'Bara en kan vara öppen åt gången'] : [`${r.name} är inte öppnad`, pos]
+    if (r?.status === 'closed') return [`${r.solo ? 'Frågan' : 'Rundan'} är stängd`, 'Lagens svar är låsta']
+    if (isBuzz(q)) {
+      const B = buzzInfo(S.buzz, q.id), f = facit?.[0] ? `Facit: ${facit[0]}` : pos
+      return [B.right ? `${teamName(B.right.team_id)} svarade rätt` : B.turn ? `${teamName(B.turn.team_id)} har turen` : !B.open ? 'Spaken är låst' : B.queue.length ? 'Fel svar, spaken är fri för resten' : 'Vem är snabbast?', f]
+    }
+    const w = S.teams.filter(t => !progress(t, q).ok), over = timerState(timerOf(q.id)) === 'done'
+    return [over ? 'Tiden är ute' : !S.teams.length ? `Fråga ${q.nr} är öppen` : !w.length ? 'Alla lag är klara' : w.length < 3 ? `Vi väntar på ${names(w.map(t => t.name))}` : `${S.teams.length - w.length} av ${S.teams.length} lag är klara`, over ? 'Svaren på frågan är låsta' : pos]
+  }
+  let mainKey = '', lockUntil = 0
+  function dock() {
+    const c = situation(), m = nextStep(c), [a, b] = say(), ratt = view === 'ratt', q = questionOf(S.deck.slides[c.i]), key = m.judge ? `judge${c.buzz.turn.team_id}` : m.label
+    if (key !== mainKey) { mainKey = key; lockUntil = Date.now() + 450 }
+    const ds = d => Object.entries(d || {}).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('')
+    const G = ratt ? gradeNow() : null, n = S.deck.slides.length, live = quiz.display?.mode === 'slide'
+    const arrow = (d, label) => { const to = ratt ? G.list[G.i + d] : S.deck.slides[c.i + d]
+      return `<button class="karr ${d < 0 ? 'kl' : 'kr'}" data-act="${ratt ? 'gsel' : live ? 'slide' : 'prep'}" ${ratt ? `data-q="${to?.id || ''}" data-v="${d}"` : `data-n="${c.i + d}"`} aria-label="${label} ${ratt ? 'frågan' : 'slajden'}" ${to && (ratt || quiz.display?.mode !== 'camera') ? '' : 'disabled'}>${ico(d < 0 ? 'l' : 'r')}</button>` }
+    // Timern för frågan som syns, annars den som går
+    const run = S.timers.filter(t => ['run', 'pause'].includes(timerState(t))), t = run.find(t => t.q === q?.id) || run[0]
+    const tq = t && S.questions.find(x => x.id === t.q), on = t && timerState(t) === 'run', open = q && qRound(q).status === 'open'
+    const secs = Number(S.deck.slides[c.i]?.timer) || 60
+    const mid = `${undo ? `<button class="kundo" data-act="undo" title="${esc(undo.label)}" aria-label="Ångra: ${esc(undo.label)}">${ico('undo')} Ångra<i style="animation-delay:${undo.at - Date.now()}ms"></i></button>` : ''}
+      ${ratt ? '' : t ? `<span class="ktime"><b class="tleft" data-q="${t.q}">${fmtSecs(secsLeft(t, S.toff))}</b>${tq && tq !== q ? `<small>Fråga ${tq.nr}</small>` : on ? '' : '<small>pausad</small>'}</span>
+          <button class="kic" data-act="tmr" data-v="${on ? 'pause' : 'resume'}" data-q="${t.q}" aria-label="${on ? 'Pausa timern' : 'Fortsätt timern'}">${ico(on ? 'pause' : 'play')}</button>
+          <button class="ksec" data-act="tmr" data-v="add" data-q="${t.q}">+15 s</button>
+          <button class="${armed['tc' + t.q] ? 'veto' : 'kic'}" data-act="tmr" data-v="cancel" data-q="${t.q}" aria-label="Avbryt timern">${armed['tc' + t.q] ? 'Avbryt?' : ico('x')}</button>`
+        : live && open && !c.over ? `<button class="ksec" data-act="tstart" data-q="${q.id}" data-s="${secs}">Starta timer</button>` : ''}
+      ${!ratt && m.wait ? `<button class="ksec" data-act="close" data-r="${q.round_id}">Stäng ${thing(qRound(q))}</button>` : ''}`
+    const main = m.judge ? `<button class="yes" data-act="bzjudge" data-q="${q.id}" data-t="${c.buzz.turn.team_id}" data-v="right">Rätt</button><button class="no" data-act="bzjudge" data-q="${q.id}" data-t="${c.buzz.turn.team_id}" data-v="wrong">Fel</button>`
+      : `<button id="kgo" ${m.act ? `data-act="${m.act}"${ds(m.d)}` : 'disabled'}>${esc(m.label)}${m.sub ? `<small>${esc(m.sub)}</small>` : ''}</button>`
+    return `${arrow(-1, 'Förra')}<div class="ksay" aria-live="polite"><b>${esc(a)}</b><span>${esc(b)}</span></div><div class="kmid">${mid.trim()}</div><div class="kmain">${main}</div>${arrow(1, 'Nästa')}`
+  }
+
+  // Ångra: finns i åtta sekunder efter att en runda stängts eller ett svar på spaken bedömts
+  let undo = null
+  function setUndo(label, run) {
+    const mine = undo = { label, run, at: Date.now() }
+    setTimeout(() => { if (undo === mine) { undo = null; render() } }, 8000)
+  }
+  async function runUndo() {
+    const u = undo; if (!u) return
+    undo = null; render()
+    try { await u.run(); toast('Ångrat') } catch {}
+    await load(); render()
+  }
+
+  // ---------- Menyn och lagrutan ----------
+  let sheet = null
+  const dlg = document.createElement('dialog'); dlg.id = 'kdlg'; document.body.append(dlg)
+  const pickEl = document.createElement('div')   // här väljer man skärm för storbilden
+  dlg.addEventListener('close', () => { sheet = null; if (dev.open) dev.toggle(); pickEl.innerHTML = ''; render() })
+  dlg.addEventListener('pointerdown', e => { if (e.target === dlg) dlg.close() })
+  const head = t => `<div class="kdh"><h2>${t}</h2><button class="kic" data-act="shut" aria-label="Stäng rutan">${ico('x')}</button></div>`
+  const line = (t, sub, btn) => `<div class="kline"><span>${t}${sub ? `<small>${sub}</small>` : ''}</span>${btn}</div>`
+  function menuHTML() {
+    const sw = (on, act) => `<button class="ksw" data-act="${act}" aria-pressed="${!!on}">${on ? 'På' : 'Av'}</button>`, code = encodeURIComponent(quiz.join_code)
+    return `${head('Meny')}
+      <section><h3>Under kvällen</h3>
+        ${line('Reaktioner på storbilden', 'Hjärtan och applåder från mobilerna', sw(quiz.reactions_on, 'reactions'))}
+        ${device ? '' : line('Öppna storbilden', 'I ett eget fönster på projektorn', '<button class="sec" data-act="bigscreen">Öppna</button>')}
+        <div id="kpick"></div>
+        ${line('Platta och mobil', 'Enheter som får styra quizet', device ? '' : `<button class="sec" data-act="pair" aria-pressed="${dev.open}">${dev.open ? 'Dölj kod' : 'Visa kod'}</button>`)}
+        <div id="kdev"></div>
+        <details id="d-qr"><summary>QR-kod till quizet</summary><div class="kqr">${qrUrl ? `<img src="${qrUrl}" alt="QR-kod till quizet">` : ''}<p>${esc(location.origin)}/?quiz=${esc(quiz.join_code)}</p></div></details></section>
+      ${S.rounds.length ? `<section><h3>Rundor och frågor</h3>${S.rounds.map(r => { const a = armed['re' + r.id], o = S.rounds.some(x => x.status === 'open')
+        return line(esc(r.name), { draft: 'Inte öppnad', open: 'Öppen för lagen', closed: 'Stängd' }[r.status], r.status === 'open' ? `<button class="sec" data-act="close" data-r="${r.id}">Stäng</button>`
+          : o ? '' : r.status === 'draft' ? `<button class="sec" data-act="open" data-r="${r.id}">Öppna</button>` : `<button class="${a ? 'veto' : 'sec'}" data-act="reopen" data-r="${r.id}">${a ? 'Säker? Tryck igen' : 'Öppna igen'}</button>`) }).join('')}</section>` : ''}
+      <section><h3>Förberedelser</h3>
+        ${device ? '' : `<div class="kline"><label for="pick">Quiz</label><select id="pick">${quizzes.map(z => `<option value="${esc(z.join_code)}" ${z.id === quiz.id ? 'selected' : ''}>${esc(z.title)}${z.quiz_date ? ' · ' + esc(z.quiz_date) : ''}</option>`).join('')}</select></div>
+        ${line('Presentation och frågor', '', `<a class="sec" href="/?vard&quiz=${code}&presentation">Redigera</a>`)}
+        ${line('Mina quiz', '', '<a class="sec" href="/?vard">Visa alla</a>')}`}
+        ${line('Testläge', 'Lagens mobiler kan börja om', sw(quiz.test_mode, 'testmode'))}</section>
+      <section id="d-reset"><h3>Nollställ efter en testkörning</h3><p class="mut">Alla svar och poäng försvinner. Frågorna finns kvar.</p>
+        <button class="${armed.reset ? 'veto' : 'kdng'}" data-act="reset" data-v="0">${armed.reset ? 'Säker? Tryck igen' : 'Nollställ svar och poäng'}</button>
+        <button class="${armed.resetall ? 'veto' : 'kdng'}" data-act="resetall" data-v="1">${armed.resetall ? 'Säker? Tryck igen' : 'Nollställ och ta bort alla lag'}</button></section>
+      ${coarse() ? '' : '<section><h3>Tangenter</h3><p>Mellanslag trycker på den gula knappen. Pilarna och klickern bläddrar. Z ångrar.</p></section>'}
+      ${device ? '' : `<p class="mut">Inloggad som ${esc(user.email)} <button class="link" id="out">Logga ut</button></p>`}`
+  }
+  // Lagets ruta: vilka som är med, flytta någon till ett annat lag, och flaggan
+  function teamHTML(t) {
+    const go = S.rounds.some(r => r.status !== 'draft'), ms = S.members.filter(m => m.team_id === t.id), open = t.flag_open && go
+    return `${head(`${flagSVG(t.flag, t.name, 'fchip')}${esc(t.name)}`)}
+      <section>${S.teams.length > 1 && S.rounds.some(r => r.status === 'open') ? '<p class="mut">En runda är öppen. Flyttar du någon nu försvinner personens röster i det gamla laget.</p>' : ''}
+        ${ms.map(m => `<div class="kline"><span>${esc(m.name)}<small>${alive(m) ? 'Mobilen är igång' : m.ashore ? 'Har gått i land' : 'Mobilen är inte igång just nu'}</small></span>
+          ${S.teams.length > 1 ? `<select data-mv="${m.id}" aria-label="Flytta ${esc(m.name)} till"><option value="">Flytta till…</option>${S.teams.filter(x => x.id !== t.id).map(x => {
+            const n = S.members.filter(y => y.team_id === x.id).length
+            return `<option value="${x.id}" ${n >= 5 ? 'disabled' : ''} ${moveTo[m.id] === x.id ? 'selected' : ''}>${esc(x.name)}${n >= 5 ? ' (fullt)' : ` (${n} pers)`}</option>` }).join('')}</select>
+          ${moveTo[m.id] ? `<button class="${armed['mv' + m.id] ? 'veto' : 'sec'}" data-act="move" data-m="${m.id}">${armed['mv' + m.id] ? 'Säker? Tryck igen' : 'Flytta'}</button>` : ''}` : ''}</div>`).join('') || '<p class="mut">Ingen är med i laget just nu.</p>'}
+        <p class="mut small">Ljud vid spaken: ${SOUND_NAMES[S.teams.indexOf(t) % SOUND_NAMES.length].toLowerCase()}</p></section>
+      ${go || t.flag_ready || t.flag ? `<section><h3>Flaggan</h3><div class="kmore">
+        ${go || t.flag_ready ? `<button class="sec" data-act="hflag" data-t="${t.id}" data-v="${open ? 'lock' : 'unlock'}">${open ? 'Lås flaggan igen' : 'Låt laget ändra flaggan'}</button>` : ''}
+        ${t.flag ? `<button class="${armed['f' + t.id] ? 'veto' : 'sec'}" data-act="hflag" data-t="${t.id}" data-v="reset">${armed['f' + t.id] ? 'Säker? Tryck igen' : 'Ta bort flaggan'}</button>` : ''}</div></section>` : ''}`
+  }
+
+  // ---------- Rita ----------
+  // Sidan byggs en gång och sedan byts bara de delar som har ändrats. Då hackar inte bilderna och
+  // inget flyttar sig under fingret när ett lag svarar.
+  const ICONS = { l: '<path d="M15 5l-7 7 7 7"/>', r: '<path d="M9 5l7 7-7 7"/>', play: '<path d="M7 4l13 8-13 8z"/>', pause: '<path d="M8 5v14M16 5v14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', undo: '<path d="M9 6L4 11l5 5M4 11h10a5 5 0 010 10h-3"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>', moon: '<path d="M20 14A8 8 0 1110 4a7 7 0 0010 10z"/>' }
+  function ico(n) { return `<svg class="ki" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>` }
+  // Mörkt från början, eftersom lokalen är mörk. Valet sparas på enheten.
+  const dark = () => (localStorage.getItem('kor-tema') || 'dark') === 'dark'
+  const setTheme = t => { localStorage.setItem('kor-tema', t); document.documentElement.style.colorScheme = t }
+  document.documentElement.style.colorScheme = dark() ? 'dark' : 'light'
+  let qrUrl = ''
+  QRCode.toDataURL(`${location.origin}/?quiz=${quiz.join_code}`, { margin: 1, width: 280 }).then(u => { qrUrl = u; if (S.ready) render() }, () => {})
+
+  const drawn = {}
+  function put(id, html) {
+    if (drawn[id] === html) return false
+    const el = document.getElementById(id); if (!el) return false
+    // Behåll det som är utfällt, ifyllt och rullat när delen ritas om
+    const open = [...el.querySelectorAll('details[id]')].filter(d => d.open).map(d => d.id)
+    const ae = document.activeElement, own = ae?.dataset?.own && el.contains(ae) ? { id: ae.id, v: ae.value } : null
+    const rolls = [...el.querySelectorAll('[data-keep]')].map(x => [x.dataset.keep, x.scrollLeft])
+    el.innerHTML = html; drawn[id] = html
+    open.forEach(id => { const d = document.getElementById(id); if (d) d.open = true })
+    rolls.forEach(([k, x]) => { const y = el.querySelector(`[data-keep="${k}"]`); if (y) y.scrollLeft = x })
+    if (own) { const x = document.getElementById(own.id); if (x && !x.disabled) { x.value = own.v; x.focus() } }
+    return true
+  }
+  const slot = (id, node) => { const el = document.getElementById(id); if (el && el.firstChild !== node) el.replaceChildren(node) }
 
   // Ny fråga i rättningen: börja högst upp, och rulla fram frågans knapp i raden
   let picked = null
   function showPicked() {
-    const card = app.querySelector('[data-gq]'); if (!card) { picked = null; return }
+    const card = document.querySelector('#kgrade [data-gq]'); if (!card || view !== 'ratt') { picked = null; return }
     if (card.dataset.gq === picked) return
-    const row = app.querySelector('.gstrip'), on = row.querySelector('.on'), first = picked === null
+    const row = document.querySelector('.gstrip'), on = row.querySelector('.on'), first = picked === null
     picked = card.dataset.gq
     if (on) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2
-    const box = row.closest('.rscroll')
-    if (box) box.scrollTop = 0; else if (!first) scrollTo(0, 0)
+    document.getElementById('kgrade').scrollTop = 0
+    if (!first && document.body.classList.contains('kstack')) scrollTo(0, 0)
   }
 
+  const wide = () => layoutNow() !== 'mob' && innerWidth >= 1000
   function render() {
     if (mixer().busy || pressing) { renderLater = true; return }   // vänta tills volymreglaget eller knappen släpps
-    // Behåll det som är utfällt och det som är ifyllt när sidan ritas om
-    const openD = [...app.querySelectorAll('details[id]')].filter(d => d.open).map(d => d.id)
-    const ae = document.activeElement, own = ae?.dataset?.own ? { id: ae.id, v: ae.value } : null   // rutan för egna poäng som du skriver i
-    const scrolls = [...app.querySelectorAll('[data-keep]')].map(el => [el.dataset.keep, el.scrollTop, el.scrollLeft])
-    const status = { draft: 'Inte öppnad', open: 'Öppen', closed: 'Stängd' }
-    document.body.classList.toggle('testmode', !!quiz.test_mode)
-    const L = layoutNow()
+    if (!document.getElementById('kdock')) {
+      app.innerHTML = `<div id="kwarn"></div><div id="ktop"></div>
+        <div id="kscen" class="kstage"><div class="klive"><div class="kfit" data-swipe><div id="klv" class="kscreen lv" role="img" aria-label="Det som syns på storbilden nu"></div></div>
+          <div class="ktools"><div id="kmodes" class="kseg" role="group" aria-label="Vad storbilden visar"></div><div id="kvol"></div></div></div>
+          <aside class="kside"><section id="kcam"></section><section id="kbuzz"></section><section id="kaud"></section><section id="knext"></section><section id="knotes"></section></aside></div>
+        <div id="kratt" class="kstage"><div id="kgrade"></div><aside class="kside"><section><h3>På storbilden nu</h3><div class="kpad"><div id="klv2" class="kscreen lv" role="img" aria-label="Det som syns på storbilden nu"></div></div></section><section id="ktab"></section></aside></div>
+        <div id="kteams" role="group" aria-label="Lagen"></div><div id="kdock"></div>`
+      for (const k in drawn) delete drawn[k]
+    }
+    const L = layoutNow(), big = wide(), ratt = view === 'ratt', mode = quiz.display?.mode || 'lobby', live = mode === 'slide', n = S.deck.slides.length
     for (const x of ['desk', 'pad', 'mob']) document.body.classList.toggle(`l-${x}`, x === L)
-    const lagBox = `<section class="box">
-        <h2>Lag (${S.teams.length})</h2>
-        <div class="tchips">${S.teams.map(t => { const go = S.rounds.some(r => r.status !== 'draft')
-          return `<span class="${t.flag_ready && !go ? 'ready' : ''}">${flagSVG(t.flag, t.name, 'fchip')}${esc(t.name)} <small>${S.members.filter(m => m.team_id === t.id).length} pers</small>
-          ${!go ? (t.flag_ready ? '<small class="rdy">✅ redo</small>' : '<small>gör flaggan…</small>') : ''}
-          ${go || t.flag_ready ? `<button class="link" data-act="hflag" data-t="${t.id}" data-v="${t.flag_open && go ? 'lock' : 'unlock'}" title="${t.flag_open && go ? 'Lås flaggan igen' : 'Låt kaptenen ändra flaggan'}">${t.flag_open && go ? '🔒' : '🔓'}</button>` : ''}
-          ${t.flag ? `<button class="link" data-act="hflag" data-t="${t.id}" data-v="reset" title="Ta bort flaggan så att kaptenen gör en ny">↺</button>` : ''}</span>` }).join('') || '<span class="mut">Inga lag än</span>'}</div>
-        ${S.teams.length ? `<p class="mut small">${S.rounds.some(r => r.status !== 'draft') ? '' : `${S.teams.filter(t => t.flag_ready).length} av ${S.teams.length} lag har hissat flaggan. `}Kaptenen hissar flaggan när laget är redo, annars låses den när första rundan öppnas. 🔓 låter ett lag ändra sin flagga igen och ↺ tar bort den.</p>` : ''}
-        ${moveBox()}
-        <div class="reactrow"><span><b>Reaktioner</b> <span class="mut">❤️ 👍 😂 🔥 👏 från mobilerna till storbilden</span></span>
-          <button class="${quiz.reactions_on ? 'pri' : 'sec'} small" data-act="reactions" aria-pressed="${quiz.reactions_on}">${quiz.reactions_on ? 'På' : 'Av'}</button></div>
-        <details class="qrd" id="d-qr"><summary>Visa QR-kod för att gå med i quizet</summary>
-          <div class="qr"><img id="qq" alt="QR-kod till quizet"><p>${esc(location.origin)}/?quiz=${esc(quiz.join_code)}</p></div></details>
-      </section>`
-    const rattBox = `${S.grades.some(g => g.graded) ? `<section class="box"><h2>Ställning just nu</h2><table><thead><tr><th>Lag</th><th>Poäng</th></tr></thead><tbody>${[...S.teams].sort((a, b) => total(b) - total(a)).map(t => `<tr><td>${esc(t.name)}</td><td>${fx(total(t))}</td></tr>`).join('')}</tbody></table></section>` : ''}
-      ${[...S.rounds].sort((a, b) => (b.solo && b.status === 'open') - (a.solo && a.status === 'open')).map(r => {   // en öppen ensam fråga ligger överst
-        const qs = S.questions.filter(q => q.round_id === r.id)
-        const btn = r.status === 'draft' ? `<button class="pri small" data-act="open" data-r="${r.id}">Öppna ${thing(r)}</button>`
-          : r.status === 'open' ? `<button class="${armed[r.id] ? 'veto' : 'pri'} small" data-act="close" data-r="${r.id}">${armed[r.id] ? 'Säker? Tryck igen för att stänga' : `Stäng ${thing(r)}`}</button>`
-          : `<button class="link" data-act="open" data-r="${r.id}">Öppna igen</button>`
-        return `<section class="box${r.solo ? ' solo' : ''}">
-          <div class="rhead"><h2>${esc(r.name)} <span class="badge b-${r.status}">${status[r.status]}</span></h2>${btn}</div>
-          ${r.solo && r.status === 'closed' ? '' : `<p class="mut">${qs.map(q => `${r.solo ? '' : `F${q.nr}: `}${esc(stripNo(q.label))}`).join(' · ')}</p>`}
-          ${r.status === 'closed' ? grading(r, qs) : r.status === 'draft' ? '' : openRound(r, qs)}
-        </section>`
-      }).join('')}
-      ${S.rounds.length ? '' : `<section class="box"><h2>Inga frågor än</h2><p>Bygg frågorna i presentationen, så dyker de upp här.</p>
-        <a class="pri btnlink" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}&presentation">Bygg quizet</a></section>`}`
-    const resetBox = `<details class="box" id="d-reset"><summary><b>Nollställ</b> <span class="mut">(efter en testkörning)</span></summary>
-        <p class="mut">Alla frågor blir "inte öppnade" igen och alla svar och poäng försvinner. Frågorna finns kvar.</p>
-        <div class="row">
-          <button class="${armed.reset ? 'veto' : 'sec'}" data-act="reset" data-v="0">${armed.reset ? 'Säker? Tryck igen' : 'Nollställ svar och poäng'}</button>
-          <button class="${armed.resetall ? 'veto' : 'sec'}" data-act="resetall" data-v="1">${armed.resetall ? 'Säker? Tryck igen' : 'Nollställ och ta bort alla lag'}</button>
-        </div></details>`
-    if (L === 'desk') app.innerHTML = `${hostTabs('kor')}
-      ${offlineBar()}
-      ${quiz.test_mode ? '<div class="testband">🧪 TESTLÄGE <span>Lagens mobiler kan börja om. Stängs av när du nollställer.</span></div>' : ''}
-      <div class="hosthead"><div><p class="kick">Kör quiz</p><h1>${esc(quiz.title)}</h1></div>
-        <p class="mut">Inloggad som ${esc(user.email)} · <button class="link" id="out">Logga ut</button></p></div>
-      <div class="quizbar">
-        <label for="pick" class="mut">Quiz:</label>
-        <select id="pick">${quizzes.map(z => `<option value="${esc(z.join_code)}" ${z.id === quiz.id ? 'selected' : ''}>${esc(z.title)}${z.quiz_date ? ' · ' + esc(z.quiz_date) : ''}</option>`).join('')}</select>
-        <a class="link" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}&presentation">Presentation och frågor</a>
-        <button class="${quiz.test_mode ? 'testbtn on' : 'sec'} small" data-act="testmode" aria-pressed="${!!quiz.test_mode}" title="Testläge: lagens mobiler får knappen Börja om på den här telefonen">🧪 Testläge: ${quiz.test_mode ? 'På' : 'Av'}</button>
-      </div>
-      <div class="colbtns"><button class="${hide.left ? 'sec' : 'veto'} small" data-act="col" data-v="left" aria-pressed="${!hide.left}">◧ Storbilden</button><button class="${hide.right ? 'sec' : 'veto'} small" data-act="col" data-v="right" aria-pressed="${!hide.right}">Svar och rättning ◨</button></div>
-      <div class="hostcols${hide.left ? ' noleft' : ''}${hide.right ? ' noright' : ''}"><div class="hleft" data-keep="left">
-      <div class="stickybar">
-        <div class="sbtop"><span><b>Storbilden</b> <span class="mut">visar nu ${esc(MODE_TXT[quiz.display?.mode] || '')}</span></span>
-          <span class="row"><button class="${dev.open ? 'veto' : 'sec'} small" data-act="pair" aria-pressed="${dev.open}">📱 Koppla platta</button>
-          <button class="${quiz.display?.mode === 'camera' ? 'veto' : 'sec'} small" data-act="camera">📷 Kamera</button>
-          <button class="sec small" data-act="bigscreen">🖥️ Öppna storbilden</button></span></div>
-        <div id="devslot"></div>
-        <div id="screenpick"></div>
-        <div id="camslot"></div>
-        <div class="row">${[['lobby', 'QR och lag'], ['slide', 'Presentation'], ['status', 'Rundstatus'], ['scores', 'Ställning']].map(([m, l]) =>
-          `<button class="${quiz.display?.mode === m ? 'veto' : 'sec'}" data-act="display" data-m="${m}">${l}</button>`).join('')}</div>
-        ${S.rounds.length && S.rounds.every(r => r.status === 'closed') ? `<div class="row revnav">
-          <button class="${quiz.display?.mode === 'podium' ? 'veto' : 'pri'}" data-act="display" data-m="podium">🏆 Visa vinnarna på prispallen${(() => { const n = S.grades.filter(g => !g.graded).length; return n ? ` (${n} svar är inte rättade)` : '' })()}</button></div>` : ''}
-        ${timerStrip()}
-        ${quiz.display?.mode === 'slide' ? '' : revNav()}
-        ${slideNav()}
-        ${quiz.display?.mode === 'slide' ? '' : '<div id="audioslot"></div>'}
-      </div>
-      ${lagBox}</div><div class="hright">
-      ${rattBox}
-      ${resetBox}</div></div>`
-    else app.innerHTML = touchView(L, { lagBox, rattBox, resetBox })
-    const shown = quiz.display?.mode === 'slide' ? S.deck.slides[slideIdx()] : null
+    document.body.classList.toggle('kwide', big); document.body.classList.toggle('kstack', !big)
+    document.body.classList.toggle('kratt', ratt); document.body.classList.toggle('testmode', !!quiz.test_mode)
+    const focus = document.activeElement?.closest?.('#kdock, #ktop') && keyboard ? [...document.activeElement.parentElement.querySelectorAll('button')].indexOf(document.activeElement) : -1
+    const where = focus >= 0 && document.activeElement.parentElement.className
+
+    put('kwarn', `${S.offline ? '<p class="kconn">Ingen kontakt just nu. Försöker igen…</p>' : ''}${quiz.test_mode ? '<p class="ktest"><b>Testläge</b> Lagens mobiler kan börja om. Stängs av när du nollställer.</p>' : ''}`)
+    const todo = S.questions.filter(q => qRound(q).status === 'closed' && leftOf(q)).length, cq = questionOf(S.deck.slides[liveOrPrep()]) || S.questions.filter(q => qRound(q).status !== 'draft').pop()
+    const ended = S.rounds.length > 0 && S.rounds.every(r => r.status === 'closed'), begun = live || S.rounds.some(r => r.status !== 'draft')
+    const at = mode === 'podium' ? 3 : ratt || (ended && !live && mode !== 'lobby') ? 2 : begun ? 1 : 0
+    const others = ctl.peers().filter(p => p.tab !== ctl.tab).length, on = [bigScreenOpen() || ctl.peers().some(p => p.big) ? 'Storbilden är öppen' : '', others ? `${others} ${others === 1 ? 'enhet till styr' : 'enheter till styr'}` : ''].filter(Boolean).join(', ')
+    put('ktop', `${device ? '' : '<a class="khome" href="/?vard" aria-label="Till Mina quiz"><img src="/favicon.svg" alt="" width="26" height="26"></a>'}<h1>${esc(quiz.title)}</h1>
+      <div class="kseg kview" role="group" aria-label="Flik"><button data-act="view" data-v="scen" aria-pressed="${!ratt}">Scenen</button><button data-act="view" data-v="ratt" aria-pressed="${ratt}">Rättning${todo ? `<span class="kn" aria-label="${todo} frågor kvar">${todo}</span>` : ''}</button></div>
+      <div class="krail">${['Insläpp', cq && at === 1 ? `Fråga ${cq.nr} av ${S.questions.length}` : 'Quizet', 'Rättning', 'Prispall'].map((x, k) => `<span class="${k === at ? 'now' : k < at ? 'was' : ''}">${x}</span>`).join('<i></i>')}</div>
+      ${on ? `<span class="kpeers">${on}</span>` : ''}
+      <button class="kic" data-act="theme" aria-label="${dark() ? 'Byt till ljust läge' : 'Byt till mörkt läge'}">${ico(dark() ? 'sun' : 'moon')}</button><button class="ksec kmenu" data-act="menu">${ico('menu')} Meny</button>`)
+
+    const pv = preview()
+    put('klv', ratt ? '' : pv); put('klv2', ratt ? pv : '')
+    put('kmodes', [['slide', 'Presentation'], ['lobby', 'QR och lag'], ['status', 'Rundstatus'], ['scores', 'Ställning']].map(([m, l]) =>
+      `<button data-act="display" data-m="${m}" aria-pressed="${mode === m}">${l}</button>`).join('') + `<button data-act="${mode === 'camera' ? 'camback' : cam.connected ? 'camshow' : 'camera'}" aria-pressed="${mode === 'camera'}">Kamera</button>`
+      + (ended ? `<button data-act="display" data-m="podium" aria-pressed="${mode === 'podium'}">Prispall</button>` : ''))
+    const i = liveOrPrep(), s = S.deck.slides[i], next = live ? S.deck.slides[i + 1] : s, bq = activeQ()
+    put('kbuzz', bq && isBuzz(bq) ? buzzPanel(bq) : '')
+    put('knext', !n ? '<p class="mut">Quizet har ingen presentation än. Bygg den under Meny.</p>' : next ? `<h3>${live ? 'Härnäst' : `Förberedd: slajd ${i + 1} av ${n}, syns inte än`}</h3><div class="kscreen${live ? '' : ' pre'}" ${live ? '' : 'data-swipe'}>${slideHTML(next)}</div>` : '<h3>Det här är sista slajden</h3>')
+    put('knotes', s?.notes?.trim() ? `<h3>Dina anteckningar</h3><p class="knote">${esc(s.notes)}</p>` : '')
+    if (ratt) put('kgrade', gradeView())
+    put('ktab', S.grades.some(g => g.graded) ? `<h3>Ställning just nu</h3><ol class="kscore">${ranked().map(t => `<li>${flagSVG(t.flag, t.name, 'fchip')}<span>${esc(t.name)}</span><b>${fx(total(t))} p</b></li>`).join('')}</ol>` : `<p class="mut">${ended ? 'När du avslöjar visas facit och lagens svar här och i mobilerna.' : 'Du kan rätta det som är stängt utan att något syns för lagen.'}</p>`)
+    put('kteams', teamRow())
+
+    const shown = live ? S.deck.slides[slideIdx()] : null
     local.setSlide(shown ? quiz.display.slide : null, shown); local.setMedia(quiz.display?.media)
     remote.setSlide(shown ? quiz.display.slide : null, shown, quiz.display?.media)
-    document.getElementById('audioslot')?.append(mixer().panel)
-    const cs = document.getElementById('camslot'); if (cs) { cs.append(cam.panel); cam.update() }
-    document.getElementById('devslot')?.append(dev.panel)
-    scrolls.forEach(([k, y, x]) => { const el = app.querySelector(`[data-keep="${k}"]`); if (el) { el.scrollTop = y; el.scrollLeft = x } })
+    slot('kaud', mixer().panel); slot('kvol', mixer().volPanel); slot('kcam', cam.panel); cam.update()
+    put('kdock', dock())
+    tickTimers()
+    if (focus >= 0) document.querySelector(`#kdock .${where || 'x'}, #ktop .${where || 'x'}`)?.querySelectorAll('button')[focus]?.focus()
+
+    // Från presentatören: "Nollställ i Kör quiz" öppnar menyn vid nollställningen
+    const jump = location.hash === '#nollstall'
+    if (jump) { history.replaceState(null, '', location.pathname + location.search); sheet = { type: 'menu' } }
+    const t = sheet?.type === 'team' && S.teams.find(t => t.id === sheet.id)
+    if (sheet && (sheet.type === 'menu' || t)) {
+      if (!document.getElementById('kdb')) { dlg.innerHTML = '<div id="kdb"></div>'; delete drawn.kdb }
+      dlg.classList.toggle('side', sheet.type === 'menu')
+      put('kdb', sheet.type === 'menu' ? menuHTML() : teamHTML(t))
+      slot('kdev', dev.panel); slot('kpick', pickEl)
+      if (!dlg.open) { dlg.showModal(); dlg.scrollTop = 0 }
+      if (jump) { const d = document.getElementById('d-reset'); d.scrollIntoView({ block: 'center' }); d.classList.add('flash') }
+    } else if (dlg.open) dlg.close()
     showPicked()
-    openD.forEach(id => { const d = document.getElementById(id); if (d) d.open = true })
-    if (own) { const el = document.getElementById(own.id); if (el && !el.disabled) { el.value = own.v; el.focus() } }
     autoJudge(); autoClose()
-    app.querySelectorAll('select[data-mv]').forEach(sel => {
-      if (moveTo[sel.dataset.mv]) sel.value = moveTo[sel.dataset.mv]
-      sel.onchange = () => { moveTo[sel.dataset.mv] = sel.value }
-    })
-    // Från presentatören: "Nollställ i Kör quiz" öppnar rutan och visar den
-    if (location.hash === '#nollstall') {
-      history.replaceState(null, '', location.pathname + location.search)
-      const d = document.getElementById('d-reset'); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); d.classList.add('flash') }
+  }
+  dlg.addEventListener('change', e => {
+    if (e.target.id === 'pick') location.href = `/?vard&quiz=${encodeURIComponent(e.target.value)}`
+    if (e.target.dataset.mv) { moveTo[e.target.dataset.mv] = e.target.value; render() }
+  })
+  dlg.addEventListener('click', e => { if (e.target.id === 'out') logout() })
+  // Tangentbordets fokus ska ligga kvar när en knapp ritas om, men inte musens
+  let keyboard = false
+  document.addEventListener('keydown', () => { keyboard = true }, true)
+  document.addEventListener('pointerdown', () => { keyboard = false }, true)
+  function tickTimers() {
+    for (const el of document.querySelectorAll('.tleft[data-q]')) {
+      const t = S.timers.find(x => x.q === el.dataset.q), left = secsLeft(t, S.toff), txt = fmtSecs(left)
+      if (el.textContent !== txt) el.textContent = txt
+      el.classList.toggle('low', timerState(t) === 'run' && left <= 10)
     }
-    const pick = document.getElementById('pick'), out = document.getElementById('out')
-    if (pick) pick.onchange = e => { location.href = `/?vard&quiz=${encodeURIComponent(e.target.value)}` }
-    if (out) out.onclick = logout
-    QRCode.toDataURL(`${location.origin}/?quiz=${quiz.join_code}`, { margin: 1, width: 280 }).then(u => { const i = document.getElementById('qq'); if (i) i.src = u })
   }
 
   // Kameran: QR-kod som en telefon skannar, och knappar för att växla storbilden dit och tillbaka.
@@ -835,17 +882,16 @@ async function hostView(app, quizCode, user, device = null) {
     const update = () => {
       const on = quiz.display?.mode === 'camera'
       if (on) panel.hidden = false
-      const back = { lobby: 'QR och lag', slide: 'presentationen', status: 'rundstatus', grading: 'rättningen', reveal: 'avslöjandet', scores: 'ställningen', podium: 'prispallen' }[quiz.display?.back?.mode] || 'QR och lag'
       panel.querySelector('.camact').innerHTML = on
-        ? `<button class="pri" data-act="camback">← Tillbaka till ${back}</button><span class="ok">Kameran visas på storbilden</span>`
-        : `<button class="pri" data-act="camshow">📷 Visa kameran på storbilden</button>`
+        ? `<span class="ok">Kameran visas på storbilden</span>`
+        : `<button class="sec" data-act="camshow">Visa kameran på storbilden</button><button class="link" data-act="camera">Stäng rutan</button>`
       if (!panel.hidden && !watching) {
         watching = true
         QRCode.toDataURL(cameraUrl(quiz.id, quiz.join_code), { margin: 1, width: 280 }).then(u => { panel.querySelector('.camqr').src = u })
         cameraWatch(quiz.id, c => { connected = c; status() })
       }
     }
-    return { panel, update, toggle() { panel.hidden = !panel.hidden; update() } }
+    return { panel, update, get connected() { return connected }, toggle() { panel.hidden = !panel.hidden; update() } }
   }
 
   // Godkänn appens poängförslag för de svar på en fråga som inte är rättade än
@@ -873,23 +919,24 @@ async function hostView(app, quizCode, user, device = null) {
     if (quick && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 2) step(dx < 0 ? 1 : -1)
   })
   // Vrids plattan eller ändras fönstret byter vi upplägg
-  let lay = layoutNow()
-  addEventListener('resize', () => { const l = layoutNow(); if (l !== lay) { lay = l; if (S.ready) render() } })
+  let lay = layoutNow() + wide()
+  addEventListener('resize', () => { const l = layoutNow() + wide(); if (l !== lay) { lay = l; if (S.ready) render() } })
 
-  app.addEventListener('click', async e => {
+  const onAct = async e => {
     const b = e.target.closest('[data-act]'); if (!b) return
+    if (b.closest('.kmain') && Date.now() < lockUntil) return   // knappen bytte precis text: ett dubbeltryck ska inte trycka på nästa steg
     const id = b.dataset.r, act = b.dataset.act
     // Ett dubbeltryck av misstag ska inte räknas som "Säker? Tryck igen"
     const key = [act, id, b.dataset.q, b.dataset.t, b.dataset.m, b.dataset.v].join(), quick = key === lastKey && Date.now() - lastAt < 500
     lastKey = key; lastAt = Date.now()
-    if (quick && (['close', 'reopen', 'reset', 'resetall', 'bzreset', 'move'].includes(act) || (act === 'tmr' && b.dataset.v === 'cancel') || (act === 'hflag' && b.dataset.v === 'reset'))) return
-    if (act === 'pane') {
-      const L = layoutNow() === 'pad' ? 'pad' : 'mob'
-      if (pane[L] === b.dataset.v) return
-      pane[L] = b.dataset.v; sessionStorage.setItem(L === 'pad' ? 'kor-hoger' : 'kor-flik', b.dataset.v); render()
-      if (L === 'mob') scrollTo(0, 0)
-      return
-    }
+    if (quick && (['reopen', 'reset', 'resetall', 'bzreset', 'move'].includes(act) || (act === 'tmr' && b.dataset.v === 'cancel') || (act === 'hflag' && b.dataset.v === 'reset'))) return
+    if (!['tmr', 'tstart', 'prep', 'gsel', 'view', 'menu', 'team', 'shut', 'theme', 'pair', 'mplay', 'undo'].includes(act)) undo = null
+    if (act === 'view') { setView(b.dataset.v); gsel = null; render(); if (!wide()) scrollTo(0, 0); return }
+    if (act === 'menu' || act === 'team') { sheet = { type: act, id: b.dataset.t }; render(); return }
+    if (act === 'shut') { dlg.close(); return }
+    if (act === 'theme') { setTheme(dark() ? 'light' : 'dark'); render(); return }
+    if (act === 'mplay') { mixer().playNext(); return }
+    if (act === 'undo') { await runUndo(); return }
     if (act === 'gsel') { if (b.dataset.q) { gsel = b.dataset.q; render() } return }
     if (act === 'pair') { dev.toggle(); render(); return }
     if (act === 'bzreset' && !armed['bz' + b.dataset.q]) {
@@ -904,6 +951,7 @@ async function hostView(app, quizCode, user, device = null) {
       try {
         if (act === 'bzrel') await call('buzz_release', { p_question: qid })
         if (act === 'bzjudge') { stopAuto(`${qid}:${b.dataset.t}`); await call('buzz_judge', { p_question: qid, p_team: b.dataset.t, p_result: b.dataset.v }) }
+        if (act === 'bzjudge') setUndo(`${teamName(b.dataset.t)}: ${b.dataset.v === 'right' ? 'rätt' : 'fel'}`, async () => { stopAuto(`${qid}:${b.dataset.t}`); await call('buzz_undo', { p_question: qid }) })
         if (act === 'bzundo') {
           const last = buzzInfo(S.buzz, qid).last
           if (last) stopAuto(`${qid}:${last.team_id}`)   // appen ska inte rätta om det ni just ångrade
@@ -913,13 +961,8 @@ async function hostView(app, quizCode, user, device = null) {
       } catch {}
       await load(); render(); return
     }
-    if (act === 'bigscreen') { openBigScreen(`/?storbild${quizCode !== 'test' ? '&quiz=' + encodeURIComponent(quizCode) : ''}`, document.getElementById('screenpick')); return }
-    if (act === 'camera') { cam.toggle(); return }
-    if (act === 'col') {
-      const v = b.dataset.v, o = v === 'left' ? 'right' : 'left'
-      hide[v] = !hide[v]; if (hide[v]) hide[o] = false   // aldrig båda ihopfällda
-      localStorage.setItem('korspalter', JSON.stringify(hide)); render(); return
-    }
+    if (act === 'bigscreen') { openBigScreen(`/?storbild${quizCode !== 'test' ? '&quiz=' + encodeURIComponent(quizCode) : ''}`, pickEl); return }
+    if (act === 'camera') { cam.toggle(); render(); return }
     if (act === 'camshow' || act === 'camback') {
       b.disabled = true
       const cur = quiz.display || { mode: 'lobby' }
@@ -994,15 +1037,15 @@ async function hostView(app, quizCode, user, device = null) {
     if (act === 'slide') { b.disabled = true; try { await showSlide(+b.dataset.n) } catch {} ; return }
     if (act === 'display' && b.dataset.m === 'slide') {
       await loadDeck()
-      if (!S.deck.slides.length) { toast('Presentationen är tom. Tryck på "Redigera presentationen" först.'); return }
+      if (!S.deck.slides.length) { toast('Presentationen är tom. Bygg den först under Meny.'); return }
       try { await showSlide(prepIdx()) } catch {}
       return
     }
     if (act === 'reset' || act === 'resetall') {
       if (!armed[act]) { armed[act] = true; render(); setTimeout(() => { armed[act] = false; render() }, 4000); return }
       armed[act] = false
-      try { await call('reset_quiz', { p_quiz: quiz.id, p_teams: act === 'resetall' }); S.facit = {}; toast('Quizet är nollställt') } catch {}
-      await load(); render(); return
+      try { await call('reset_quiz', { p_quiz: quiz.id, p_teams: act === 'resetall' }); S.facit = {}; gsel = null; dlg.close(); toast('Quizet är nollställt') } catch {}
+      await load(); if (S.deck.slides.length) setPrep(0); render(); return   // nästa kväll börjar på första slajden
     }
     if (['accept', 'reveal', 'display'].includes(act)) {
       b.disabled = true
@@ -1012,9 +1055,9 @@ async function hostView(app, quizCode, user, device = null) {
           // Avslöja = godkänn appens förslag för frågans orättade svar, sedan visa
           const n = await approveQuestion(b.dataset.q)
           await call('set_display', { p_quiz: quiz.id, p_display: { mode: 'reveal', question: b.dataset.q } })
-          if (n) toast(`${n} svar godkända och avslöjade`)
         }
         if (act === 'display') {
+          if (['scores', 'podium'].includes(b.dataset.m)) setView('scen')
           const open = S.rounds.find(r => r.status === 'open') || [...S.rounds].reverse().find(r => r.status !== 'draft')
           await call('set_display', { p_quiz: quiz.id, p_display: { mode: b.dataset.m, round: open?.id } })
         }
@@ -1024,27 +1067,47 @@ async function hostView(app, quizCode, user, device = null) {
       await load(); render()
       return
     }
-    if (act === 'close' && !armed[id]) {
-      armed[id] = true; render()
-      setTimeout(() => { armed[id] = false; render() }, 4000)
-      return
-    }
+    if (act === 'close') { b.disabled = true; await closeRound(id); return }
     if (act === 'reopen' && !armed['re' + id]) {
       armed['re' + id] = true; render()
       setTimeout(() => { armed['re' + id] = false; render() }, 4000)
       return
     }
-    armed[id] = armed['re' + id] = false
+    armed['re' + id] = false
     b.disabled = true
     try {
-      await call('set_round_status', { p_round: id, p_status: b.dataset.act !== 'close' ? 'open' : 'closed' })
+      await call('set_round_status', { p_round: id, p_status: 'open' })
       const r = S.rounds.find(x => x.id === id)
-      toast(`${r?.solo ? r.name : 'Rundan'} är ${b.dataset.act !== 'close' ? 'öppen' : 'stängd'}`)
+      toast(`${r?.solo ? r.name : 'Rundan'} är öppen`)
     } catch {}
     await load(); render()
+  }
+  app.addEventListener('click', onAct); dlg.addEventListener('click', onAct)
+
+  // Stäng en runda. Den gula knappen frågar inte "Säker?", i stället går det att ångra i åtta sekunder.
+  // Ångra öppnar rundan igen, startar timern där den var och stänger nästa fråga om den hann öppnas.
+  async function closeRound(id) {
+    const r = S.rounds.find(x => x.id === id); if (!r) return
+    const before = quiz.display, was = S.rounds.map(x => [x.id, x.status])
+    const timers = S.timers.filter(t => ['run', 'pause'].includes(timerState(t)) && S.questions.find(q => q.id === t.q)?.round_id === id)
+      .map(t => ({ q: t.q, state: timerState(t), left: Math.ceil(secsLeft(t, S.toff)) }))
+    try { await call('set_round_status', { p_round: id, p_status: 'closed' }) } catch { await load(); render(); return }
+    setUndo(`${r.solo ? r.name : 'Rundan'} stängdes`, async () => {
+      for (const x of S.rounds.filter(x => x.status === 'open' && was.find(([i]) => i === x.id)?.[1] === 'draft')) {
+        for (const q of S.questions.filter(q => q.round_id === x.id && timerOf(q.id))) await call('timer_ctl', { p_question: q.id, p_action: 'cancel' })
+        await call('set_round_status', { p_round: x.id, p_status: 'draft' })
+      }
+      await call('set_round_status', { p_round: id, p_status: 'open' })
+      for (const t of timers.filter(t => t.left >= 5)) {
+        await call('start_timer', { p_question: t.q, p_secs: t.left })
+        if (t.state === 'pause') await call('timer_ctl', { p_question: t.q, p_action: 'pause' })
+      }
+      if (!['slide', 'camera'].includes(before?.mode)) await call('set_display', { p_quiz: quiz.id, p_display: before || { mode: 'lobby' } })
+    })
+    await load(); render()
     // Står storbilden redan på nästa rundas start eller fråga öppnas den nu, när den förra är stängd
-    if (b.dataset.act === 'close' && quiz.display?.mode === 'slide') await afterShow(S.deck.slides[slideIdx()])
-  })
+    if (quiz.display?.mode === 'slide') await afterShow(S.deck.slides[slideIdx()])
+  }
 
   // Egna poäng på snabbhetsfrågan: skrivs i rutan och sparas när du lämnar den eller trycker Enter
   app.addEventListener('change', async e => {
@@ -1078,18 +1141,26 @@ async function hostView(app, quizCode, user, device = null) {
 
   // Bläddra med piltangenterna eller en klicker när presentationen visas
   document.addEventListener('keydown', e => {
-    if (!S.deck.slides.length || e.target.closest('input, textarea, select') || (e.key === ' ' && e.target.closest('button'))) return
-    const dir = ['ArrowRight', 'PageDown', ' '].includes(e.key) ? 1 : ['ArrowLeft', 'PageUp'].includes(e.key) ? -1 : 0
+    if (e.target.closest('input, textarea, select') || (e.key === ' ' && e.target.closest('button'))) return
+    if (dlg.open || e.metaKey || e.ctrlKey || e.altKey) return
+    if (e.key === ' ') { e.preventDefault(); if (!e.repeat) pressMain(); return }   // mellanslag = den gula knappen
+    if (e.key.toLowerCase() === 'z' && undo) { e.preventDefault(); runUndo(); return }
+    const dir = ['ArrowRight', 'PageDown'].includes(e.key) ? 1 : ['ArrowLeft', 'PageUp'].includes(e.key) ? -1 : 0
     if (!dir) return
-    e.preventDefault(); step(dir)
+    e.preventDefault(); if (view === 'ratt') stepGrade(dir); else step(dir)
   })
   // Piltangenter och klicker i storbildsfönstret bläddrar också (fönstret är öppnat härifrån)
   window.addEventListener('message', e => {
-    if (e.origin !== location.origin || e.data?.type !== 'storbild-nav') return
+    if (e.origin !== location.origin) return
+    if (e.data?.type === 'storbild-steg') { pressMain(); return }
+    if (e.data?.type !== 'storbild-nav') return
     step(e.data.dir > 0 ? 1 : -1)
   })
   // Ett steg framåt eller bakåt: på storbilden om den visar presentationen, annars i förberedelsen
+  function pressMain() { document.querySelector('#kgo:not(:disabled)')?.click() }
+  function stepGrade(dir) { const { list, i } = gradeNow(), q = list[i + dir]; if (q) { gsel = q.id; render() } }
   function step(dir) {
+    undo = null
     if (quiz.display?.mode === 'camera') return
     const live = quiz.display?.mode === 'slide', i = (live ? slideIdx() : prepIdx()) + dir
     if (i < 0 || i >= S.deck.slides.length) return
@@ -1098,15 +1169,19 @@ async function hostView(app, quizCode, user, device = null) {
   // Nedräkningen i timerraden, och en koll mot databasen när en timer når noll
   let asked = 0, retry = 0
   setInterval(async () => {
-    for (const el of document.querySelectorAll('.tleft[data-q]')) {
-      const t = S.timers.find(x => x.q === el.dataset.q), left = secsLeft(t, S.toff)
-      el.textContent = fmtSecs(left); el.classList.toggle('low', timerState(t) === 'run' && left <= 10)
-    }
+    tickTimers()
     const due = S.timers.some(t => timerState(t) === 'run' && secsLeft(t, S.toff) <= 0)
     ctl.set({ big: bigScreenOpen() })
     if (S.offline && Date.now() - retry > 3000) { retry = Date.now(); await load(); render() }
     if (due && Date.now() - asked > 2000) { asked = Date.now(); await load(); render() }
   }, 250)
+  // Vilka mobiler som är igång just nu (de hör av sig var 15:e sekund)
+  setInterval(async () => {
+    if (document.visibilityState !== 'visible' || !S.teams.length || S.offline) return
+    const { data } = await sb.from('members').select('id, last_seen, ashore').in('team_id', S.teams.map(t => t.id))
+    if (!data) return
+    data.forEach(x => { const m = S.members.find(m => m.id === x.id); if (m) Object.assign(m, x) }); render()
+  }, 15000)
   keepAwake()
   document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible') { S.remStale = true; await Promise.all([load(), loadDeck()]); render() } })
 

@@ -66,7 +66,8 @@ export function createControl({ me, onMsg, onPeers }) {
 const fmt = s => !Number.isFinite(s) ? '–:––' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 export function createRemoteMixer({ player, send, onVideo }) {
   const panel = document.createElement('div'); panel.className = 'mixer'
-  let st = null, clips = [], slide = null, vids = [], vstate = {}, lastN = null, busy = false, volT = null, volAt = 0, seen = ''
+  const volPanel = document.createElement('div'); volPanel.className = 'volpanel'
+  let st = null, clips = [], slide = null, vids = [], vstate = {}, lastN = null, busy = false, volT = null, volAt = 0, seen = '', seenVol = ''
   const cmd = m => { const p = player(); if (p) send({ type: 'audio', to: p.tab, ...m }) }
   const row = (c, other) => {
     const s = st?.clips?.[c.id] || {}, dis = !player() || !st || s.s === 'loading' ? 'disabled' : ''
@@ -80,16 +81,17 @@ export function createRemoteMixer({ player, send, onVideo }) {
   function draw() {
     if (busy) return
     const here = clips.filter(c => c.slide === slide), other = clips.filter(c => c.slide !== slide && st?.clips?.[c.id]?.p)
-    if (!here.length && !other.length && !vids.length) { panel.innerHTML = ''; seen = ''; return }
     const v = Math.round((st?.vol ?? 1) * 100)
+    const vol = clips.length || vids.length ? `<label class="mvolume"><b>Volym</b><input type="range" data-f="vol" min="0" max="100" value="${v}" aria-label="Volym för ljud och video" ${player() ? '' : 'disabled'}><span class="vpct">${v} %</span></label>` : ''
+    if (vol !== seenVol) { seenVol = vol; volPanel.innerHTML = vol }
+    if (!here.length && !other.length && !vids.length) { panel.innerHTML = ''; seen = ''; return }
     const html = `${player() ? '' : '<p class="warn">Datorn är inte igång med Kör quiz, så ljudet kan inte spelas härifrån.</p>'}
       ${st?.blocked ? '<p class="warn">Datorn behöver ett klick innan den får spela ljud. Klicka en gång i Kör quiz på datorn.</p>' : ''}
-      <div class="mhead mtop"><label class="mvolume"><b>🔈 Volym</b><input type="range" data-f="vol" min="0" max="100" value="${v}" aria-label="Volym för ljud och video" ${player() ? '' : 'disabled'}><span class="vpct">${v} %</span></label>
-        ${clips.some(c => st?.clips?.[c.id]?.p) ? '<button class="sec small" data-au="stopall">■ Stoppa allt ljud</button>' : ''}</div>
+      ${clips.some(c => st?.clips?.[c.id]?.p) ? '<div class="mhead"><button class="sec small" data-au="stopall">Stoppa allt ljud</button></div>' : ''}
       ${vids.map(([it, i], k) => `<div class="aclip${vstate[i] === 'play' ? ' playing' : ''}" data-vid="${i}">
         <button class="aplay" data-au="play" aria-label="Spela videon">▶</button><button class="aplay paus" data-au="pause" aria-label="Pausa videon">❚❚</button>
         <button class="ico" data-au="restart" aria-label="Från början">⏮</button>
-        <div class="ainfo"><b>🎬 ${esc(it.name || `Video ${k + 1}`)}</b><span class="mut">${vstate[i] === 'play' ? 'spelar på storbilden' : vstate[i] === 'pause' ? 'pausad' : 'redo'}</span></div></div>`).join('')}
+        <div class="ainfo"><b>${esc(it.name || `Video ${k + 1}`)}</b><span class="mut">${vstate[i] === 'play' ? 'spelar på storbilden' : vstate[i] === 'pause' ? 'pausad' : 'redo'}</span></div></div>`).join('')}
       ${[...other.map(c => row(c, true)), ...here.map(c => row(c))].join('')}
       ${clips.length ? '<p class="mut small">Ljudet spelas från datorn.</p>' : ''}`
     if (html !== seen) { seen = html; panel.innerHTML = html }
@@ -100,18 +102,31 @@ export function createRemoteMixer({ player, send, onVideo }) {
     if (i != null) { vstate[i] = b.dataset.au === 'pause' ? 'pause' : 'play'; draw(); onVideo(+i, b.dataset.au); return }
     cmd({ cmd: b.dataset.au, id: b.closest('[data-clip]')?.dataset.clip })
   })
-  panel.addEventListener('input', e => {
+  for (const box of [panel, volPanel]) box.addEventListener('input', e => {
     const f = e.target.dataset.f, v = e.target.value
     if (f !== 'vol') return
     if (st) st.vol = v / 100
-    panel.querySelector('.vpct').textContent = `${v} %`
+    volPanel.querySelector('.vpct').textContent = `${v} %`
     clearTimeout(volT); volT = setTimeout(() => { volAt = Date.now(); cmd({ cmd: 'vol', v: v / 100 }) }, Math.max(0, 150 - (Date.now() - volAt)))
   })
-  panel.addEventListener('change', e => { if (e.target.dataset.f === 'seek') cmd({ cmd: 'seek', id: e.target.closest('[data-clip]').dataset.clip, v: e.target.value / 1000 }) })
-  panel.addEventListener('pointerdown', e => { if (e.target.matches('input[type=range]')) busy = true })
+  for (const box of [panel, volPanel]) box.addEventListener('change', e => { if (e.target.dataset.f === 'seek') cmd({ cmd: 'seek', id: e.target.closest('[data-clip]').dataset.clip, v: e.target.value / 1000 }) })
+  for (const box of [panel, volPanel]) box.addEventListener('pointerdown', e => { if (e.target.matches('input[type=range]')) busy = true })
   for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => { if (busy) { busy = false; setTimeout(draw, 400) } })
+  // Samma som i audio.js: det som inte har spelats än på slajden
+  const unplayed = () => {
+    const v = vids.find(([it, i]) => !it.autoplay && !vstate[i])
+    if (v) return { kind: 'video', i: v[1], name: v[0].name || 'Visas på storbilden' }
+    if (!player() || !st) return null
+    const here = clips.filter(c => c.slide === slide), s = c => st.clips?.[c.id] || {}
+    if (!here.length || here.some(c => s(c).p || s(c).t > 0) || !['ready', 'stream'].includes(s(here[0]).s)) return null
+    return { kind: 'audio', id: here[0].id, name: here[0].name }
+  }
+  const playNext = () => {
+    const m = unplayed(); if (!m) return
+    if (m.kind === 'video') { vstate[m.i] = 'play'; draw(); onVideo(m.i, 'play') } else cmd({ cmd: 'toggle', id: m.id })
+  }
   return {
-    panel, draw,
+    panel, volPanel, unplayed, playNext, draw,
     get volume() { return st?.vol }, get busy() { return busy },
     load(list) { clips = list; draw() },
     setState(s) { st = s; draw() },
@@ -201,7 +216,7 @@ export async function pairPage(app, code) {
   document.body.classList.remove('wide')
   app.innerHTML = `<p class="kick">Fjärrkontroll</p>
     <h1>${gone ? 'Den här enheten är bortkopplad' : 'Styr quizet härifrån'}</h1>
-    <p>${gone ? 'Vill du styra igen? Visa en ny kod på datorn och koppla på nytt.' : 'Öppna Kör quiz på datorn och tryck på <b>📱 Koppla platta</b>. Där står koden.'}</p>
+    <p>${gone ? 'Vill du styra igen? Visa en ny kod på datorn och koppla på nytt.' : 'Öppna Kör quiz på datorn och tryck på <b>Meny</b> och sedan <b>Visa kod</b>. Där står koden.'}</p>
     ${s && !gone ? `<a class="pri btn" href="/?vard&quiz=${encodeURIComponent(s.quiz)}">Fortsätt styra ${esc(s.title || 'quizet')}</a>` : ''}
     <form id="pf"><label for="pc">Koden från datorn</label>
       <input id="pc" class="pcode" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" value="${esc(code || '')}" required>

@@ -1,0 +1,93 @@
+// Den gula knappen i Kör quiz: räknar ut vad som är nästa steg just nu.
+// Här finns bara reglerna, ingen koppling till skärmen eller databasen, så att de går att läsa uppifrån och ner.
+//
+// c beskriver läget:
+//   view    'scen' eller 'ratt' (vilken flik värden har framme)
+//   mode    vad storbilden visar: lobby, slide, status, scores, reveal, grading, podium, camera
+//   slides  [{ kind, name, type, q, r }]  q = frågan på slajden, r = rundan den hör till
+//   i       slajden som syns (eller är förberedd när storbilden visar något annat)
+//   rounds  [{ id, name, solo, status }]
+//   qs      [{ id, nr, label, r, left, shown, done }]  left = orättade svar, shown = avslöjad, done = avslöjad och rättad
+//   sel     frågan som är vald i rättningen (id)
+//   doubts  hur många tveksamma svar den har
+//   buzz    { open, turn, right, all }  spaken på frågan som syns, eller null
+//   media   { kind, name } ljud eller video på slajden som inte har spelats än, eller null
+//   ready   { n, of } hur många lag som är klara
+//   over    tiden är ute på frågan som syns
+//
+// Svaret: { label, sub, act, d } där act och d blir knappens data-act och data-*. Utan act går den inte att trycka på.
+// { judge: true } betyder att knappen delas i Rätt och Fel.
+const thing = r => r.solo ? 'frågan' : 'rundan'
+const ref = r => r.solo ? r.name.toLowerCase() : r.name
+
+export function nextStep(c) {
+  const { slides, rounds, qs, i, mode } = c
+  const qsOf = r => qs.filter(q => q.r === r)
+  const open = rounds.find(r => r.status === 'open')
+  const closedQs = qs.filter(q => q.r.status === 'closed'), ended = rounds.length > 0 && rounds.every(r => r.status === 'closed')
+  const allShown = ended && qs.every(q => q.done)
+  const close = r => ({ label: `Stäng ${thing(r)}`, sub: c.over ? 'Tiden är ute' : !c.ready?.of ? 'Lagens svar låses' : c.ready.n >= c.ready.of ? 'Alla lag är klara' : `${c.ready.n} av ${c.ready.of} lag är klara`, act: 'close', d: { r: r.id, now: 1 } })
+  const scores = { label: 'Visa ställningen', sub: 'Alla frågor är avslöjade', act: 'display', d: { m: 'scores' } }
+  const grade = () => { const q = closedQs.find(q => !q.done); return { label: qs.some(q => q.shown) ? 'Fortsätt rätta' : 'Börja rätta', sub: q ? `Fråga ${q.nr} av ${qs.length}` : '', act: 'view', d: { v: 'ratt' } } }
+
+  // ---------- Rättningen ----------
+  if (c.view === 'ratt') {
+    const back = sub => ({ label: 'Tillbaka till scenen', sub, act: 'view', d: { v: 'scen' } })
+    if (!closedQs.length) return back('Inget att rätta än')
+    const q = qs.find(q => q.id === c.sel), go = q => ({ label: `Rätta fråga ${q.nr}`, sub: q.label, act: 'gsel', d: { q: q.id } })
+    if (!ended) {   // kvällen pågår: rätta utan att något syns för lagen
+      if (q?.r.status === 'closed' && q.left) return { label: 'Godkänn poängen', sub: 'Storbilden ändras inte', act: 'accept', d: { q: q.id, r: q.r.id } }
+      const n = closedQs.find(q => q.left)
+      return n ? go(n) : back('Allt hittills är rättat')
+    }
+    if (q && !q.done) return {
+      label: q.left ? 'Godkänn och avslöja' : 'Avslöja',
+      sub: q.left && c.doubts ? `Kolla ${c.doubts} ${c.doubts === 1 ? 'tveksamt' : 'tveksamma'} först` : 'Visas på storbilden direkt', act: 'reveal', d: { q: q.id } }
+    const n = qs.slice(qs.indexOf(q) + 1).find(q => !q.done) || qs.find(q => !q.done)
+    return n ? go(n) : scores
+  }
+
+  // ---------- Scenen, när storbilden visar något annat än presentationen ----------
+  const s = slides[i], later = r => slides.some((x, k) => k > i && x.kind === 'question' && x.r === r)
+  if (mode !== 'slide') {
+    if (mode === 'camera') return { label: 'Stäng kameran', sub: `Tillbaka till ${c.back}`, act: 'camback', d: {} }
+    if (mode === 'podium') return { label: 'Kvällen är klar', sub: 'Tack för ikväll!' }
+    if (allShown) return mode === 'scores' ? { label: 'Visa prispallen', sub: 'Dags för vinnarna', act: 'display', d: { m: 'podium' } } : scores
+    if (ended && ['grading', 'reveal'].includes(mode)) return grade()
+    if (slides.length) return mode === 'lobby' && rounds.every(r => r.status === 'draft') && i === 0
+      ? { label: 'Starta kvällen', sub: 'Visar första slajden', act: 'display', d: { m: 'slide' } }
+      : { label: `Visa slajd ${i + 1}`, sub: 'Tillbaka till presentationen', act: 'display', d: { m: 'slide' } }
+    // Ett quiz utan presentation: rundorna öppnas och stängs härifrån
+    const next = rounds.find(r => r.status === 'draft')
+    if (open) return close(open)
+    if (next) return { label: `Öppna ${thing(next)}`, sub: next.name, act: 'open', d: { r: next.id } }
+    return ended ? grade() : { label: 'Inga frågor än', sub: 'Bygg quizet i presentationen' }
+  }
+
+  // ---------- Scenen med presentationen ----------
+  if (s?.r?.status === 'draft' && s.kind !== 'slide') {
+    if (open) return { label: `Stäng ${ref(open)}`, sub: `Då öppnas ${ref(s.r)}`, act: 'close', d: { r: open.id, now: 1 } }
+    return { label: `Öppna ${thing(s.r)}`, sub: s.r.name, act: 'open', d: { r: s.r.id } }
+  }
+  if (s?.q && s.r.status === 'open') {
+    const b = c.buzz
+    if (b) {
+      if (b.turn) return { judge: true }
+      if (!c.over && !b.right) {
+        if (!b.open) return { label: 'Släpp spaken', sub: 'När du har läst klart', act: 'bzrel', d: { q: s.q.id } }
+        if (!b.all) return { label: 'Väntar på ett drag', sub: 'Spaken är fri', wait: true }
+      }
+    } else if (c.media && !c.over) return { label: c.media.kind === 'video' ? 'Spela videon' : 'Spela ljudet', sub: c.media.name, act: 'mplay', d: {} }
+  }
+  if (open && !later(open)) return close(open)
+  const n = slides[i + 1]
+  if (n) return n.kind === 'question'
+    ? { label: `Visa fråga ${n.q?.nr ?? ''}`.trim(), sub: n.type, act: 'slide', d: { n: i + 1 } }
+    : { label: 'Nästa slajd', sub: n.kind === 'round' ? `Rundstart: ${n.name}` : n.name, act: 'slide', d: { n: i + 1 } }
+  if (allShown) return scores
+  if (ended) return grade()
+  // Sista slajden, men någon fråga har aldrig visats
+  const k = slides.findIndex(x => x.kind === 'question' && x.r?.status === 'draft')
+  if (k >= 0) return { label: `Visa fråga ${slides[k].q?.nr ?? ''}`.trim(), sub: 'Den har inte visats än', act: 'slide', d: { n: k } }
+  return { label: 'Sista slajden', sub: '' }
+}

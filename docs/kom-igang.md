@@ -203,3 +203,13 @@ Ingen migration behövs. En fråga som inte ligger under en rundstart är sin eg
 Hör några frågor ihop, till exempel en kakafoni, lägger du en **rundstart** före dem. Då har lagen alla rundans frågor framme samtidigt, som förut. Rundan slutar vid nästa rundstart, eller vid den första frågan där du bockar ur **Hör till rundan** i panelen till höger.
 
 Frågorna heter Fråga 1, 2, 3 och så vidare genom hela quizet, oavsett rundor. Numren räknas om när du flyttar en slajd och är samma i presentationen, på storbilden, i mobilerna och i rättningen (`src/numbers.js`). Gamla presentationer får de nya numren första gången de öppnas.
+
+## Lugnare Kör quiz
+
+Ingen migration behövs. Kör quiz har fått ett nytt upplägg, samma på dator, surfplatta och mobil. Det ersätter spalterna och flikarna som beskrivs längre upp.
+
+- **Den gula knappen** visar alltid nästa steg: Starta kvällen, Visa fråga 2, Spela ljudet, Stäng frågan, Börja rätta och så vidare till prispallen. **Mellanslag** trycker på den, även i storbildsfönstret. Reglerna finns i `src/nextstep.js`. Gult betyder nästa steg, rött fel eller farligt, grönt klart.
+- **Ångra** syns i åtta sekunder när du har stängt en fråga eller runda, eller bedömt ett drag i spaken (tangent **Z**). Därför frågar den gula knappen inte "Säker?".
+- **Scenen** visar storbilden, vad som kommer härnäst, dina anteckningar och hur det går för lagen. Tryck på ett lag för att flytta någon eller låsa upp flaggan.
+- **Rättning** tar en fråga i taget med de tveksamma svaren överst. Orättade svar hindrar aldrig nästa fråga från att öppnas. Rättar du under kvällen syns inget för lagen förrän du avslöjar. **Avslöja redan nu** visar en fråga direkt.
+- **Meny** har det du sällan behöver: öppna storbilden, koppla en platta (**Visa kod**), QR-koden, öppna en runda igen, byta quiz, testläge och nollställning. Knappen med solen eller månen byter mellan mörkt och ljust.
