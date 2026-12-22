@@ -151,7 +151,8 @@ export const QTYPES = [
   ['sld', '🎚️', 'Reglage', 'Laget gissar ett tal, t.ex. ett årtal, på ett reglage'],
   ['pin', '📍', 'Fäst svar', 'Laget sätter en nål på en bild, t.ex. en karta'],
   ['brain', '💡', 'Kasta in', 'Laget kastar in hur många förslag som helst, t.ex. artisterna i kakafonin. En poäng per träff'],
-  ['buzz', '⚡', 'Snabbhet', 'Snabbast vinner: kaptenen drar i spaken när ni släpper den. Ropa ut eller skriv först']]
+  ['buzz', '⚡', 'Snabbhet', 'Snabbast vinner: kaptenen drar i spaken när ni släpper den. Ropa ut eller skriv först'],
+  ['live', '🎤', 'Live', 'Karaoke och andra lekar på scenen: ni skriver frågan på plats och kan ge bonus till laget som var uppe']]
 export const ORD_MAX = 10, BRAIN_MAX = 50
 export const SEG_MAX_ROWS = 10, SEG_MAX_COLS = 4
 // Sant/falskt är ett flerval med två fasta alternativ, så lagen och rättningen behandlar det som flerval
@@ -165,6 +166,7 @@ export const blankQ = (kind = 'text', label = '') => kind === 'mc'
   : kind === 'ord' ? { kind: 'ord', label, fields: [], options: [], facit: '', items: ['', '', ''], all: false }
   : kind === 'brain' ? { kind: 'brain', label, fields: [], options: [], facit: '', items: ['', '', ''], max: '', bonus: 1 }
   : kind === 'buzz' ? { kind: 'buzz', label, fields: [], options: [], facit: '', answer: '', mode: 'shout', pts: 1 }
+  : kind === 'live' ? { kind: 'live', label, fields: [], options: [], facit: '', bonus: 2 }
   : kind === 'seg' ? segFix({ kind: 'seg', label, fields: [], options: [], cols: ['Artist', 'Låt'], rows: 8, any: true, facit: [] })
   : { kind: 'text', label, fields: ['Svar'], facit: [''], options: [] }
 // Segment: se till att facit är ett rutnät med rätt antal rader och kolumner
@@ -204,6 +206,11 @@ export function deckToQuiz(q) {
     return { kind: 'text', label: q.label, fields: ['Svar'], options: [], facit: [String(q.answer || '').trim()],
       layout: { buzz: { mode: q.mode === 'write' ? 'write' : 'shout', pts: String(q.pts ?? '').trim() !== '' && Number.isFinite(p) ? p : 1 } } }
   }
+  if (q.kind === 'live') {
+    // Livefråga: rubriken är det enda lagen ser tills värdarna skickar frågan under kvällen
+    const b = Number(String(q.bonus ?? '').trim().replace(',', '.'))
+    return { kind: 'text', label: q.label, fields: ['Svar'], options: [], facit: [''], live: { bonus: Number.isFinite(b) ? b : 0 } }
+  }
   if (q.kind === 'ord') {
     const items = (q.items || []).map(x => String(x).trim()).filter(Boolean)
     return { kind: 'text', label: q.label, fields: items.map((_, i) => String(i + 1)), facit: items, options: shuffled(items), layout: { order: true, all: !!q.all } }
@@ -240,11 +247,25 @@ export function setKind(s, kind) {
   if (kind === 'round' && empty) s.items.push(titleItem())
 }
 
+// Livefrågan: när den är skickad byts rubriken på slajden mot frågan, och alternativen läggs till.
+// live: { label, options } från databasen, eller null om frågan inte är skickad (då visas slajden som den är).
+export function liveSlide(s, live) {
+  if (!s || !live?.label) return s
+  const opts = (live.options || []).filter(Boolean), n = live.label.length
+  const items = (s.items || []).filter(it => it.bind !== 'options').map(it => ({ ...it }))
+  let it = items.find(x => x.bind === 'label')
+  if (!it) items.push(it = labelItem(false))
+  delete it.runs; delete it.rot
+  Object.assign(it, { text: live.label, x: 6, w: 88, y: opts.length ? 16 : 24, h: opts.length ? 34 : 56, size: n > 160 ? 3 : n > 80 ? 3.8 : 5 })
+  if (opts.length) items.push({ ...optItem(), y: 52, h: 42, text: opts.map((o, k) => `${'ABCDEF'[k]}. ${o}`).join('\n'), color: it.color, font: it.font })
+  return { ...s, items }
+}
+
 // Uppdatera de kopplade texterna på alla slajdar
 export function applyBinds(deck) {
   for (const s of deck.slides) for (const it of s.items) {
     if (!it.bind) continue
-    if (it.bind === 'label' && s.q) retext(it, s.q.label || 'Skriv frågan i panelen till höger')
+    if (it.bind === 'label' && s.q) retext(it, s.q.label || (s.q.kind === 'live' ? 'Skriv rubriken i panelen till höger' : 'Skriv frågan i panelen till höger'))
     if (it.bind === 'options' && s.q) retext(it, s.q.kind === 'tf' ? 'Sant eller falskt?' : s.q.kind === 'mc' ? s.q.options.filter(o => o.trim()).map((o, k) => `${'ABCDEF'[k]}. ${o}`).join('\n') : '')
     if (it.bind === 'nr') retext(it, s.kind === 'question' && s.ref?.n ? `Fråga ${s.ref.n}` : 'Fråga')
     if (it.bind === 'title' && s.kind === 'round') retext(it, s.title || 'Rundans namn')
@@ -290,7 +311,8 @@ export function slidesFromQuiz(rounds) {
       const s = blankSlide('question')
       const label = stripNo(q.label)
       const nc = q.layout?.cols?.length || 1
-      s.q = q.layout?.pin ? { kind: 'pin', label, fields: [], options: [], facit: '', img: q.layout.pin.img, ar: q.layout.pin.ar, x: q.facit[0], y: q.facit[1], green: q.facit[2], yellow: q.facit[3] }
+      s.q = q.live ? { ...blankQ('live', q.live.title || label), bonus: q.live.bonus ?? 0 }
+        : q.layout?.pin ? { kind: 'pin', label, fields: [], options: [], facit: '', img: q.layout.pin.img, ar: q.layout.pin.ar, x: q.facit[0], y: q.facit[1], green: q.facit[2], yellow: q.facit[3] }
         : q.layout?.slider ? { kind: 'sld', label, fields: [], options: [], facit: '', ...q.layout.slider, answer: q.facit[0], green: q.facit[1], yellow: q.facit[2] }
         : q.layout?.order ? { kind: 'ord', label, fields: [], options: [], facit: '', items: [...q.facit], all: !!q.layout.all }
         : q.layout?.buzz ? { kind: 'buzz', label, fields: [], options: [], facit: '', answer: q.facit[0] || '', mode: q.layout.buzz.mode, pts: q.layout.buzz.pts ?? 1 }

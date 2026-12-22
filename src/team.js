@@ -6,12 +6,12 @@ import { numberQuestions, revealedQuestion, findRevealed } from './numbers.js'
 import { fx, linesTxt, isOrd, isSld, isPin, isBrain, isBuzz, brainBonus, norm, sldFmt } from './grade.js'
 import { answerHTML, fullPoints } from './facit.js'
 import { fetchBuzz, listenBuzz, buzzInfo, fmtMs } from './buzz.js'
-import { showSlideIn } from './slides.js'
+import { showSlideIn, liveSlide } from './slides.js'
 import { flagSVG, flagOf, sameFlag, patternInfo, FLAG_COLORS, FLAG_PATTERNS, FLAG_EMOJI_GROUPS } from './flag.js'
 import { fetchTimers, timerState, secsLeft, fmtSecs } from './timer.js'
 import { reactionBar } from './reactions.js'
 import { installCard, installLink } from './install.js'
-import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, sldSnap, MEMBER_COLORS, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML, leverHTML, queueHTML } from './qcards.js'
+import { cardHTML, isIdle, optsHTML, ordHTML, sldHTML, pinHTML, sldSnap, MEMBER_COLORS, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML, leverHTML, queueHTML } from './qcards.js'
 
 // Telefonen kommer ihåg vilket lag den är med i, så att man hamnar rätt även om fliken stängs,
 // sidan laddas om eller man öppnar Quizahoy från hemskärmen.
@@ -169,6 +169,7 @@ function teamView(app, me, user) {
   async function loadDisplay() {
     const { data } = await sb.rpc('public_display', { p_quiz_code: S.code })
     if (data?.mode === 'reveal') data.qid = await revealedQuestion(data.quiz_id)
+    if (data) data.slide = liveSlide(data.slide, data.live)
     S.display = data
   }
   // De andra lagens flaggor, så att kaptenen kan få en knuff om flaggan redan är tagen
@@ -234,7 +235,7 @@ function teamView(app, me, user) {
     const show = r.status === 'open' ? [r] : S.rounds.filter(x => x.status === 'closed')
     const [{ data: all }, { data: qs }] = await Promise.all([
       sb.from('questions').select('id, round_id, position').in('round_id', S.rounds.map(x => x.id)),
-      sb.from('questions').select('id, round_id, position, kind, label, fields, options, layout, revealed_at').in('round_id', show.map(x => x.id))
+      sb.from('questions').select('id, round_id, position, kind, label, fields, options, layout, live, revealed_at').in('round_id', show.map(x => x.id))
     ])
     const nrs = Object.fromEntries(numberQuestions(S.rounds, all || []).map(q => [q.id, q.nr]))
     S.questions = (qs || []).map(q => ({ ...q, nr: nrs[q.id] })).sort((a, b) => a.nr - b.nr)
@@ -438,6 +439,19 @@ function teamView(app, me, user) {
   }
 
   const buildCard = q => cardHTML(q, qlabel(q))
+  // Livefrågan: när värdarna skickar den (eller tar tillbaka den) byts just det kortet ut, så att den som
+  // skriver på en annan fråga i rundan inte störs. Ändras bara texten byts bara rubriken.
+  function liveCard(q) {
+    const card = $(`c-${q.id}`); if (!q.live || !card) return
+    if (card.classList.contains('livewait') === isIdle(q) && (isIdle(q) || !!card.querySelector('.opts') === (q.kind === 'mc'))) {
+      const el = card.querySelector('.ql'); if (el.textContent !== qlabel(q)) el.textContent = qlabel(q)
+      return
+    }
+    const now = card.classList.contains('now')
+    card.outerHTML = buildCard(q)
+    const neu = $(`c-${q.id}`); neu.classList.toggle('now', now)
+    if (!isIdle(q)) { neu.classList.add('livenew'); neu.scrollIntoView({ behavior: 'smooth', block: 'center' }); vibb() }
+  }
 
   // Räkna ut lagets flervalssvar på samma sätt som databasen gör när rundan stängs
   function mcResult(q) {
@@ -479,7 +493,7 @@ function teamView(app, me, user) {
     drawSlide()
     const r = current()
     if (!r) return
-    if (r.status === 'open') S.questions.forEach(updateCard)
+    if (r.status === 'open') S.questions.forEach(q => { liveCard(q); updateCard(q) })
     else {
       const el = $('summary'); if (!el) return
       let top = ''
@@ -523,7 +537,8 @@ function teamView(app, me, user) {
       const oldKey = el.querySelector('.reveal')?.dataset.k, newKey = (() => { const t = document.createElement('div'); t.innerHTML = top; return t.querySelector('.reveal')?.dataset.k })()
       if (oldKey && oldKey === newKey) top = el.querySelector('.reveal').outerHTML
       // Senaste rundan först, sedan de tidigare frågorna med den nyaste överst
-      const latest = S.questions.filter(q => q.round_id === r.id), older = S.questions.filter(q => q.round_id !== r.id).reverse()
+      const asked = S.questions.filter(q => !isIdle(q))   // en livefråga som bara gav poäng har inget svar att visa
+      const latest = asked.filter(q => q.round_id === r.id), older = asked.filter(q => q.round_id !== r.id).reverse()
       const answer = q => {
         let txt = 'Blankt'
         if (isBuzz(q) && q.layout.buzz.mode !== 'write') {

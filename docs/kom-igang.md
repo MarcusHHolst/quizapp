@@ -213,3 +213,19 @@ Ingen migration behövs. Kör quiz har fått ett nytt upplägg, samma på dator,
 - **Scenen** visar storbilden, vad som kommer härnäst, dina anteckningar och hur det går för lagen. Tryck på ett lag för att flytta någon eller låsa upp flaggan.
 - **Rättning** tar en fråga i taget med de tveksamma svaren överst. Orättade svar hindrar aldrig nästa fråga från att öppnas. Rättar du under kvällen syns inget för lagen förrän du avslöjar. **Avslöja redan nu** visar en fråga direkt.
 - **Meny** har det du sällan behöver: öppna storbilden, koppla en platta (**Visa kod**), QR-koden, öppna en runda igen, byta quiz, testläge och nollställning. Knappen med solen eller månen byter mellan mörkt och ljust.
+
+## Livefrågan och bonuspoäng
+
+`supabase/migrations/032_livefraga_och_bonus.sql` ska köras **innan** koden publiceras.
+
+**🎤 Live** är för det som händer på plats: karaoke, limbo, armbrytning. Hemma skriver ni bara en rubrik ("Karaoke") och hur stor bonus laget som går upp ska få. Under kvällen visar storbilden rubriken, och i Kör quiz får ni en ruta där ni:
+
+1. trycker på lagen som är uppe och ger dem bonusen med ett tryck,
+2. skriver frågan på plats, som **Skriv svar** eller **Flerval**. Den ena kan skriva frågan på datorn medan den andra skriver facit på plattan,
+3. trycker **Skicka frågan**. Först då syns den för lagen, och alla lag svarar, även de som var uppe.
+
+Facit får vara tomt och fyllas i senare, även i rättningen. **Ta tillbaka frågan** tar bort den och lagens svar. Blir det ingen fråga väljer ni **Bara poäng**. Har slajden en timer startar den när frågan skickas.
+
+**+ Bonus** finns vid varje lag i Kör quiz, hela kvällen. Välj ½–10 poäng, så firas laget på storbilden och poängen räknas in direkt. Ångra finns i åtta sekunder, och tidigare bonusar går att ta bort i samma ruta. **Nollställ** tar bort bonusarna och tömmer livefrågorna.
+
+Utkastet ligger i en tabell som bara värdarna når (`live_state`), så ingen kan smygtitta. Koden finns i `src/live.js`.

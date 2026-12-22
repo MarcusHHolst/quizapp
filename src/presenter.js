@@ -256,7 +256,8 @@ export async function presenterView(app, quiz, user) {
     if (s) showSlideIn(el.querySelector('.mslide'), s, { animate: false, simple: true })
     if (card) {
       const q = s.q
-      if (q.kind === 'pin') { const z = { ...deckToQuiz(structuredClone(q)), id: 'pv' }; $('o-pv').innerHTML = q.img ? pinHTML(z, [], { me: 'pv', nameOf: () => '', colorOf: () => '' }) : ''; $('s-pv').textContent = EMPTY_PIN; $('b-pv').innerHTML = '<button class="pri">➕ Lägg ett förslag</button>' }
+      if (q.kind === 'live') { /* kortet är klart: inget att svara på förrän frågan skickas */ }
+      else if (q.kind === 'pin') { const z = { ...deckToQuiz(structuredClone(q)), id: 'pv' }; $('o-pv').innerHTML = q.img ? pinHTML(z, [], { me: 'pv', nameOf: () => '', colorOf: () => '' }) : ''; $('s-pv').textContent = EMPTY_PIN; $('b-pv').innerHTML = '<button class="pri">➕ Lägg ett förslag</button>' }
       else if (q.kind === 'sld') { const z = { ...deckToQuiz(structuredClone(q)), id: 'pv' }; $('o-pv').innerHTML = sldHTML(z, [], { me: 'pv', nameOf: () => '', colorOf: () => '' }); $('s-pv').textContent = EMPTY_SLD; $('b-pv').innerHTML = '<button class="pri">➕ Lägg ett förslag</button>' }
       else if (q.kind === 'ord') { const z = deckToQuiz(structuredClone(q)); $('o-pv').innerHTML = ordHTML({ id: 'pv' }, z.options, false); $('s-pv').textContent = EMPTY_ORD }
       else if (q.kind === 'buzz') { $('lv-pv').innerHTML = leverHTML({ qid: 'pv', state: 'ready', big: 'DRA!', msg: '⚡ <b>Spaken är fri!</b> Så här ser kaptenen den. Resten av laget ser den grå.' }); if (q.mode === 'write') $('s-pv').textContent = EMPTY_TEXT }
@@ -380,8 +381,8 @@ export async function presenterView(app, quiz, user) {
         ${groupBox(s, dis)}
         <label>Typ av fråga</label>
         <div class="qtypes">${QTYPES.map(([v, ic, l, d]) => `<button class="${q.kind === v ? 'on' : ''}" data-a="qkind" data-v="${v}" title="${d}" aria-pressed="${q.kind === v}" ${dis}><span class="qic">${ic}</span>${l}</button>`).join('')}</div>
-        <label for="pl">Frågan <span class="mut">(syns också i mobilen)</span></label>
-        <textarea id="pl" data-f="label" rows="2" placeholder="Vem sjöng Euphoria?" ${dis}>${esc(q.label)}</textarea>
+        <label for="pl">${q.kind === 'live' ? 'Rubrik' : 'Frågan'} <span class="mut">(syns också i mobilen)</span></label>
+        <textarea id="pl" data-f="label" rows="${q.kind === 'live' ? 1 : 2}" placeholder="${q.kind === 'live' ? 'Karaoke' : 'Vem sjöng Euphoria?'}" ${dis}>${esc(q.label)}</textarea>
         ${q.kind === 'text' ? `
           <label>Rätt svar${q.fields.length > 1 ? ' per fält' : ''}</label>
           ${q.fields.map((f, i) => `<div class="frow">
@@ -410,6 +411,10 @@ export async function presenterView(app, quiz, user) {
             <label><span class="sdot g"></span>Hel poäng inom ± <input data-f="sl" data-p="green" value="${esc(q.green)}" inputmode="decimal" ${dis}></label>
             <label><span class="sdot y"></span>Halv poäng inom ± <input data-f="sl" data-p="yellow" value="${esc(q.yellow)}" inputmode="decimal" ${dis}></label></div>
           <div id="sldhint"></div>`
+        : q.kind === 'live' ? `
+          <div class="sldset"><label>🎤 Bonus till laget som går upp <input data-f="bset" data-p="bonus" value="${esc(q.bonus)}" inputmode="decimal" ${dis}> p</label></div>
+          <p class="mut">Frågan skriver ni under kvällen. I Kör quiz väljer ni vilka lag som är uppe, ger bonusen med ett tryck och skriver frågan medan de håller på. Den går att göra som skriv svar eller flerval, och lagen ser den först när ni trycker Skicka frågan.</p>
+          <p class="mut">Blir det ingen fråga går det bra att bara dela ut poäng. Skriv 0 om det inte ska vara någon bonus.</p>`
         : q.kind === 'buzz' ? `
           <label>Hur svarar laget?</label>
           <div class="tfpick bzpick">${[['shout', '🗣️ Ropa ut', 'Kaptenen drar, laget ropar svaret. Ni trycker Rätt eller Fel i Kör quiz.'], ['write', '✍️ Skriv först', 'Laget skriver och låser svaret, sedan drar kaptenen. Appen rättar i dragordning.']].map(([v, l, d]) =>
@@ -464,7 +469,7 @@ export async function presenterView(app, quiz, user) {
         <div class="tmrset"><label class="chk"><input type="checkbox" data-f="timeron" ${s.timer ? 'checked' : ''}> ⏱️ Timer på frågan</label>
           ${s.timer ? `<div class="tmrpick">${[20, 30, 45, 60, 90, 120].map(v => `<button class="${Number(s.timer) === v ? 'on' : ''}" data-a="tmrsec" data-v="${v}">${v < 60 ? v + ' s' : v % 60 ? `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}` : v / 60 + ' min'}</button>`).join('')}
             <label>eller <input type="number" min="5" max="3600" step="5" data-f="timer" value="${Number(s.timer)}" aria-label="Sekunder"> s</label></div>
-          <p class="mut">Timern startar när frågan visas på storbilden. När tiden är slut låses frågan: lagets låsta svar, annars majoriteten, annars kaptenens och sist styrmannens. Skeppsklockan slår två slag.${s.ref?.g ? '' : ' Sedan stängs frågan av sig själv.'}</p>`
+          <p class="mut">Timern startar när ${q.kind === 'live' ? 'ni skickar frågan' : 'frågan visas på storbilden'}. När tiden är slut låses frågan: lagets låsta svar, annars majoriteten, annars kaptenens och sist styrmannens. Skeppsklockan slår två slag.${s.ref?.g ? '' : ' Sedan stängs frågan av sig själv.'}</p>`
           : `<p class="mut">Ingen timer. Frågan är öppen tills du stänger ${s.ref?.g ? 'rundan' : 'den'}.</p>`}</div>`
     }
     $('panel').innerHTML = `

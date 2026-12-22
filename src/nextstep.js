@@ -12,6 +12,8 @@
 //   doubts  hur många tveksamma svar den har
 //   buzz    { open, turn, right, all }  spaken på frågan som syns, eller null
 //   media   { kind, name } ljud eller video på slajden som inte har spelats än, eller null
+//   live    { sent, none, missing } livefrågan som syns, eller null. missing = det som saknas innan den går att skicka
+//   nofacit frågan som är vald i rättningen har inget facit än (bara livefrågor)
 //   ready   { n, of } hur många lag som är klara
 //   over    tiden är ute på frågan som syns
 //
@@ -26,7 +28,7 @@ export function nextStep(c) {
   const open = rounds.find(r => r.status === 'open')
   const closedQs = qs.filter(q => q.r.status === 'closed'), ended = rounds.length > 0 && rounds.every(r => r.status === 'closed')
   const allShown = ended && qs.every(q => q.done)
-  const close = r => ({ label: `Stäng ${thing(r)}`, sub: c.over ? 'Tiden är ute' : !c.ready?.of ? 'Lagens svar låses' : c.ready.n >= c.ready.of ? 'Alla lag är klara' : `${c.ready.n} av ${c.ready.of} lag är klara`, act: 'close', d: { r: r.id, now: 1 } })
+  const close = r => ({ label: `Stäng ${thing(r)}`, sub: c.over ? 'Tiden är ute' : c.live?.none && !c.live.sent ? 'Bara poäng, ingen fråga' : !c.ready?.of ? 'Lagens svar låses' : c.ready.n >= c.ready.of ? 'Alla lag är klara' : `${c.ready.n} av ${c.ready.of} lag är klara`, act: 'close', d: { r: r.id, now: 1 } })
   const scores = { label: 'Visa ställningen', sub: 'Alla frågor är avslöjade', act: 'display', d: { m: 'scores' } }
   const grade = () => { const q = closedQs.find(q => !q.done); return { label: qs.some(q => q.shown) ? 'Fortsätt rätta' : 'Börja rätta', sub: q ? `Fråga ${q.nr} av ${qs.length}` : '', act: 'view', d: { v: 'ratt' } } }
 
@@ -34,6 +36,7 @@ export function nextStep(c) {
   if (c.view === 'ratt') {
     const back = sub => ({ label: 'Tillbaka till scenen', sub, act: 'view', d: { v: 'scen' } })
     if (!closedQs.length) return back('Inget att rätta än')
+    if (c.nofacit) return { label: 'Skriv facit först', sub: 'Eller sätt poängen själv' }
     const q = qs.find(q => q.id === c.sel), go = q => ({ label: `Rätta fråga ${q.nr}`, sub: q.label, act: 'gsel', d: { q: q.id } })
     if (!ended) {   // kvällen pågår: rätta utan att något syns för lagen
       if (q?.r.status === 'closed' && q.left) return { label: 'Godkänn poängen', sub: 'Storbilden ändras inte', act: 'accept', d: { q: q.id, r: q.r.id } }
@@ -78,6 +81,9 @@ export function nextStep(c) {
         if (!b.all) return { label: 'Väntar på ett drag', sub: 'Spaken är fri', wait: true }
       }
     } else if (c.media && !c.over) return { label: c.media.kind === 'video' ? 'Spela videon' : 'Spela ljudet', sub: c.media.name, act: 'mplay', d: {} }
+    const L = c.live
+    if (L && !L.sent && !L.none) return L.missing ? { label: 'Väntar på frågan', sub: L.missing, wait: true }
+        : { label: 'Skicka frågan', sub: s.q.draft, act: 'lsend', d: { q: s.q.id } }
   }
   if (open && !later(open)) return close(open)
   const n = slides[i + 1]
