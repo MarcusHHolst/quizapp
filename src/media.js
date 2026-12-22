@@ -73,6 +73,7 @@ export async function listMedia() {
 export const renameMedia = (id, name) => rpc('media_rename', { p_id: id, p_name: name })
 // Mappar i biblioteket. De sorterar bara listan, filerna ligger kvar på samma adress.
 export const saveFolder = (id, name, parent = null) => rpc('media_folder_save', { p_id: id, p_name: name, p_parent: parent })
+export const colorFolder = (id, color) => rpc('media_folder_color', { p_id: id, p_color: color })
 export const deleteFolder = id => rpc('media_folder_delete', { p_id: id })
 export const moveMedia = (files, folders, to) => rpc('media_move', { p_files: files, p_folders: folders, p_to: to })
 // Databasen säger nej om filen används. Först därefter tas själva filen bort.

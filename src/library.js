@@ -1,12 +1,16 @@
 // Mediebiblioteket i redigeraren: en ruta med alla bilder, ljud och videor som laddats upp, i alla quiz.
 // Klicka på en fil för att använda den, eller ladda upp en ny. Filerna sköts i src/media.js.
 // Filerna kan sorteras i mappar: dra dem till en mapp, eller bocka för dem och välj mapp i listan.
+// Högerklick på en fil, en mapp eller den tomma ytan öppnar en meny.
 import { esc, nice } from './ui.js'
 import { ic, ib } from './icons.js'
-import { listMedia, renameMedia, deleteMedia, saveFolder, deleteFolder, moveMedia, MAX_MB, QUOTA } from './media.js'
+import { listMedia, renameMedia, deleteMedia, saveFolder, colorFolder, deleteFolder, moveMedia, MAX_MB, QUOTA } from './media.js'
 
 const TABS = [['all', 'Alla'], ['image', 'Bilder'], ['audio', 'Ljud'], ['video', 'Video']]
 const ACCEPT = { image: 'image/*', audio: 'audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac', video: 'video/mp4,video/webm,video/quicktime,.mp4,.m4v,.webm,.mov' }
+// Färgerna på mapparna. Namnet till vänster sparas i databasen, tomt är den vanliga grå.
+const COLORS = { rod: ['Röd', '#e0344d'], orange: ['Orange', '#e87a1d'], gul: ['Gul', '#d9a400'], gron: ['Grön', '#2f9e62'], turkos: ['Turkos', '#1799a8'], bla: ['Blå', '#3f7fe0'], lila: ['Lila', '#8f5bd6'], rosa: ['Rosa', '#dd5fa8'] }
+const tint = f => COLORS[f.color] ? ` style="--fc:${COLORS[f.color][1]}"` : ''
 const TIPS = {
   audio: 'Ljud spelas från Kör quiz på datorn, aldrig i mobilerna.',
   video: 'MP4 fungerar bäst.'
@@ -74,7 +78,7 @@ export function createLibrary({ dlg, before, onPick, onFiles, onLink }) {
     const foot = askId === f.id ? `<div class="mlask"><span>Ta bort mappen? Det som ligger i den flyttas till ${esc(where(f.parent))}.</span><button class="sec small" data-m="no">Nej</button><button class="small bad" data-m="frm">Ta bort</button></div>`
       : editId === f.id ? `<input class="mlname" value="${esc(f.name)}" maxlength="60" placeholder="Mappens namn" aria-label="Mappens namn">`
       : `<div class="mlt"><b title="${esc(f.name)}">${esc(f.name)}</b>${ib('x', 'text', 'Byt namn på mappen', { attr: 'data-m="rename"' })}${ib('x', 'trash', 'Ta bort mappen', { attr: 'data-m="del"' })}</div>`
-    return `<div class="mlcard mlfold" data-fid="${f.id}" data-to="${f.id}" draggable="${editId !== f.id}"><div class="mlface"><button class="mlpick" data-m="go" aria-label="Öppna mappen ${esc(f.name)}">${ic('folder')}</button></div>
+    return `<div class="mlcard mlfold"${tint(f)} data-fid="${f.id}" data-to="${f.id}" draggable="${editId !== f.id}"><div class="mlface"><button class="mlpick" data-m="go" aria-label="Öppna mappen ${esc(f.name)}">${ic('folder')}</button></div>
       ${foot}<small>${n === 1 ? '1 fil' : `${n} filer`}${up ? ` · i ${esc(up)}` : ''}</small></div>`
   }
   // Raden ovanför filerna: var man är, eller vad som är förbockat
@@ -116,6 +120,81 @@ export function createLibrary({ dlg, before, onPick, onFiles, onLink }) {
     files.forEach(m => { if (m.folder === f.id) m.folder = f.parent }); folders.forEach(x => { if (x.parent === f.id) x.parent = f.parent })
     folders = folders.filter(x => x !== f); say(`Mappen ${f.name} är borttagen. Filerna finns kvar.`); drawGrid()
   }
+  // ---------- Högerklicksmenyn ----------
+  // Ser ut som menyn för slajdens innehåll (.ctx), men ligger i rutan eftersom den är överst på sidan
+  let menu = null   // { el, id, fid }  filen eller mappen som menyn gäller, eller inget av dem för den tomma ytan
+  const closeMenu = () => { menu?.el.remove(); menu = null }
+  const row = (c, text, more = '') => `<button data-c="${c}" role="menuitem"${more}>${text}</button>`
+  function openMenu(x, y, id, fid) {
+    closeMenu()
+    const m = files?.find(z => z.id === id), many = m && sel.has(id) && sel.size > 1
+    const html = many ? row('to', `Flytta ${sel.size} filer till…`) + row('none', 'Avmarkera')
+      : m ? row('pick', 'Använd') + (m.kind === 'audio' ? row('listen', playing === id ? 'Stoppa' : 'Lyssna') : '') + (folders ? row('mark', sel.has(id) ? 'Avmarkera' : 'Markera') + row('to', 'Flytta till…') : '')
+        + row('rename', 'Byt namn') + '<hr>' + row('del', 'Ta bort', ' class="danger"')
+      : fid ? row('go', 'Öppna') + row('sub', 'Ny undermapp') + row('upto', 'Ladda upp filer hit') + '<hr>'
+        + `<div class="mlcols" role="group" aria-label="Mappens färg">${[['', ['Ingen färg', '']], ...Object.entries(COLORS)].map(([k, [name, c]]) => `<button data-c="color" data-v="${k}" role="menuitemradio" aria-checked="${(folder(fid).color || '') === k}" aria-label="${name}" title="${name}"${c ? ` style="--fc:${c}"` : ''}></button>`).join('')}</div><hr>`
+        + row('to', 'Flytta till…') + row('rename', 'Byt namn') + row('del', 'Ta bort mappen', ' class="danger"')
+      : (folders && !searching() ? row('newf', 'Ny mapp') : '') + row('upload', 'Ladda upp filer')
+    const el = document.createElement('div')
+    el.className = 'ctx mlctx'; el.setAttribute('role', 'menu'); el.innerHTML = html
+    dlg.append(el); menu = { el, id: m?.id, fid }; place(x, y)
+  }
+  // Håll menyn innanför fönstret
+  function place(x, y) {
+    const { el } = menu, w = el.offsetWidth, h = el.offsetHeight
+    el.style.left = `${Math.max(8, Math.min(x, innerWidth - w - 8))}px`; el.style.top = `${Math.max(8, Math.min(y, innerHeight - h - 8))}px`
+    el.querySelector('button:not(:disabled)')?.focus()
+  }
+  // Andra steget i "Flytta till…": alla mappar, med undermapparna indragna
+  function menuFolders() {
+    const { el, id, fid } = menu, now = (fid ? folder(fid).parent : files.find(m => m.id === id)?.folder) || null
+    const many = !fid && sel.has(id) && sel.size > 1, r = el.getBoundingClientRect()
+    const list = (at, depth) => inside(at).filter(f => f.id !== fid).map(f => `<button data-c="move" data-v="${f.id}" role="menuitem" style="padding-left:${10 + depth * 18}px"${!many && f.id === now ? ' disabled' : ''}><span class="mlin"${tint(f)}>${ic('folder')}${esc(f.name)}</span></button>${list(f.id, depth + 1)}`).join('')
+    el.innerHTML = `<button data-c="move" data-v="" role="menuitem"${!many && !now ? ' disabled' : ''}>Alla filer (ingen mapp)</button><hr>${list(null, 0) || '<p class="mut">Det finns ingen mapp att flytta till än.</p>'}`
+    place(r.left, r.top)
+  }
+  async function setColor(f, c) {
+    const old = f.color; f.color = c || null; drawGrid()
+    try { await colorFolder(f.id, c || null) } catch (e) { f.color = old; say(nice(e)); drawGrid() }
+  }
+  function choose(b) {
+    const c = b.dataset.c, v = b.dataset.v, { id, fid } = menu, m = files?.find(x => x.id === id), f = folder(fid)
+    if (c === 'to') return menuFolders()
+    closeMenu()
+    if (c === 'move') return move(fid ? [] : sel.has(id) ? [...sel] : [id], fid ? [fid] : [], v || null)
+    if (c === 'color') return f && setColor(f, v)
+    if (c === 'mark') { if (!sel.delete(id)) sel.add(id); return drawGrid() }
+    if (c === 'sub') { goTo(fid); return act('newf') }
+    if (c === 'upto') { goTo(fid); return act('upload') }
+    if (c === 'pick') sel.clear()
+    act(c, m, f)
+  }
+  dlg.addEventListener('contextmenu', e => {
+    if (menu?.el.contains(e.target)) return e.preventDefault()
+    if (!files || !e.target.closest('#mlgrid') || e.target.closest('input[type=text],.mlname')) return   // i ett textfält är webbläsarens egen meny bättre
+    const c = e.target.closest('.mlcard'), { id, fid } = c?.dataset || {}
+    e.preventDefault(); if (fid === 'ny') return
+    // Från tangentbordet finns ingen musposition
+    const r = !e.clientX && !e.clientY && (c || $('#mlgrid')).getBoundingClientRect()
+    openMenu(r ? r.left + 20 : e.clientX, r ? r.top + 20 : e.clientY, id, fid)
+  })
+  // Ett klick bredvid stänger bara menyn, så att man inte råkar lägga en fil på slajden
+  dlg.addEventListener('click', e => {
+    if (!menu) return
+    e.stopImmediatePropagation(); e.preventDefault()
+    if (!menu.el.contains(e.target)) return closeMenu()
+    const b = e.target.closest('[data-c]'); if (b) choose(b)
+  }, true)
+  dlg.addEventListener('keydown', e => {
+    if (!menu) return
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeMenu() }
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
+    if (step) { e.preventDefault(); const all = [...menu.el.querySelectorAll('button:not(:disabled)')]; all[(all.indexOf(document.activeElement) + step + all.length) % all.length]?.focus() }
+  }, true)
+  window.addEventListener('blur', closeMenu)
+  dlg.addEventListener('scroll', e => { if (menu && !menu.el.contains(e.target)) closeMenu() }, true)
+  dlg.addEventListener('dragstart', closeMenu)
+
   function card(m) {
     const name = titleOf(m), pic = m.thumb || (m.kind === 'video' ? m.poster : m.kind === 'image' ? m.url : ''), on = playing === m.id
     const face = m.kind === 'audio' ? `<span class="mlnote">${ic('sound')}</span>` : `${pic ? `<img src="${esc(pic)}" loading="lazy" draggable="false" alt="">` : ''}${m.kind === 'video' ? `<span class="mlplay">${ic('play')}</span>` : ''}`
@@ -169,7 +248,10 @@ export function createLibrary({ dlg, before, onPick, onFiles, onLink }) {
   dlg.addEventListener('click', e => {
     if (e.target === dlg) return dlg.close()
     const b = e.target.closest('[data-m]'); if (!b) return
-    const a = b.dataset.m, m = files?.find(x => x.id === b.closest('[data-id]')?.dataset.id), f = folder(b.closest('[data-fid]')?.dataset.fid)
+    act(b.dataset.m, files?.find(x => x.id === b.closest('[data-id]')?.dataset.id), folder(b.closest('[data-fid]')?.dataset.fid), b)
+  })
+  // Det en knapp eller ett val i menyn gör, med filen eller mappen det gäller
+  function act(a, m, f, b) {
     if (a === 'close') return dlg.close()
     if (a === 'upload') return $('#mlfile').click()
     if (a === 'tab') { tab = b.dataset.v; stop(); return draw() }
@@ -192,7 +274,7 @@ export function createLibrary({ dlg, before, onPick, onFiles, onLink }) {
       say(''); askId = m.id; editId = null; drawGrid(); $('[data-m=no]')?.focus(); return
     }
     if (a === 'really') return remove(m)
-  })
+  }
   dlg.addEventListener('input', e => { if (e.target.id === 'mlfind') { find = e.target.value; drawGrid() } if (e.target.id === 'mlidle') { idle = e.target.checked; drawGrid() } })
   dlg.addEventListener('change', e => { if (e.target.id === 'mlfile') send(e.target.files)
     if (e.target.id === 'mlto') move([...sel], [], e.target.value || null)
@@ -230,7 +312,7 @@ export function createLibrary({ dlg, before, onPick, onFiles, onLink }) {
   dlg.addEventListener('dragleave', e => { if (!dlg.contains(e.relatedTarget)) dlg.classList.remove('dropping') })
   dlg.addEventListener('drop', e => { e.preventDefault(); if (drag) return; dlg.classList.remove('dropping'); send(e.dataTransfer.files) })
   dlg.addEventListener('paste', e => { if (e.clipboardData.files.length) { e.preventDefault(); send(e.clipboardData.files) } })
-  dlg.addEventListener('close', () => { stop(); dlg.classList.remove('dropping') })
+  dlg.addEventListener('close', () => { stop(); closeMenu(); dlg.classList.remove('dropping') })
   player.addEventListener('ended', () => { stop(); if (dlg.open) drawGrid() })
   return { open, get isOpen() { return dlg.open } }
 }
