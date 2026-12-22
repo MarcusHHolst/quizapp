@@ -17,7 +17,7 @@ import { FMT, baseOf, setRuns, retext, format, formatAt, wordAt, readDOM, rangeI
 import { ic, ib, tooltips } from './icons.js'
 import { GRAD, hexOf, twin, paintOf, deckColors, colorPop, widthRow, shapeGrid } from './toolbar.js'
 import './redigera.css'
-import { FONTS, TRANSITIONS, slideHTML, textBody, showSlideIn, blankSlide, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, BRAIN_MAX, textItem, setKind, applyBinds, quizFromDeck, settle, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uploadVideo, parseVideoLink, videoItem, VIDEO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
+import { EMOJI, FONTS, TRANSITIONS, slideHTML, textBody, showSlideIn, blankSlide, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, BRAIN_MAX, textItem, setKind, applyBinds, quizFromDeck, settle, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uploadVideo, parseVideoLink, videoItem, VIDEO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const round = v => Math.round(v * 100) / 100
@@ -373,7 +373,7 @@ export async function presenterView(app, quiz, user) {
     el.innerHTML = h
     grow(el.querySelector('[data-tx]'))
   }
-  const txOf = it => it.bind === 'label' && slide().q ? slide().q.label : it.bind === 'title' ? slide().title || '' : it.text || ''
+  const txOf = it => ed ? readDOM(ed.tx).text : it.bind === 'label' && slide().q ? slide().q.label : it.bind === 'title' ? slide().title || '' : it.text || ''
   const grow = (t, max = 220) => { if (t) { t.style.height = 'auto'; t.style.height = `${Math.min(max, t.scrollHeight + 4)}px` } }
   // Den utfällda rutan ligger fritt ovanpå allt, under sin knapp, och hålls innanför fönstret
   function placePop() {
@@ -1339,7 +1339,11 @@ export async function presenterView(app, quiz, user) {
       if (Date.now() - ed.at > 600) edSnap()
       ed.at = Date.now()
     })
-    tx.addEventListener('input', () => { const t = $('ipanel').querySelector('[data-tx]'); if (t && ed) { t.value = readDOM(ed.tx).text; grow(t) } })
+    tx.addEventListener('input', () => {
+      // Det man skriver direkt efter en emoji hamnar i emojins bit, men ska ha textens toning
+      tx.querySelectorAll('.em').forEach(x => { if (x.textContent.replace(EMOJI, '')) x.classList.remove('em') })
+      const t = $('ipanel').querySelector('[data-tx]'); if (t && ed) { t.value = readDOM(ed.tx).text; grow(t) }
+    })
     tx.addEventListener('blur', e => {
       // Klickar man i verktygsraden fortsätter man skriva i samma ruta
       if (!ed || toolsDown || inTools(e.relatedTarget)) return

@@ -58,7 +58,8 @@ function fxCSS(it, fade = true) {
 const inkCSS = f => `background:${paint(color(f.color, '#ffffff'), f.color2, f.ca)};-webkit-background-clip:text;background-clip:text;color:transparent;--tc:${color(f.color, '#ffffff')};`
 const hasInk = f => !!color(f.color2, '')
 // Emojier behåller sina egna färger när texten runt om har en toning
-const emo = (html, on) => on ? html.replace(/(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F)(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*/gu, m => `<span class="em">${m}</span>`) : html
+export const EMOJI = /(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F)(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*/gu
+const emo = (html, on) => on ? html.replace(EMOJI, m => `<span class="em">${m}</span>`) : html
 // Texten i en ruta eller form. Med toning är den bara så bred som orden, så att hela toningen syns.
 const txHTML = it => `<div class="tx"${hasInk(it) ? ` style="${inkCSS(it)}align-self:${{ left: 'flex-start', right: 'flex-end' }[it.align] || 'center'}"` : ''}>${textBody(it)}</div>`
 const decoOf = f => [f.underline && 'underline', f.strike && 'line-through'].filter(Boolean).join(' ') || 'none'
