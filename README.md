@@ -36,7 +36,11 @@ Markera några ord medan du skriver i en text, så gäller storlek, färg, typsn
 
 ## Mediebiblioteket
 
-Bild-, ljud- och videoknapparna i redigeraren öppnar ett bibliotek med allt som laddats upp, i alla quiz. Samma fil laddas aldrig upp två gånger, och en fil som används på en slajd går inte att ta bort. Uppladdningen finns i `src/media.js`, rutan i `src/library.js` och databasdelen i `supabase/migrations/033_mediebibliotek.sql`. En ny lagringsplats läggs till i `STORES` i `src/media.js`.
+Bild-, ljud- och videoknapparna i redigeraren öppnar ett bibliotek med allt som laddats upp, i alla quiz. Samma fil laddas aldrig upp två gånger, och en fil som används på en slajd går inte att ta bort. Uppladdningen finns i `src/media.js`, rutan i `src/library.js` och databasdelen i `supabase/migrations/033_mediebibliotek.sql`. Bilderna ligger hos Supabase (1 GB gratis). Ljud och video, upp till 200 MB per fil, ligger hos Cloudflare R2 (10 GB gratis).
+
+Framför R2 står ett litet program, en Worker: `cloudflare/media-worker.js`. Det släpper bara in värdarna, och det säger nej till nya filer vid 9 GB så att det aldrig kostar något. Ändras filen måste koden klistras in på nytt i Cloudflare (Workers & Pages, `quizahoy-media`, Edit code, Deploy). Hinken heter också `quizahoy-media` och är kopplad till programmet under namnet `BUCKET`. Lägg inte filer direkt i hinken, för då går de förbi spärren.
+
+När Kör quiz öppnas på datorn laddas quizets ljud och videor ner dit (`src/offline.js`). De ligger kvar i webbläsaren, så det går att göra hemma i förväg. Öppna Kör quiz i samma webbläsare som under kvällen och vänta tills det står att allt är nedladdat.
 
 ## Teknik
 

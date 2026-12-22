@@ -361,6 +361,8 @@ export function parseVideoLink(text) {
 }
 export const videoItem = (o = {}) => ({ type: 'video', x: 20, y: 20, w: 60, h: 60, fit: 'contain', autoplay: false, ...o })
 
+// Alla videor: egna filer har url, länkar till YouTube och Vimeo har det inte
+export const videoItems = deck => (deck?.slides || []).flatMap(s => (s.items || []).filter(i => i.type === 'video' && (i.embed || url(i.src))).map(i => ({ name: i.name, url: i.embed ? null : i.src })))
 export const videoUrls = deck => [...new Set((deck?.slides || []).flatMap(s => (s.items || []).filter(i => i.type === 'video' && url(i.src)).map(i => i.src)))]
 
 // På storbilden: byt stillbilderna mot riktiga spelare. cache: url -> lokal kopia (blob) om den hunnit laddas ner.

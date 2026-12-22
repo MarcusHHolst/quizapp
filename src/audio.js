@@ -3,6 +3,7 @@
 // ljud i webbläsaren och tar inte över något annat (Spotify spelar vidare som vanligt).
 import { esc } from './ui.js'
 import { audioClips } from './slides.js'
+import { getFile } from './offline.js'
 
 const fmt = s => !Number.isFinite(s) ? '–:––' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
@@ -32,12 +33,11 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
     } catch {}
   }
 
-  // Hämta filen helt till datorns minne. Går det inte spelas den direkt från nätet i stället.
+  // Hämta filen helt till datorn (se offline.js). Går det inte spelas den direkt från nätet i stället.
   async function fetchClip(c) {
     c.state = 'loading'; draw()
     try {
-      const r = await fetch(c.url); if (!r.ok) throw new Error(r.status)
-      c.el.src = URL.createObjectURL(await r.blob()); c.state = 'ready'
+      c.el.src = URL.createObjectURL(await getFile(c.url)); c.state = 'ready'
     } catch { if (!volumeWorks) c.el.crossOrigin = 'anonymous'; c.el.src = c.url; c.el.preload = 'auto'; c.state = 'stream' }
     draw()
   }

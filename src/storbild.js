@@ -8,6 +8,7 @@ import { pinBoardHTML } from './qcards.js'
 import { flagSVG } from './flag.js'
 import { showSlideIn, activateVideos, controlVideo, setVideoVolume, liveSlide } from './slides.js'
 import { bigScreenChrome } from './screen.js'
+import { getFile, savedFile } from './offline.js'
 import { cameraReceiver } from './camera.js'
 import { createHarbor } from './harbor.js'
 import { reactionStream } from './reactions.js'
@@ -41,6 +42,7 @@ export async function bigScreen(app, quizCode) {
       data.qid = qid
       const q = findRevealed(allQs, data); data.nr = q?.nr; data.qid = q?.id
     }
+    if (data.mode === 'slide') await takeSaved(data.slide)
     const key = JSON.stringify(data) + JSON.stringify(teamList)
     if (key === last) return
     last = key
@@ -122,12 +124,19 @@ export async function bigScreen(app, quizCode) {
 
   const stage = () => app.querySelector('.slidewrap .stage:not(.leaving)')
 
-  // Egna videor laddas ner i förväg, en i taget, så de spelar direkt och utan hack
+  // Egna videor laddas ner i förväg, en i taget, så de spelar direkt och utan hack.
+  // Oftast har Kör quiz redan laddat ner dem till datorn, och då används de filerna.
   const vcache = new Map(), vwant = new Set()
   async function cacheVideos(list) {
     const todo = (list || []).filter(u => !vwant.has(u)); if (!todo.length) return
     todo.forEach(u => vwant.add(u))
-    for (const u of todo) { try { const r = await fetch(u); if (r.ok) vcache.set(u, URL.createObjectURL(await r.blob())) } catch {} }
+    for (const u of todo) { try { const b = await getFile(u); if (!vcache.has(u)) vcache.set(u, URL.createObjectURL(b)) } catch { vwant.delete(u) } }
+  }
+  // Ligger slajdens video redan på datorn ska den spelas därifrån, även när storbilden nyss har öppnats
+  async function takeSaved(slide) {
+    for (const it of slide?.items || []) if (it.type === 'video' && it.src && !vcache.has(it.src)) {
+      const b = await savedFile(it.src); if (b && !vcache.has(it.src)) vcache.set(it.src, URL.createObjectURL(b))
+    }
   }
   // Webbläsaren låter bara video med ljud spela efter ett klick i fönstret
   function needClick() {

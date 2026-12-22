@@ -61,6 +61,8 @@ body.kor .mvolume input{width:110px;flex:none;accent-color:var(--ink);padding:0;
 .kside{display:flex;flex-direction:column;gap:16px;overflow:auto;padding:2px;min-height:0;overscroll-behavior:contain}
 .kside>section{flex:none}
 .knote{font-size:19px;line-height:1.42;white-space:pre-wrap;overflow-wrap:anywhere}
+.kdown:not(:empty){background:var(--soft);border-radius:12px;padding:12px;display:grid;gap:6px;font-size:15px}
+.kdown progress{width:100%;height:10px;accent-color:var(--grn)}
 .kside .mixer{margin:0;background:var(--soft);border-radius:12px;padding:12px}
 .kside .mixer .aplay{background:var(--card);color:var(--ink)}
 .kside .mixer .aclip.playing{border-color:var(--ink)}

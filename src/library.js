@@ -2,16 +2,15 @@
 // Klicka på en fil för att använda den, eller ladda upp en ny. Filerna sköts i src/media.js.
 import { esc, nice } from './ui.js'
 import { ic, ib } from './icons.js'
-import { listMedia, renameMedia, deleteMedia, MAX_MB } from './media.js'
+import { listMedia, renameMedia, deleteMedia, MAX_MB, QUOTA } from './media.js'
 
 const TABS = [['all', 'Alla'], ['image', 'Bilder'], ['audio', 'Ljud'], ['video', 'Video']]
 const ACCEPT = { image: 'image/*', audio: 'audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac', video: 'video/mp4,video/webm,video/quicktime,.mp4,.m4v,.webm,.mov' }
 const TIPS = {
   audio: 'Ljud spelas från Kör quiz på datorn, aldrig i mobilerna.',
-  video: 'MP4 fungerar bäst. Korta klipp i 720p tar 5–15 MB.'
+  video: 'MP4 fungerar bäst.'
 }
-const QUOTA = 1024 ** 3   // gratisutrymmet hos Supabase
-const size = b => b < 1024 ** 2 ? `${Math.max(1, Math.round(b / 1024))} kB` : b < 1024 ** 3 ? `${(b / 1024 ** 2).toFixed(b < 10 * 1024 ** 2 ? 1 : 0).replace('.', ',')} MB` : `${(b / 1024 ** 3).toFixed(2).replace('.', ',')} GB`
+const size = b => !b ? '0 MB' : b < 1024 ** 2 ? `${Math.max(1, Math.round(b / 1024))} kB` : b < 1024 ** 3 ? `${(b / 1024 ** 2).toFixed(b < 10 * 1024 ** 2 ? 1 : 0).replace('.', ',')} MB` : `${(b / 1024 ** 3).toFixed(2).replace('.', ',')} GB`
 
 // Var filen används, t.ex. "Januariquiz, slajd 4 och 7"
 const and = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} och ${a.at(-1)}`
@@ -82,13 +81,16 @@ export function createLibrary({ dlg, before, onPick, onFiles, onLink }) {
       : !files ? '<p class="mut">Hämtar biblioteket…</p>'
       : list.map(card).join('') || `<p class="mut">${find || idle ? 'Ingen fil passar in på sökningen.' : 'Här är det tomt än. Ladda upp en fil, eller dra in den hit.'}</p>`
     const big = tab === 'all' ? `Högst ${MAX_MB.image} MB per bild, ${MAX_MB.audio} MB per ljud och ${MAX_MB.video} MB per video.` : `Högst ${MAX_MB[tab]} MB per fil. ${TIPS[tab] || ''}`
-    $('#mlfoot').textContent = `${files ? `${size(used)} av 1 GB används${used > 0.8 * QUOTA ? ', snart fullt' : ''}. ` : ''}${big}`
+    // Bilderna ligger hos Supabase, nya ljud och videor hos Cloudflare. Båda är gratis upp till sin gräns.
+    const r2 = (files || []).filter(m => m.store === 'r2').reduce((s, m) => s + Number(m.size), 0)
+    const room = (label, n, max, txt) => `${label}: ${size(n)} av ${txt} används${n > 0.8 * max ? ', snart fullt' : ''}. `
+    $('#mlfoot').textContent = `${files ? `${tab === 'image' ? '' : room('Ljud och video', r2, QUOTA.r2, '9 GB')}${tab === 'all' || tab === 'image' ? room('Bilder och äldre filer', used, QUOTA.supabase, '1 GB') : ''}` : ''}${big}`
   }
   const say = t => { msg = t; $('#mlmsg').textContent = t }
 
   async function remove(m) {
     askId = null; if (playing === m.id) stop()
-    try { await deleteMedia(m); files = files.filter(x => x !== m); used -= m.size; say(`${titleOf(m)} är borttagen.`) }
+    try { await deleteMedia(m); files = files.filter(x => x !== m); if (m.store !== 'r2') used -= m.size; say(`${titleOf(m)} är borttagen.`) }
     catch (e) { say(nice(e)); return load() }
     drawGrid()
   }
