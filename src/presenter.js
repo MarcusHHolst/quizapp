@@ -105,7 +105,11 @@ export async function presenterView(app, quiz, user) {
   let liveT = null
   function live() {
     if (liveT) return
-    liveT = setTimeout(() => { liveT = null; const ops = diffOps(bshadow, deck); bshadow = snapshot(deck); collab.sendOps(ops) }, 120)
+    liveT = setTimeout(() => {
+      liveT = null
+      const ops = diffOps(bshadow, deck).map(o => o.op === 'slide' && bshadow.slides.has(o.slide.id) ? { ...o, prev: JSON.parse(bshadow.slides.get(o.slide.id)) } : o)
+      bshadow = snapshot(deck); collab.sendOps(ops)
+    }, 120)
   }
   // Spara i databasen: bara slajdarna som ändrats
   async function save() {
@@ -119,6 +123,8 @@ export async function presenterView(app, quiz, user) {
       if (!dirty) $('saved').textContent = 'Allt är sparat ✓'
     } catch { dirty = true; $('saved').textContent = 'Kunde inte spara. Försöker igen…'; clearTimeout(saveT); saveT = setTimeout(save, 3000) }
     saving = false
+    // Kom det något från den andra värden medan det sparades kan databasen ha en äldre version: spara den ihopslagna
+    if (!dirty && diffOps(shadow, deck).length) { dirty = true; clearTimeout(saveT); saveT = setTimeout(save, 700) }
     drawStatus()
   }
   // Frågorna sparas in i quizet när ingen har skrivit på en stund, så en halvskriven fråga inte hamnar där
@@ -392,9 +398,9 @@ export async function presenterView(app, quiz, user) {
   const hq = k => `<button class="qm" data-a="help" data-v="${k}" aria-label="Förklaring" aria-expanded="${help.has(k)}">?</button>`
   const ht = (k, html) => help.has(k) ? `<p class="hlp">${html}</p>` : ''
   const xb = (a, k, name) => ib(a, 'x', name, { attr: `data-k="${k}"` })
-  function drawPanel() {
+  function drawPanel(el = $('panel')) {
     const s = slide()
-    if (!s) { $('panel').innerHTML = '<div id="qstatus"></div>'; drawStatus(); return }
+    if (!s) { el.innerHTML = '<div id="qstatus"></div>'; drawStatus(); return }
     const k = kindOf(s), dis = locked(s) ? 'disabled' : ''
     let body = ''
     if (askImport) body = `<div class="pask"><p><b>Quizet har redan ${oldCount} frågor</b> från frågeredigeraren. Från och med nu är det frågorna i presentationen som gäller.</p>
@@ -500,7 +506,7 @@ export async function presenterView(app, quiz, user) {
           : ht('timer', `Utan timer är frågan öppen tills ni stänger ${s.ref?.g ? 'rundan' : 'den'}.`)}
           ${groupBox(s, dis)}</section>`
     }
-    $('panel').innerHTML = `
+    el.innerHTML = `
       <div class="seg kinds">${KINDS.map(([v, l]) => `<button class="${k === v ? 'on' : ''}" data-a="kind" data-v="${v}" ${started && v !== k ? `disabled title="Låst, för quizet har börjat"` : ''}>${l}</button>`).join('')}</div>
       ${body}<div id="qstatus"></div>
       <section><h3>Ljud ${hq('audio')}<span class="grow"></span>${ib('aadd', 'plus', 'Lägg till ljud')}</h3>${ht('audio', `Spelas från Kör quiz på datorn, aldrig i mobilerna. Det går också att dra in en ljudfil på slajden. Högst ${MAX_MB.audio} MB.`)}
@@ -509,8 +515,39 @@ export async function presenterView(app, quiz, user) {
           <audio controls preload="none" src="${esc(a.url)}"></audio>
           ${xb('adel', i, `Ta bort ${esc(a.name)}`)}</div>`).join('') || '<p class="mut">Inget ljud på slajden.</p>'}
         <label class="rg">Övergång<select id="ptr" data-f="transition">${TRANSITIONS.map(([v, l]) => `<option value="${v}" ${(s.transition || 'none') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></section>`
+    if (el !== $('panel')) return
     grow($('pl'))
     drawStatus(); drawSldHint()
+  }
+  // Den andra värden ändrade något medan du skriver i panelen: uppdatera de andra fälten utan att störa det du skriver i.
+  // Annars ligger gammal text kvar där, och den skulle skriva över den andras när du går vidare till det fältet.
+  // was är värdet i fältet du skriver i, före den andras ändring. Har den andra ändrat just det fältet byts texten där också.
+  const fields = el => [...el.querySelectorAll('[data-f]')], fieldKey = x => ['f', 'k', 'j', 'p'].map(d => x.dataset[d] ?? '').join('|')
+  function focusedValue() {
+    const ae = document.activeElement
+    if (ae?.id === 'notes') return slide()?.notes || ''
+    if (!ae?.dataset?.f || !ae.closest('#panel')) return null
+    const tmp = document.createElement('div'); drawPanel(tmp)
+    return fields(tmp).find(x => fieldKey(x) === fieldKey(ae))?.value ?? null
+  }
+  function setKeepingCaret(x, v) {
+    const a = x.selectionStart, b = x.selectionEnd
+    x.value = v
+    if (a != null) try { x.setSelectionRange(a, b) } catch { /* sifferfält saknar markör */ }
+  }
+  function refreshPanel(was) {
+    const p = $('panel'), ae = document.activeElement, tmp = document.createElement('div'), key = fieldKey
+    drawPanel(tmp)
+    const now = fields(p), next = fields(tmp)
+    if (now.map(key).join() === next.map(key).join()) {
+      now.forEach((x, i) => { if (x === ae && (was == null || was === next[i].value)) return; if (x.type === 'checkbox' || x.type === 'radio') x.checked = next[i].checked; else if (x.value !== next[i].value) { if (x === ae) setKeepingCaret(x, next[i].value); else x.value = next[i].value } })
+      grow($('pl')); drawStatus(); return
+    }
+    // Fält har kommit till eller försvunnit: rita om och ställ markören där den var
+    const k = ae.dataset.f && key(ae), a = ae.selectionStart, b = ae.selectionEnd
+    drawPanel()
+    const again = k && fields(p).find(x => key(x) === k)
+    if (again) { again.focus(); if (a != null) try { again.setSelectionRange(a, b) } catch { /* sifferfält saknar markör */ } }
   }
 
   // Ligger frågan i en runda? Bocka ur för att avsluta rundan före den här frågan, bocka i för att ta med den.
@@ -1491,12 +1528,18 @@ export async function presenterView(app, quiz, user) {
   // Ändringar från den andra värden
   function applyRemote(ops, from) {
     const curId = slide()?.id, mine = picks()
-    const wasCur = cur
+    const wasCur = cur, wasTyped = focusedValue()
     // Slajdar där jag har egna ändringar som inte hunnit sparas. De ska jag själv spara, annars kan båda tro att den andra gör det.
     const unsaved = new Set(diffOps(shadow, deck).filter(o => o.op === 'slide').map(o => o.slide.id))
     const before = new Map(ops.filter(o => o.op === 'slide').map(o => [o.slide.id, structuredClone(deck.slides.find(x => x.id === o.slide.id))]))
     // Kopior, så att det du har markerat inte skrivs in i ops:en. Då skulle din ändring räknas som redan skickad och sparad.
-    const touched = applyOps(deck, structuredClone(ops))
+    // Har ni ändrat samma slajd samtidigt läggs bara det den andra ändrade in. Är det exakt samma fält
+    // gäller samma värds ändring hos er båda, så att ni aldrig ser olika saker.
+    const mineIds = new Set(mine.map(m => m.id)), none = new Set(), win = !!from && from.from < collab.me.tab, touched = new Set()
+    for (const o of structuredClone(ops)) {
+      const my = o.op === 'slide' && o.prev && deck.slides.find(x => x.id === o.slide.id)
+      if (my) { mergeSlide(my, o.prev, o.slide, my.id === curId ? mineIds : none, win); touched.add(my.id) } else applyOps(deck, [o]).forEach(id => touched.add(id))
+    }
     deck.slides.forEach(x => { x.kind ||= 'slide'; x.items ||= [] })
     // Det du har markerat är låst för den andra, så din version behålls
     const now = deck.slides.find(x => x.id === curId)
@@ -1504,14 +1547,16 @@ export async function presenterView(app, quiz, user) {
     if (now && touched.has(curId)) for (const m of mine) { const k = now.items.findIndex(it => it.id === m.id); if (k >= 0) now.items[k] = m; else now.items.push(m) }
     // Kopiorna för ångra och det som räknas som sparat följer med
     const slideOps = ops.filter(o => o.op === 'slide' || o.op === 'del')
-    const mineIds = new Set(mine.map(m => m.id))
     for (const h of [...history, ...future]) for (const o of slideOps) {
-      const old = o.op === 'slide' && h.slides.find(x => x.id === o.slide.id), prev = old && before.get(o.slide.id)
+      const old = o.op === 'slide' && h.slides.find(x => x.id === o.slide.id), prev = old && (o.prev || before.get(o.slide.id))
       if (prev) mergeSlide(old, prev, o.slide, mineIds); else applyOps(h, structuredClone([o]))
     }
     for (const sh of [shadow, bshadow]) {
       for (const o of ops) {
         if (sh === shadow && o.op === 'slide' && unsaved.has(o.slide.id)) continue
+        if (sh === bshadow && o.prev && sh.slides.has(o.slide.id)) {   // det vi båda har: mitt senast skickade och den andras ändring
+          const b = JSON.parse(sh.slides.get(o.slide.id)); mergeSlide(b, o.prev, o.slide, none, win); sh.slides.set(o.slide.id, JSON.stringify(b)); continue
+        }
         if (o.op === 'slide') { sh.slides.set(o.slide.id, JSON.stringify(o.slide)); if (!sh.order.includes(o.slide.id)) sh.order.push(o.slide.id) }
         if (o.op === 'del') { sh.slides.delete(o.id); sh.order = sh.order.filter(id => id !== o.id) }
         if (o.op === 'meta') sh.meta = JSON.stringify(o.meta)
@@ -1530,7 +1575,9 @@ export async function presenterView(app, quiz, user) {
     if (touched.has(curId) || ci !== wasCur || ci < 0) {
       if (!editing && !drag) { drawStage(); drawTools() } else staleStage = true
       const ae = document.activeElement
-      if (ae?.closest?.('#panel, #notes')) drawStatus(); else { drawPanel(); drawNotes() }
+      if (ae?.closest?.('#panel')) refreshPanel(wasTyped); else drawPanel()
+      if (ae !== $('notes')) drawNotes()
+      else if (wasTyped !== (slide()?.notes || '')) { setKeepingCaret(ae, slide()?.notes || ''); grow(ae, 130) }
     } else drawStatus()
   }
 
