@@ -126,7 +126,7 @@ body.kor .kteam.off{border:2px dashed var(--bad)}.kteam.off small{color:var(--ba
 /* Raden längst ner: pilarna, vad som händer, timern och den gula knappen */
 #kdock{display:grid;grid-template-columns:64px minmax(0,1fr) auto minmax(280px,400px) 64px;gap:14px;align-items:stretch;padding:12px 20px;background:var(--soft);border-top:1px solid var(--line)}
 body.kor .karr{height:76px;width:64px;padding:0;background:var(--card);color:var(--ink)}
-.ksay{align-self:center}.ksay b{display:block;font-size:20px;line-height:1.2;overflow-wrap:anywhere}.ksay span{color:var(--mut);font-size:15px}
+.ksay{align-self:center;display:flex;align-items:center;gap:12px;min-width:0}.ksay>div{min-width:0}.ksay b{display:block;font-size:20px;line-height:1.2;overflow-wrap:anywhere}.ksay span{color:var(--mut);font-size:15px}
 .kmid{display:flex;align-items:center;gap:8px}
 .ktime{text-align:right}.ktime b{display:block;font-size:36px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums;min-width:86px}.ktime small{color:var(--mut);font-size:13px}
 .tleft.low{color:var(--bad)}.kclk.low{color:#ff8087}
@@ -138,6 +138,18 @@ body.kor .kmain button{flex:1;border-radius:14px;font-size:22px;font-weight:800;
 .kmain small{display:block;font-weight:500;font-size:14px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 body.kor .kmain button:disabled{background:var(--card);color:var(--ink);opacity:1;filter:none}
 body.kor .kmain .yes{background:#17744b;color:#fff}body.kor .kmain .no{background:#c21a30;color:#fff}
+
+/* Slajdlistan: fälls upp ovanför raden och täcker det som ligger bakom, så att inget annat flyttar sig */
+#kfoot{position:relative;z-index:20}
+#klist{position:absolute;left:0;right:0;bottom:100%;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;max-height:46vh;overflow-y:auto;overscroll-behavior:contain;padding:14px 20px;background:var(--soft);border-top:1px solid var(--line);box-shadow:0 -14px 30px #0006}
+#klist[hidden]{display:none}
+.kth{position:relative;min-width:0}
+.kth .kscreen{border-radius:8px}
+body.kor .kth button{display:flex;gap:6px;align-items:baseline;width:100%;min-height:0!important;padding:7px 2px 2px;background:none!important;box-shadow:none!important;transform:none!important;filter:none!important;color:var(--mut);font-size:14px;text-align:left}
+.kth button::after{content:'';position:absolute;inset:0;border-radius:8px}
+.kth button b{color:var(--ink)}.kth button span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kth button small{font-size:13px}
+.kth.now .kscreen{outline:3px solid var(--ink);outline-offset:2px}
+.kth.pick .kscreen{outline:3px solid var(--yel);outline-offset:2px}
 
 /* Rättningen */
 #kgrade{overflow:auto;padding:2px 6px 2px 2px;min-height:0;overscroll-behavior:contain;position:relative}
@@ -223,8 +235,9 @@ body.kstack main{display:flex;flex-direction:column;min-height:100dvh;padding-to
 /* På en smal skärm kommer lagen före nästa slajd och anteckningarna */
 .kstack:not(.kratt) :is(#kscen,.kside){display:contents}
 .kstack:not(.kratt) :is(.klive,.kside>section,#kteams){margin:0 16px 18px}.kstack:not(.kratt) #kscen .klive{margin-top:14px}
-.kstack :is(#knext,#knotes){order:1}.kstack #kdock{order:2}
-.kstack #kdock{position:sticky;bottom:0;z-index:20;margin-top:auto;grid-template-columns:56px minmax(0,1fr) 56px;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+.kstack :is(#knext,#knotes){order:1}.kstack #kfoot{order:2;position:sticky;bottom:0;margin-top:auto}
+.kstack #klist{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));padding:14px 16px;max-height:52vh}
+.kstack #kdock{grid-template-columns:56px minmax(0,1fr) 56px;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
 .kstack .ksay{grid-area:1/1/2/4}.kstack .kmid{grid-area:2/1/3/4}.kstack .kmid:empty{display:none}
 .kstack .kl{grid-area:3/1}.kstack .kmain{grid-area:3/2;height:68px}.kstack .kr{grid-area:3/3}
 body.kor.kstack .karr{width:56px;height:68px}

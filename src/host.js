@@ -90,7 +90,7 @@ async function hostView(app, quizCode, user, device = null) {
   const armed = {}   // "Säker?"-läge på stäng-knappen
   // Två flikar: scenen (storbilden) och rättningen. Varje enhet minns sin egen.
   let view = sessionStorage.getItem('kor-vy') === 'ratt' ? 'ratt' : 'scen'
-  const setView = v => { view = v; sessionStorage.setItem('kor-vy', v) }
+  const setView = v => { view = v; setList(false); sessionStorage.setItem('kor-vy', v) }
   document.body.classList.add('kor')
   followPointer()
   const unlocked = {}  // frågor som värden har låst upp för att ändra rättningen
@@ -161,7 +161,7 @@ async function hostView(app, quizCode, user, device = null) {
       if (m.type === 'ask') { if (!device && !coarse()) shareAudio(); if (S.ready && quiz.display?.mode !== 'slide') ctl.send({ type: 'prep', to: m.from, id: sessionStorage.getItem(slideKey) }) }
       if (m.type === 'state' && m.from === ctl.player()?.tab) { remote.setState(m.audio); mediaChanged() }
       if (m.type === 'audio' && !device) local.command(m)
-      if (m.type === 'prep' && m.id && m.id !== sessionStorage.getItem(slideKey)) { sessionStorage.setItem(slideKey, m.id); if (S.ready) render() }
+      if (m.type === 'prep' && m.id && m.id !== sessionStorage.getItem(slideKey)) { sessionStorage.setItem(slideKey, m.id); pick = null; if (S.ready) render() }
       if (m.type === 'cancelled') sessionStorage.setItem(cancelledKey, JSON.stringify(m.list || []))
       if (m.type === 'noauto') noAuto.add(m.key)
       if (m.type === 'bzclear') clearAuto(m.q)
@@ -251,13 +251,21 @@ async function hostView(app, quizCode, user, device = null) {
   // Förberedelsen: slajden som visas när du trycker på Presentation. Medan storbilden visar
   // presentationen är det samma slajd som syns; annars kan du bläddra i den i lugn och ro.
   const prepIdx = () => Math.max(0, S.deck.slides.findIndex(s => s.id === sessionStorage.getItem(slideKey)))
+  // Slajdlistan (pilen uppåt): list = utfälld, pick = slajden som är vald men inte syns för lagen än.
+  // Att visa en slajd kan öppna en fråga, så det krävs alltid två tryck: välj i listan, sedan den gula knappen.
+  let list = false, pick = null
+  const listOpen = () => list && view === 'scen' && S.deck.slides.length > 0 && quiz.display?.mode !== 'camera'
+  const pickIdx = () => listOpen() && pick ? S.deck.slides.findIndex(s => s.id === pick) : -1
+  const setList = on => { list = on; pick = null }
   function setPrep(i) {
     const s = S.deck.slides[i]; if (!s) return
+    pick = null
     sessionStorage.setItem(slideKey, s.id); render()
     ctl.send({ type: 'prep', id: s.id })
   }
   async function showSlide(i) {
     const s = S.deck.slides[i]; if (!s) return
+    pick = null
     sessionStorage.setItem(slideKey, s.id)
     quiz.display = { mode: 'slide', slide: s.id }; render()   // svara direkt i värdvyn, databasen hinner ikapp
     // Ett byte i taget, så att snabba tryck på ett segt nät aldrig kommer fram i fel ordning
@@ -691,7 +699,7 @@ async function hostView(app, quizCode, user, device = null) {
     const d = q?.live && draftOf(q)
     const sel = view === 'ratt' ? gradeNow().q : null
     return {
-      view, mode: quiz.display?.mode || 'lobby', i: liveOrPrep(), rounds: S.rounds, qs,
+      view, mode: quiz.display?.mode || 'lobby', i: liveOrPrep(), pick: pickIdx(), rounds: S.rounds, qs,
       slides: S.deck.slides.map(s => { const x = questionOf(s), secs = Number(s.timer) || 0
         return { kind: s.kind || 'slide', q: x && qs.find(q => q.id === x.id), r: roundNear(s), name: s.kind === 'round' ? roundNear(s)?.name || '' : nameOfSlide(s), type: x ? `${typeName(x)}${secs ? `, timern ${fmtSecs(secs)} startar själv` : ''}` : '' } }),
       sel: sel?.id, doubts: sel ? doubts(sel) : 0, nofacit: !!sel && noFacit(sel) && leftOf(sel) > 0,
@@ -709,6 +717,7 @@ async function hostView(app, quizCode, user, device = null) {
       const k = S.questions.filter(q => qRound(q).status === 'closed' && leftOf(q)).length
       return [k ? `${k} ${k === 1 ? 'fråga' : 'frågor'} kvar att rätta` : 'Allt hittills är rättat', S.rounds.every(r => r.status === 'closed') ? 'Pilarna byter fråga' : 'Ni kan rätta nu eller spara allt till slutet']
     }
+    if (listOpen()) return pickIdx() >= 0 ? [`Slajd ${pickIdx() + 1} är vald`, 'Lagen ser den inte än'] : ['Välj en slajd', mode === 'slide' ? `Slajd ${i + 1} av ${n} visas nu` : `Slajd ${i + 1} av ${n} är förberedd`]
     if (mode !== 'slide') {
       if (mode === 'lobby' && S.rounds.every(r => r.status === 'draft')) {
         const f = S.teams.filter(t => t.flag_ready).length
@@ -753,7 +762,27 @@ async function hostView(app, quizCode, user, device = null) {
       ${!ratt && m.wait ? `<button class="ksec" data-act="close" data-r="${q.round_id}">Stäng ${thing(qRound(q))}</button>` : ''}`
     const main = m.judge ? `<button class="yes" data-act="bzjudge" data-q="${q.id}" data-t="${c.buzz.turn.team_id}" data-v="right">Rätt</button><button class="no" data-act="bzjudge" data-q="${q.id}" data-t="${c.buzz.turn.team_id}" data-v="wrong">Fel</button>`
       : `<button id="kgo" ${m.act ? `data-act="${m.act}"${ds(m.d)}` : 'disabled'}>${esc(m.label)}${m.sub ? `<small>${esc(m.sub)}</small>` : ''}</button>`
-    return `${arrow(-1, 'Förra')}<div class="ksay" aria-live="polite"><b>${esc(a)}</b><span>${esc(b)}</span></div><div class="kmid">${mid.trim()}</div><div class="kmain">${main}</div>${arrow(1, 'Nästa')}`
+    const up = ratt || !n ? '' : `<button class="kic kup" data-act="slides" aria-expanded="${listOpen()}" aria-controls="klist" aria-label="${listOpen() ? 'Stäng slajdlistan' : 'Visa alla slajder'}" title="${listOpen() ? 'Stäng slajdlistan' : 'Visa alla slajder'}" ${quiz.display?.mode === 'camera' ? 'disabled' : ''}>${ico(listOpen() ? 'down' : 'up')}</button>`
+    return `${arrow(-1, 'Förra')}<div class="ksay">${up}<div aria-live="polite"><b>${esc(a)}</b><span>${esc(b)}</span></div></div><div class="kmid">${mid.trim()}</div><div class="kmain">${main}</div>${arrow(1, 'Nästa')}`
+  }
+
+  // Alla slajder som miniatyrer. Markeringarna sätts efteråt, så att bilderna inte ritas om vid varje tryck.
+  let listAt = null
+  function drawList() {
+    const el = document.getElementById('klist'), on = listOpen()
+    el.hidden = !on
+    if (!on) { put('klist', ''); listAt = null; return }
+    put('klist', S.deck.slides.map((s, i) => {
+      const q = questionOf(s), r = roundOf(s), st = { open: 'Öppen', closed: 'Stängd' }[r?.status] || ''
+      const name = q ? `Fråga ${q.nr}` : s.kind === 'round' ? r?.name || 'Rundstart' : nameOfSlide(s)
+      return `<div class="kth"><div class="kscreen">${slideHTML(shownSlide(s))}</div><button data-act="pick" data-n="${i}" aria-label="Välj slajd ${i + 1}${name ? `, ${esc(name)}` : ''}${st ? `, ${st.toLowerCase()}` : ''}"><b>${i + 1}</b><span>${esc(name)}</span>${st ? `<small>${st}</small>` : ''}</button></div>`
+    }).join(''))
+    const now = liveOrPrep(), p = pickIdx(), live = quiz.display?.mode === 'slide'
+    ;[...el.children].forEach((x, i) => {
+      x.classList.toggle('now', live && i === now); x.classList.toggle('pick', i === p || (!live && p < 0 && i === now))
+      x.querySelector('button').setAttribute('aria-pressed', i === p)
+    })
+    if (now !== listAt && el.children[now]) { listAt = now; if (p < 0) el.scrollTop = el.children[now].offsetTop - (el.clientHeight - el.children[now].offsetHeight) / 2 }
   }
 
   // Ångra: finns i åtta sekunder efter att en runda stängts eller ett svar på spaken bedömts
@@ -798,7 +827,7 @@ async function hostView(app, quizCode, user, device = null) {
       <section id="d-reset"><h3>Nollställ efter en testkörning</h3><p class="mut">Alla svar, poäng och bonusar försvinner. Frågorna finns kvar, men livefrågorna töms.</p>
         <button class="${armed.reset ? 'veto' : 'kdng'}" data-act="reset" data-v="0">${armed.reset ? 'Säker? Tryck igen' : 'Nollställ svar och poäng'}</button>
         <button class="${armed.resetall ? 'veto' : 'kdng'}" data-act="resetall" data-v="1">${armed.resetall ? 'Säker? Tryck igen' : 'Nollställ och ta bort alla lag'}</button></section>
-      ${coarse() ? '' : '<section><h3>Tangenter</h3><p>Mellanslag trycker på den gula knappen. Pilarna och klickern bläddrar. Z ångrar.</p></section>'}
+      ${coarse() ? '' : '<section><h3>Tangenter</h3><p>Mellanslag trycker på den gula knappen. Pilarna och klickern bläddrar. Pil upp visar alla slajder. Z ångrar.</p></section>'}
       ${device ? '' : `<p class="mut">Inloggad som ${esc(user.email)} <button class="link" id="out">Logga ut</button></p>`}`
   }
   // Lagets ruta: vilka som är med, flytta någon till ett annat lag, och flaggan
@@ -820,7 +849,7 @@ async function hostView(app, quizCode, user, device = null) {
   // ---------- Rita ----------
   // Sidan byggs en gång och sedan byts bara de delar som har ändrats. Då hackar inte bilderna och
   // inget flyttar sig under fingret när ett lag svarar.
-  const ICONS = { l: '<path d="M15 5l-7 7 7 7"/>', r: '<path d="M9 5l7 7-7 7"/>', play: '<path d="M7 4l13 8-13 8z"/>', pause: '<path d="M8 5v14M16 5v14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', undo: '<path d="M9 6L4 11l5 5M4 11h10a5 5 0 010 10h-3"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  const ICONS = { up: '<path d="M5 15l7-7 7 7"/>', down: '<path d="M5 9l7 7 7-7"/>', l: '<path d="M15 5l-7 7 7 7"/>', r: '<path d="M9 5l7 7-7 7"/>', play: '<path d="M7 4l13 8-13 8z"/>', pause: '<path d="M8 5v14M16 5v14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', undo: '<path d="M9 6L4 11l5 5M4 11h10a5 5 0 010 10h-3"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>', moon: '<path d="M20 14A8 8 0 1110 4a7 7 0 0010 10z"/>' }
   function ico(n) { return `<svg class="ki" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>` }
   // Mörkt från början, eftersom lokalen är mörk. Valet sparas på enheten.
@@ -867,7 +896,7 @@ async function hostView(app, quizCode, user, device = null) {
           <div class="ktools"><div id="kmodes" class="kseg" role="group" aria-label="Vad storbilden visar"></div><div id="kvol"></div></div></div>
           <aside class="kside"><section id="klive"></section><section id="kcam"></section><section id="kbuzz"></section><section id="kaud"></section><section id="knext"></section><section id="knotes"></section></aside></div>
         <div id="kratt" class="kstage"><div id="kgrade"></div><aside class="kside"><section><h3>På storbilden nu</h3><div class="kpad"><div id="klv2" class="kscreen lv" role="img" aria-label="Det som syns på storbilden nu"></div></div></section><section id="ktab"></section></aside></div>
-        <div id="kteams" role="group" aria-label="Lagen"></div><div id="kdock"></div>`
+        <div id="kteams" role="group" aria-label="Lagen"></div><div id="kfoot"><div id="klist" role="group" aria-label="Alla slajder" hidden></div><div id="kdock"></div></div>`
       for (const k in drawn) delete drawn[k]
     }
     const L = layoutNow(), big = wide(), ratt = view === 'ratt', mode = quiz.display?.mode || 'lobby', live = mode === 'slide', n = S.deck.slides.length
@@ -907,7 +936,7 @@ async function hostView(app, quizCode, user, device = null) {
     local.setSlide(shown ? quiz.display.slide : null, shown); local.setMedia(quiz.display?.media)
     remote.setSlide(shown ? quiz.display.slide : null, shown, quiz.display?.media)
     slot('kaud', mixer().panel); slot('kvol', mixer().volPanel); slot('kcam', cam.panel); cam.update()
-    put('kdock', dock())
+    put('kdock', dock()); drawList()
     tickTimers()
     if (focus >= 0) document.querySelector(`#kdock .${where || 'x'}, #ktop .${where || 'x'}`)?.querySelectorAll('button')[focus]?.focus()
 
@@ -988,6 +1017,9 @@ async function hostView(app, quizCode, user, device = null) {
   const lift = () => { pressing = false; if (renderLater && !mixer().busy) { renderLater = false; render() } }
   for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => { clearTimeout(pressT); pressT = setTimeout(lift, 60) })
 
+  // Ett tryck utanför slajdlistan stänger den
+  app.addEventListener('click', e => { if (listOpen() && !e.target.closest('#kfoot')) { setList(false); setTimeout(render) } }, true)
+
   // Svep åt sidan på slajden för att bläddra
   let sw = null
   app.addEventListener('pointerdown', e => { sw = e.isPrimary && e.pointerType !== 'mouse' && e.target.closest('[data-swipe]') ? { x: e.clientX, y: e.clientY, t: Date.now() } : null })
@@ -1009,7 +1041,7 @@ async function hostView(app, quizCode, user, device = null) {
     const key = [act, id, b.dataset.q, b.dataset.t, b.dataset.m, b.dataset.v].join(), quick = key === lastKey && Date.now() - lastAt < 500
     lastKey = key; lastAt = Date.now()
     if (quick && (['reopen', 'reset', 'resetall', 'bzreset', 'move', 'lback', 'bdrop', 'bgive', 'lbonus', 'lsend'].includes(act) || (act === 'tmr' && b.dataset.v === 'cancel') || (act === 'hflag' && b.dataset.v === 'reset'))) return
-    if (!['tmr', 'tstart', 'prep', 'gsel', 'view', 'menu', 'team', 'shut', 'theme', 'pair', 'mplay', 'undo', 'bonus', 'bpts', 'lup', 'lright'].includes(act)) undo = null
+    if (!['tmr', 'tstart', 'prep', 'gsel', 'view', 'menu', 'team', 'shut', 'theme', 'pair', 'mplay', 'undo', 'bonus', 'bpts', 'lup', 'lright', 'slides', 'pick'].includes(act)) undo = null
     if (act === 'view') { setView(b.dataset.v); gsel = null; render(); if (!wide()) scrollTo(0, 0); return }
     if (act === 'menu' || act === 'team') { sheet = { type: act, id: b.dataset.t }; render(); return }
     if (act === 'shut') { dlg.close(); return }
@@ -1112,6 +1144,15 @@ async function hostView(app, quizCode, user, device = null) {
       try { await call('set_reactions', { p_quiz: quiz.id, p_on: !quiz.reactions_on }); quiz.reactions_on = !quiz.reactions_on } catch {}
       render(); return
     }
+    if (act === 'slides') { setList(!list); render(); return }
+    if (act === 'pick') {
+      const i = +b.dataset.n, s = S.deck.slides[i]; if (!s) return
+      const live = quiz.display?.mode === 'slide'
+      if (!live) setPrep(i)
+      pick = live && i === slideIdx() ? null : s.id
+      if (!keyboard) b.blur()   // så att mellanslag trycker på den gula knappen
+      render(); return
+    }
     if (act === 'prep') { setPrep(+b.dataset.n); return }
     if (act === 'tmr') {
       const q = b.dataset.q, v = b.dataset.v
@@ -1130,7 +1171,7 @@ async function hostView(app, quizCode, user, device = null) {
     }
     if (act === 'unlock') { unlocked[b.dataset.q] = true; render(); return }
     if (act === 'relock') { delete unlocked[b.dataset.q]; render(); return }
-    if (act === 'slide') { b.disabled = true; try { await showSlide(+b.dataset.n) } catch {} ; return }
+    if (act === 'slide') { if (b.dataset.pick) setList(false); b.disabled = true; try { await showSlide(+b.dataset.n) } catch {} ; return }
     if (act === 'display' && b.dataset.m === 'slide') {
       await loadDeck()
       if (!S.deck.slides.length) { toast('Presentationen är tom. Bygg den först under Meny.'); return }
@@ -1290,6 +1331,7 @@ async function hostView(app, quizCode, user, device = null) {
     if (dlg.open || e.metaKey || e.ctrlKey || e.altKey) return
     if (e.key === ' ') { e.preventDefault(); if (!e.repeat) pressMain(); return }   // mellanslag = den gula knappen
     if (e.key.toLowerCase() === 'z' && undo) { e.preventDefault(); runUndo(); return }
+    if (view === 'scen' && ((e.key === 'ArrowUp' && !list && wide()) || (['ArrowDown', 'Escape'].includes(e.key) && listOpen()))) { e.preventDefault(); setList(e.key === 'ArrowUp'); render(); return }
     const dir = ['ArrowRight', 'PageDown'].includes(e.key) ? 1 : ['ArrowLeft', 'PageUp'].includes(e.key) ? -1 : 0
     if (!dir) return
     e.preventDefault(); if (view === 'ratt') stepGrade(dir); else step(dir)

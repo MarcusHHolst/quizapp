@@ -6,6 +6,7 @@
 //   mode    vad storbilden visar: lobby, slide, status, scores, reveal, grading, podium, camera
 //   slides  [{ kind, name, type, q, r }]  q = frågan på slajden, r = rundan den hör till
 //   i       slajden som syns (eller är förberedd när storbilden visar något annat)
+//   pick    slajden som är vald i slajdlistan, eller -1
 //   rounds  [{ id, name, solo, status }]
 //   qs      [{ id, nr, label, r, left, shown, done }]  left = orättade svar, shown = avslöjad, done = avslöjad och rättad
 //   sel     frågan som är vald i rättningen (id)
@@ -48,6 +49,14 @@ export function nextStep(c) {
       sub: q.left && c.doubts ? `Kolla ${c.doubts} ${c.doubts === 1 ? 'tveksamt' : 'tveksamma'} först` : 'Visas på storbilden direkt', act: 'reveal', d: { q: q.id } }
     const n = qs.slice(qs.indexOf(q) + 1).find(q => !q.done) || qs.find(q => !q.done)
     return n ? go(n) : scores
+  }
+
+  // ---------- En slajd är vald i slajdlistan ----------
+  const p = slides[c.pick]
+  if (p) {
+    const r = p.kind === 'slide' ? null : p.r, what = p.q ? `Fråga ${p.q.nr}` : r?.name
+    return { label: `Visa slajd ${c.pick + 1}`, act: 'slide', d: { n: c.pick, pick: 1 },
+      sub: !r ? p.name : r.status === 'open' ? `${what} är öppen` : r.status === 'closed' ? `${what} är redan stängd` : open ? `${open.name} är fortfarande öppen` : `${what} öppnas för lagen` }
   }
 
   // ---------- Scenen, när storbilden visar något annat än presentationen ----------
