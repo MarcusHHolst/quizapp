@@ -4,8 +4,9 @@
 // Har någon del ett eget utseende finns också item.runs = [{ t: 'Vem ' }, { t: 'sjöng', color: '#ff0044', size: 8 }]
 // där bitarna tillsammans är exakt samma text. Stämmer de inte (t.ex. om texten ändrats i en äldre version
 // av appen) används bara rutans utseende, så texten blir aldrig fel.
-export const FMT = ['font', 'size', 'color', 'bold', 'italic', 'underline', 'strike']
-const BASE = { font: 'Rubik', size: 4, color: '#ffffff', bold: false, italic: false, underline: false, strike: false }
+// color2 är andra färgen om texten har en toning (tom = en färg), och ca är toningens riktning i grader eller 'r' för rund.
+export const FMT = ['font', 'size', 'color', 'color2', 'ca', 'bold', 'italic', 'underline', 'strike']
+const BASE = { font: 'Rubik', size: 4, color: '#ffffff', color2: '', ca: '180', bold: false, italic: false, underline: false, strike: false }
 
 export const baseOf = it => Object.fromEntries(FMT.map(k => [k, it[k] ?? BASE[k]]))
 export const hasRuns = it => Array.isArray(it.runs) && it.runs.length > 0 && it.runs.map(r => r?.t).join('') === it.text
@@ -18,10 +19,12 @@ export function setRuns(it, runs) {
     if (!r.t) continue
     const c = { t: r.t }
     for (const k of FMT) if (k in r && r[k] !== base[k]) c[k] = r[k]
+    if (!(c.color2 ?? base.color2)) delete c.ca
     const p = out.at(-1), key = x => JSON.stringify(FMT.map(k => x[k]))
     if (p && key(p) === key(c)) p.t += c.t; else out.push(c)
   }
   if (out.some(r => Object.keys(r).length > 1)) it.runs = out; else delete it.runs
+  if (!it.color2) { delete it.color2; delete it.ca }
 }
 
 // Dela bitarna så att a och b hamnar på en gräns

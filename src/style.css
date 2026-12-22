@@ -241,24 +241,12 @@ body.big.slidemode main>.slidewrap{width:min(100vw,177.78vh);height:auto}
 
 /* Redigeraren */
 body.pres main{max-width:1500px}
-.ptools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0;min-height:52px;position:sticky;top:0;background:var(--bg);z-index:5;padding:6px 0}
-.pgroup{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--soft);border-radius:12px;padding:6px}
-.prow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;width:100%;min-height:52px}
-.pgroup.sel{outline:2px solid var(--yel)}
-.pgroup button{min-height:40px;padding:6px 12px}
-.pcol{display:flex;align-items:center;gap:6px;margin:0 4px;color:var(--ink)}
-.pcol input{width:44px;min-height:36px;padding:2px;border-radius:8px}
-.pz{display:grid;grid-template-columns:190px minmax(0,1fr);gap:18px;align-items:start}
 .thumbs{display:flex;flex-direction:column;gap:8px;max-height:calc(100vh - 120px);overflow:hidden auto;scrollbar-gutter:stable;position:sticky;top:70px;padding:2px}
 .th{position:relative;border:3px solid transparent;border-radius:10px;cursor:pointer;overflow:hidden;flex:none}
 .th.on{border-color:var(--red)}
 .th .stage{pointer-events:none}
 .thn{position:absolute;left:4px;top:2px;z-index:2;font-size:12px;font-weight:700;color:#fff;text-shadow:0 0 3px #000}
 /* Knapparna har fasta platser. "Säker?" lägger sig över kopiera-knappen i stället för att ta mer plats, så inget hoppar. */
-.thtools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;flex:none}
-.thtools .ico{grid-row:1;min-width:0;min-height:34px;padding:2px}
-.thtools [data-a=up]{grid-column:1}.thtools [data-a=down]{grid-column:2}.thtools [data-a=dup]{grid-column:3}.thtools [data-a=del]{grid-column:4}
-.thtools [data-a=del].armed{grid-column:3/5;z-index:1}
 .ed-stage{position:relative;max-width:calc((100vh - 300px) * 16 / 9);min-width:min(100%,520px)}
 .ed-stage .stage{border-radius:8px;box-shadow:0 2px 14px #0003}
 .ed-stage .si{cursor:move;touch-action:none}
@@ -291,9 +279,8 @@ body.pres main{max-width:1500px}
 .sbox.crop .cframe{position:absolute;inset:0;outline:2px solid var(--yel);box-shadow:0 0 0 3px #1a0d10b0}
 .pempty{aspect-ratio:16/9;display:grid;place-content:center;text-align:center;background:var(--soft);border:2px dashed var(--line);border-radius:8px;padding:20px}
 .hint{font-size:14px}
-@media(max-width:700px){.pz{grid-template-columns:1fr}.thumbs{flex-direction:row;overflow-x:auto;scrollbar-gutter:auto;max-height:none;position:static}.th{width:150px}.thtools{grid-template-columns:72px}.thtools .ico.ico{grid-area:auto}}
+@media(max-width:700px){.thumbs{flex-direction:row;overflow-x:auto;scrollbar-gutter:auto;max-height:none;position:static}.th{width:150px}}
 /* Frågor i presentationen */
-.pz{grid-template-columns:190px minmax(0,1fr) 300px}
 .qpanel{background:var(--soft);border-radius:14px;padding:12px;position:sticky;top:70px;max-height:calc(100vh - 90px);overflow-y:auto}
 .qpanel h3{margin:12px 0 4px;font-size:18px}
 .qpanel label{margin-top:10px}
@@ -309,12 +296,8 @@ body.pres main{max-width:1500px}
 .tbadge{position:absolute;right:4px;top:3px;z-index:2;font-size:11px;font-weight:700;border-radius:5px;padding:0 6px;color:#1a0d10}
 .tbadge.q{background:var(--yel)}
 .tbadge.r{background:#fff}
-.addk{display:flex;flex-direction:column;gap:6px}
-.addk button{min-height:40px;padding:6px 10px}
 
 .card.now{border-color:var(--yel);box-shadow:0 0 0 3px var(--yel)}
-@media(max-width:1100px){.pz{grid-template-columns:170px minmax(0,1fr)}.qpanel{grid-column:1/-1;position:static;max-height:none}}
-@media(max-width:700px){.pz{grid-template-columns:1fr}}
 .seg.kinds button{font-size:14px;padding:4px 6px;min-height:38px}
 /* Flikarna och Mina quiz */
 .tabs{display:flex;gap:4px;border-bottom:2px solid var(--line);margin:0 0 16px}
@@ -341,13 +324,10 @@ body.pres main{max-width:1500px}
 .pri.danger{background:var(--red)}
 .ptitle{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .ptitle .kick{width:100%}
-.h1in{font-size:26px;font-weight:800;width:auto;min-width:260px;flex:1;border-color:transparent;background:transparent;padding:4px 8px}
-.h1in:hover,.h1in:focus{border-color:var(--line);background:var(--card)}
 .ptitle input[type=date]{width:auto;min-height:40px}
 .pri.danger{color:#fff}
 .dialog .pri{margin-top:0}
 .qthumb{text-decoration:none}
-.h1in{flex:0 1 460px}
 /* Knapparna i Mina quiz lyser upp när man pekar på dem */
 .qacts .btnlink,.qacts .ico{transition:background .15s,border-color .15s,color .15s,transform .1s}
 .qacts .btnlink:hover,.qacts .ico:not(:disabled):hover{background:var(--red);border-color:var(--red);color:#fff}
@@ -362,10 +342,10 @@ body.pres main{max-width:1500px}
 /* Textalternativ */
 .st-text ul{margin:0;padding-left:1.2em;text-align:left}
 .st-text li{margin:0}
-.tgroup{display:inline-flex;gap:4px;align-items:center}
-.fontsel,.pgroup select{font:inherit;font-size:15px;min-height:40px;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);padding:4px 8px}
-.ptools .prow:last-child{min-height:104px;align-items:flex-start}
-.pgroup .ico{min-width:40px}
+/* Text med toning: bokstäverna är genomskinliga och visar toningen, men punkter och emojier behåller sin färg */
+.stage .tx li::marker{color:var(--tc,currentColor)}
+.stage .tx .em{color:#fff}
+.fontsel{font:inherit;font-size:15px;min-height:40px;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);padding:4px 8px}
 /* Övergångar mellan slajdar */
 .slidewrap,.mslide{position:relative;display:grid}
 .slidewrap>.stage,.mslide>.stage{grid-area:1/1}
@@ -388,7 +368,6 @@ body.pres main{max-width:1500px}
 .popwrap{position:relative;display:inline-flex}
 .popwrap>.ico{display:inline-flex;align-items:center;gap:2px;padding:6px 8px}
 .ico svg{width:20px;height:20px;display:block}
-.caret{font-size:11px;opacity:.7}
 .popmenu{position:absolute;top:calc(100% + 6px);left:0;z-index:30;display:flex;gap:4px;padding:6px;background:var(--card);border:2px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgb(0 0 0/.18)}
 .popmenu .ico{min-width:40px;padding:6px}
 
@@ -402,14 +381,11 @@ body.pres main{max-width:1500px}
 .ctx hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
 
 /* Anteckningar */
-.noteslbl{margin-top:14px}
 #notes{font:inherit;font-size:15px;width:100%;padding:10px 12px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);resize:vertical}
 .ed-stage.dropping,#stage.dropping{outline:4px dashed var(--yel);outline-offset:4px}
 
 /* Ljud */
 .tbadge.a{top:auto;bottom:3px;background:#fff}
-.audsec{margin:14px 0 4px;padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.audsec label{margin-top:0}
 .arow{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;margin-bottom:8px}
 .arow input{min-height:38px;font-size:15px;padding:6px 10px}
 .arow audio{grid-column:1;width:100%;height:36px}
@@ -494,10 +470,6 @@ body.campage main{max-width:none;padding:0}
 .camui button{font-size:1.1em;padding:12px 18px}
 
 /* Frågetyper med ikoner */
-.qtypes{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px;margin-bottom:8px}
-.qtypes button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;min-height:0;font-size:13px;background:var(--card);color:var(--ink);border:2px solid var(--line);border-radius:10px}
-.qtypes button .qic{font-size:22px;line-height:1}
-.qtypes button.on{border-color:var(--red);background:var(--soft);font-weight:700}
 .tfpick{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .tfpick button{background:var(--card);color:var(--ink);border:2px solid var(--line);font-size:16px}
 .tfpick button.on.yes{background:#1f8a52;border-color:#1f8a52;color:#fff}
@@ -510,7 +482,6 @@ body.campage main{max-width:none;padding:0}
 .opts.tf .opt.no.sel{background:var(--red);border-color:var(--red);color:#fff}
 .opts.tf .opt.sel span{color:#ffffffcc}
 /* 📱 Mobilvy i redigeraren */
-.stagerow.mob{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
 .phone{width:300px;height:600px;border:10px solid #1a1a1a;border-radius:34px;background:var(--bg);overflow:hidden;display:flex;flex-direction:column;box-shadow:0 6px 24px #0004;position:sticky;top:80px}
 .phone[hidden]{display:none}
 .phone .phtop{background:var(--red);color:#fff;font-weight:700;padding:10px 14px;font-size:15px}.phone .phtop span{color:var(--yel)}
@@ -661,11 +632,7 @@ body.kor main{max-width:1680px}
 .flag.wave{animation:wave 2.4s ease-in-out infinite;transform-origin:left center}
 @keyframes wave{0%,100%{transform:perspective(200px) rotateY(0) skewY(0)}50%{transform:perspective(200px) rotateY(-14deg) skewY(2deg)}}
 /* Presentatören när quizet har börjat: tydlig låsruta direkt under typknapparna */
-.plock{background:light-dark(#fff7d6,#3a2e0a);border:2px solid var(--yel);border-radius:12px;padding:10px 12px;margin-top:10px;color:var(--ink)}
-.plock p{margin:0 0 8px;font-size:14px}
-.plock .btnlink{background:var(--red);color:#fff;padding:8px 14px;font-size:14px}
 .seg.kinds button:disabled{cursor:not-allowed}
-.addk .addlock{font-size:13px;margin:2px 0 0}
 /* Förberedelse i Kör quiz: röd ram = på storbilden, gul ram = nästa */
 
 .prep{background:var(--card);border:2px dashed var(--yel);border-radius:14px;padding:10px 12px;margin-top:10px}
@@ -675,9 +642,6 @@ body.kor main{max-width:1680px}
 .tleft{font-size:22px;font-variant-numeric:tabular-nums}
 .tleft.low{color:#e0202e}
 /* Timern i redigeraren */
-.tmrset{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}
-.tmrset .chk{display:flex;gap:8px;align-items:center;margin:0;font-size:16px;color:var(--ink);font-weight:700}
-.tmrset .chk input{width:auto;min-height:0}
 .tmrpick{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
 .tmrpick button{min-height:38px;padding:6px 12px;background:var(--card);color:var(--ink);border:2px solid var(--line)}
 .tmrpick button.on{background:var(--red);color:#fff}
@@ -869,7 +833,7 @@ body:not(.big) :is(button,a.btn,.btnlink,.filebtn,.teamlist a){transition:filter
 @media (hover:hover) and (pointer:fine){
   body:not(.big) :is(button,a.btn,.btnlink,.filebtn,.teamlist a):not(:disabled):hover{filter:brightness(1.1);transform:translateY(-1px);box-shadow:0 3px 10px rgb(0 0 0/.18)}
   /* Ljusa knappar med ram: ramen blir röd så att det syns även på vitt */
-  body:not(.big) :is(.ico,.pts button,.qtypes button,.tfpick button,.tmrpick button,.teamlist a):not(.on):not(:disabled):hover{border-color:var(--red)}
+  body:not(.big) :is(.ico,.pts button,.tfpick button,.tmrpick button,.teamlist a):not(.on):not(:disabled):hover{border-color:var(--red)}
   /* Platta knappar (flikar, menyrader, textlänkar): bakgrund i stället för lyft */
   body:not(.big) :is(.seg button,.ctx button,.link,#reactbar button):not(:disabled):hover{transform:none;box-shadow:none}
   body:not(.big) .seg button:not(.on):not(:disabled):hover{background:var(--soft);color:var(--ink)}
@@ -1006,26 +970,17 @@ body.kor.touch input[type=range]{height:44px}
 body.kor.touch summary{min-height:44px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 
 /* Redigeraren: färgrutan, formerna och effekterna */
-.popwrap>.colbtn{gap:6px}
 .sw{width:20px;height:20px;border-radius:5px;border:1px solid var(--mut);flex:none}
 .sw.none{background:linear-gradient(to top right,#fff 45%,#d02 45% 55%,#fff 55%)}
-.cpop,.fxpop{flex-direction:column;align-items:stretch;gap:10px;padding:12px;width:270px;max-width:calc(100vw - 20px)}
+.cpop{flex-direction:column;align-items:stretch;gap:10px;padding:12px;width:270px;max-width:calc(100vw - 20px)}
 .crow{display:flex;gap:8px}
 .crow input[type=color]{width:52px;min-height:40px;padding:2px;border-radius:8px;flex:none}
 .crow .hex{flex:1;min-width:0;min-height:40px;padding:4px 10px;font-size:16px;font-variant-numeric:tabular-nums}
 .dots{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
-.pgroup .dot{min-height:0;min-width:0;width:24px;height:24px;padding:0;border-radius:50%;border:1px solid var(--mut)}
-.cpop .chk,.fxpop .chk{display:flex;gap:8px;align-items:center;margin:0}
-.cpop .chk input,.fxpop .chk input{width:20px;height:20px;min-height:0;flex:none}
-.gdir button{flex:1}
+.cpop .chk{display:flex;gap:8px;align-items:center;margin:0}
+.cpop .chk input{width:20px;height:20px;min-height:0;flex:none}
 .shpop{display:grid;grid-template-columns:repeat(4,44px)}
-.pgroup .shpop .ico{min-height:44px;padding:6px;display:grid;place-items:center}
 .shpop svg{width:24px;height:24px}
-.fxpop label:not(.chk){display:grid;grid-template-columns:76px 1fr 62px 14px;gap:8px;align-items:center;margin:0;font-size:14px}
-.fxpop input[type=range],.croptools input[type=range]{min-height:0;padding:0;width:100%;accent-color:var(--red)}
-.fxpop input[type=number]{min-height:36px;padding:2px 6px;font-size:15px;min-width:0;width:100%}
-.croptools .pcol input{width:160px}
-.pgroup .szin{width:68px;min-height:40px;padding:4px 6px;font-size:15px;text-align:center}
 ::highlight(marktext){background:#3b82f670}
 
 /* ---------- Livefrågan och bonuspoäng ---------- */

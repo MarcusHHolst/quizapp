@@ -1,0 +1,146 @@
+/* Redigeraren som ett program: en smal rad högst upp, verktygen som ikoner på en rad,
+   slajderna till vänster, slajden stort i mitten och panelen till höger. */
+body.pres{--rt:light-dark(#b0122e,#ff8d97);--soft2:light-dark(#efe3e5,#332127);--lin2:light-dark(#d9c5c9,#503640)}
+body.pres>header{display:none}
+body.pres main{max-width:none;margin:0;padding:0;height:100dvh;display:flex;flex-direction:column;font-size:16px;line-height:1.4}
+body.pres svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+body.pres .grow{flex:1}
+.ic{width:40px;min-height:40px;height:40px;padding:0;display:inline-grid;place-items:center;flex:none;background:none;color:inherit;border:0;border-radius:9px}
+.ic svg{width:22px;height:22px}
+#tt{position:fixed;z-index:120;background:var(--ink);color:var(--bg);font-size:14px;line-height:1.35;padding:5px 9px;border-radius:7px;pointer-events:none;max-width:260px}
+
+/* Högst upp */
+.etop{background:var(--red);color:#fff;display:flex;align-items:center;gap:8px;padding:calc(5px + env(safe-area-inset-top)) 14px 5px 8px;flex:none}
+.etop>*{flex:none}
+.etop .logo{color:#fff;text-decoration:none;display:flex;align-items:center;gap:4px;padding:8px 8px 8px 4px;border-radius:9px}.etop .logo span{color:var(--yel)}
+.etop input{width:auto;min-height:40px;padding:5px 9px;background:none;color:#fff;border:1px solid transparent;border-radius:9px}
+.etop input:hover,.etop input:focus{border-color:#fff9}
+.etop #qtitle{font-weight:700;flex:0 1 auto;max-width:340px;field-sizing:content;min-width:120px;text-overflow:ellipsis}
+.etop #qdate{color-scheme:dark}
+.etop .esaved{flex:1 1 60px;display:flex;gap:10px;align-items:center;font-size:14px;white-space:nowrap;overflow:hidden}.etop #saved{overflow:hidden;text-overflow:ellipsis}
+.etop .wchip{color:#fff;margin:0}.etop .wchip i{box-shadow:0 0 0 1.5px #fff}
+.etop button:not(.ic),.etop .erun{min-height:40px;padding:6px 12px;border-radius:9px;background:none;color:#fff;font-weight:700;text-decoration:none;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.etop .erun{background:#7d0b1f}
+.cnt{min-width:24px;text-align:center;background:var(--yel);color:#1a0d10;border-radius:12px;font-size:14px;line-height:24px;padding:0 6px}.cnt[hidden]{display:none}.cnt.ok{background:#17744b;color:#fff}
+.elock{display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap;flex:none;background:light-dark(#fff3c9,#4a3a0c);padding:8px 16px;font-size:15px}
+.elock p{margin:0;flex:1 1 300px}.elock a{color:inherit;font-weight:700}
+
+/* Verktygsraden */
+.etools{display:flex;align-items:center;gap:2px;padding:6px 12px;min-height:53px;border-bottom:1px solid var(--lin2);overflow:auto hidden;scrollbar-width:none;flex:none}
+.etools>*{flex:none}
+.etools .sep{width:1px;height:28px;background:var(--lin2);margin:0 6px}
+.etools .last{margin-left:auto;display:flex}
+.etools .fontsel{width:118px;min-height:40px;border:1px solid var(--lin2);border-radius:9px;margin-right:4px}
+.etools .szin{width:56px;min-height:36px;padding:2px 4px;font-size:15px;text-align:center;border:1px solid var(--lin2);border-radius:8px;appearance:textfield}
+.etools .szin::-webkit-inner-spin-button{display:none}
+.etools .cntsel{font-size:15px;white-space:nowrap;padding:0 8px}
+.etools .go{display:flex;align-items:center;gap:6px;min-height:40px;padding:6px 14px;background:var(--ink);color:var(--bg);margin-left:8px;border-radius:9px}
+.etools .zoom{width:260px;grid-template-columns:auto 1fr;margin:0 8px}
+.ca{display:grid;gap:3px;justify-items:center;line-height:1}.ca b{font-size:17px;line-height:18px}.ca svg.i.i{width:19px;height:19px}.ca i{width:22px;height:5px;border-radius:2px;box-shadow:0 0 0 1px var(--mut)}
+body.pres :is(#tools,#ipanel,#panel,#slacts,.edlg) button:not(:disabled):hover{transform:none;filter:none;box-shadow:none}
+body.pres :is(#tools,#ipanel,#panel,#slacts,.edlg) button:not(:disabled):active{transform:scale(.95)}
+body.pres :is(#tools,#ipanel,#panel,#slacts,.edlg) .ic:not(:disabled):hover,body.pres .ic[aria-expanded=true]{background:var(--soft2)}
+body.pres :is(.etop,#etop) :is(button,a):not(:disabled):hover{background:#ffffff2b;transform:none;filter:none;box-shadow:none}
+body.pres :is(#tools,#ipanel,#panel) .ic[aria-pressed=true]:not(#x),body.pres .popmenu .ic[aria-pressed=true]:not(#x){background:var(--ink);color:var(--bg)}
+body.pres :is(#tools,#etop,#slacts,#panel) .ic:disabled{opacity:.35;filter:none}
+
+/* Rutor som fälls ut */
+body.pres .popmenu{position:fixed;top:0;left:0;z-index:60;gap:2px;max-height:calc(100dvh - 16px);max-width:calc(100vw - 16px);overflow:auto;background:var(--bg);color:var(--ink);border:1px solid var(--lin2);box-shadow:0 12px 40px #0006;font-weight:400}
+body.pres .shpop{display:grid;grid-template-columns:repeat(4,44px)}
+body.pres .shpop .ic{width:44px;height:44px}.shpop svg{width:26px;height:26px}
+body.pres .cpop{width:276px;gap:12px;padding:12px;overflow:auto}
+.cpop .seg,.qpanel .seg{border:0;background:var(--soft2);border-radius:10px;padding:3px;gap:2px}
+body.pres .seg button{flex:1;min-height:36px;border-radius:8px;color:var(--ink);padding:4px 8px;font-size:15px}
+body.pres .seg button.on{background:var(--bg);color:var(--ink);font-weight:700;box-shadow:0 0 0 1px var(--lin2)!important}
+.stops{display:flex;align-items:center;gap:8px}
+.stp{width:46px;min-height:40px;padding:4px;flex:none;background:none;border-radius:9px}.stp i{display:block;height:30px;border-radius:6px;border:1px solid var(--mut)}
+body.pres #tools .stp[aria-pressed=true],body.pres #ipanel .stp[aria-pressed=true]{box-shadow:0 0 0 2px var(--ink)}
+.gbar{flex:1;height:14px;border-radius:7px}
+body.pres .cpop .dots{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+body.pres .cpop .dot{width:auto;height:26px;min-height:0;padding:0;border-radius:7px;border:1px solid var(--mut)}
+body.pres .cpop .dot[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:1px}
+.cpop .crow input{min-height:40px}
+.dirs{display:grid;grid-template-columns:repeat(8,1fr);gap:2px}.dirs button{padding:0;min-height:34px;background:none;color:inherit;display:grid;place-items:center;border-radius:8px}
+body.pres .dirs button:hover{background:var(--soft2)}body.pres .dirs [aria-pressed=true][aria-pressed]{background:var(--ink);color:var(--bg)}
+.gps{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.gps button{min-height:30px;padding:0;border:1px solid var(--mut);border-radius:7px}
+body.pres .rg{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;margin:0;font-size:15px;color:var(--ink)}
+body.pres input[type=range]{min-height:28px;padding:0;border:0;background:none;accent-color:var(--red)}
+.rg output{width:40px;text-align:right}
+.linkb{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:2px 4px;background:none;color:var(--rt);font-weight:500;font-size:15px;text-decoration:underline;text-underline-offset:3px;border-radius:7px}
+.linkb svg.i{width:16px!important}
+body.pres .vpop{gap:10px;padding:14px;width:min(420px,calc(100vw - 16px))}
+body.pres .tips{flex-direction:column;gap:7px;padding:14px;width:min(360px,calc(100vw - 16px));font-size:15px}
+
+/* Tre spalter */
+.ework{flex:1;min-height:0;display:grid;grid-template-columns:212px minmax(0,1fr) 340px;grid-template-rows:minmax(0,1fr)}
+.eside{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--lin2)}
+body.pres .thumbs{flex:1;position:static;max-height:none;padding:8px;gap:4px;scrollbar-gutter:auto}
+body.pres .th{display:grid;grid-template-columns:24px minmax(0,1fr);gap:4px;align-items:center;padding:5px 5px 5px 2px;border:0;border-radius:9px;overflow:visible}
+body.pres .th .thn{position:static;color:inherit;text-shadow:none;font-size:14px;font-weight:500;text-align:center;display:grid;justify-items:center;gap:2px}
+.thx{display:contents}.thx svg.i{width:14px!important;height:14px!important}
+.th .tw{position:relative;border-radius:5px;overflow:hidden;box-shadow:0 0 0 1px var(--lin2)}
+body.pres .th:hover{background:var(--soft2)}
+body.pres .th.on{background:var(--ink);color:var(--bg)}body.pres .th.pick:not(.on){background:var(--yel);color:#1a0d10}body.pres .th.pick.on .tw{box-shadow:0 0 0 3px var(--yel)}
+.th.in{margin-left:12px}
+.th.need::after{content:"!";position:absolute;right:0;bottom:0;width:20px;height:20px;border-radius:50%;background:var(--yel);color:#1a0d10;font:700 14px/20px Rubik,system-ui,sans-serif;text-align:center;box-shadow:0 0 0 1px #1a0d10}
+#slacts{flex:none;border-top:1px solid var(--lin2);padding:6px 10px 10px}
+.many{display:flex;flex-wrap:wrap;justify-content:space-between;padding-bottom:6px;font-size:14px}.many b{flex-basis:100%;padding:2px 0 0}
+.adds{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.adds button{min-height:40px;padding:4px;background:var(--soft2);color:var(--ink);border-radius:9px;font-weight:500}.adds button:first-child{grid-column:1/3;background:var(--ink);color:var(--bg);font-weight:700}
+body.pres #slacts .adds button:not(:disabled):hover{filter:brightness(.93)}
+.emid{display:flex;flex-direction:column;gap:10px;padding:14px 20px;min-height:0;background:var(--soft)}
+.eshow{flex:1;min-height:0;display:flex;gap:18px;align-items:center}
+.fit{flex:1;align-self:stretch;container-type:size;display:grid;place-items:center}
+body.pres .ed-stage{width:min(100cqw,177.77cqh);max-width:none;min-width:0}
+body.pres .ed-stage .stage{border-radius:3px}
+body.pres .phone{position:static;flex:none;width:280px;height:min(580px,100%)}
+body.pres #notes{flex:none;min-height:42px;padding:9px 12px;border-width:1px;resize:none;margin:0;overflow:auto}
+.ed-stage .tx[contenteditable]{caret-color:var(--tc,currentColor)}.ed-stage .writing .tx{min-width:1.5ch}
+
+/* Panelen */
+body.pres .qpanel{position:static;max-height:none;border-radius:0;background:var(--bg);border-left:1px solid var(--lin2);padding:14px 16px 28px;overflow:auto}
+#ipanel:not([hidden]),#panel:not([hidden]){display:grid;gap:12px;align-content:start}
+.qpanel :is(h2,h3,p){margin:0}.qpanel h2{font-size:22px;display:flex;align-items:center;gap:8px}
+body.pres .qpanel h3{font-size:16px;margin:0;display:flex;align-items:center;gap:8px}
+body.pres .qpanel :is(label,.sldset,.segopts,.tmrpick,.frow){margin-top:0}
+.qpanel section{display:grid;gap:10px;border-top:1px solid var(--lin2);padding-top:12px}
+.qpanel :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),textarea,select){min-height:40px;border-width:1px;border-radius:9px;padding:7px 10px;font-size:16px}
+.qpanel select{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%}
+.qpanel textarea{resize:none;overflow:auto;line-height:1.35}
+.qpanel :is(input[type=checkbox],input[type=radio]){width:20px;height:20px;min-height:0;accent-color:var(--red);flex:none}
+body.pres #ipanel .rg{grid-template-columns:76px minmax(0,1fr) 64px 14px}body.pres #ipanel .cpop .rg{grid-template-columns:auto 1fr auto}body.pres #panel .rg{grid-template-columns:78px 1fr}
+.qpanel .rg input[type=number]{padding:4px 6px;min-height:36px;font-size:15px}
+.qpanel .frow .ic,.arow .ic{width:34px}
+.qpanel .link{justify-self:start;padding:4px 0;min-height:34px;color:var(--rt)}.qpanel h3 .chk{font-size:16px}
+.qpanel .ro{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.qpanel .pinedit{margin:0}
+.qm{width:24px;min-height:24px;height:24px;padding:0;border-radius:50%;background:none;color:var(--mut);border:1px solid var(--mut);font-size:14px;font-weight:500;line-height:1;flex:none}
+.qm[aria-expanded=true]{background:var(--ink);color:var(--bg)}
+.hlp{font-size:15px;background:var(--soft);border-radius:9px;padding:8px 10px}
+.qgridt{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.qgridt button{min-height:46px;padding:0;display:grid;place-items:center;background:var(--soft);color:var(--ink);border-radius:9px}
+body.pres #panel .qgridt button:not(:disabled):hover{background:var(--soft2)}body.pres #panel .qgridt button[aria-pressed=true]{background:var(--ink);color:var(--bg);opacity:1;filter:none}
+.qnow{font-size:15px;color:var(--mut)}.qnow b{color:var(--ink)}
+.rowbtn,.qpanel .b{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:6px 12px;background:var(--soft2);color:var(--ink);border-radius:9px;font-weight:500}
+.wids{display:flex;gap:2px}.wids button{width:38px;min-height:40px;padding:0;display:grid;place-items:center;background:none;color:var(--ink);border-radius:9px}.wids i{width:22px;background:currentColor;border-radius:1px}
+body.pres #ipanel .wids button:hover{background:var(--soft2)}body.pres #ipanel .wids button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.arow .ic{grid-row:1/3;grid-column:2;align-self:center}
+
+/* Redo för kvällen? */
+.edlg{border:0;padding:20px;background:var(--bg);color:var(--ink);border-radius:16px;width:min(600px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;box-shadow:0 20px 60px #0009}.edlg::backdrop{background:#0009}
+.edlg .ro{display:flex;align-items:center}.edlg h2{margin:0;font-size:24px}.edlg p{margin:12px 0}
+.iss{display:grid;gap:6px;margin-top:14px}.iss button{display:grid;grid-template-columns:96px 1fr;gap:14px;align-items:center;text-align:left;background:var(--soft);color:var(--ink);padding:8px;font-weight:400}.iss small{display:block;color:var(--mut);font-size:14px}
+body.pres .edlg .iss button:hover{background:var(--soft2)}.iss .stage{border-radius:4px;pointer-events:none}
+
+@media(max-width:1380px){.etools{padding-inline:8px;gap:0}.etools .sep{margin:0 3px}.etools .ic{width:36px}.etools .fontsel{width:104px}.etools .szin{width:46px}.ework{grid-template-columns:184px minmax(0,1fr) 316px}}
+@media(max-width:1100px){.etop .esaved{display:none}.ework{grid-template-columns:160px minmax(0,1fr) 296px}.many .ic{width:32px}}
+@media(max-width:860px){
+  body.pres main{height:auto;min-height:100dvh}
+  .etop{flex-wrap:wrap;gap:4px}.etop #qtitle{flex:1 1 140px}.etop button:not(.ic),.etop .erun{padding-inline:9px}
+  .etools{position:sticky;top:0;z-index:40;background:var(--bg)}
+  .ework{display:flex;flex-direction:column}
+  .emid{order:1;padding:16px 12px}.eside{order:2;border:0}body.pres .qpanel{order:3;border:0;overflow:visible}
+  body.pres .thumbs{flex-direction:row;overflow:auto hidden}body.pres .th{width:150px}.th.in{margin-left:0}
+  .eshow{flex-direction:column}.fit{container-type:inline-size;width:100%;flex:none}body.pres .ed-stage{width:100%}
+}
+@media(max-width:480px){.etop #qdate{display:none}.etop .logo b{display:none}}
