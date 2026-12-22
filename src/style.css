@@ -262,6 +262,7 @@ body.pres main{max-width:1500px}
 .ed-stage .si:hover{outline:1px dashed #ffffffa0}
 .ed-stage .si.lockd{cursor:default}
 .ed-stage .si.lockd:hover{outline:none}
+.ed-stage .writing .tx{white-space:pre-wrap}
 .ed-stage .si.writing{cursor:text;outline:2px solid var(--yel)}
 .ed-stage .tx[contenteditable]{outline:none;user-select:text;-webkit-user-select:text;cursor:text}
 /* Markeringen ligger i ett eget lager ovanpå slajden */
@@ -1021,3 +1022,5 @@ body.kor.touch summary{min-height:44px;display:flex;align-items:center;gap:6px;f
 .fxpop input[type=range],.croptools input[type=range]{min-height:0;padding:0;width:100%;accent-color:var(--red)}
 .fxpop input[type=number]{min-height:36px;padding:2px 6px;font-size:15px;min-width:0;width:100%}
 .croptools .pcol input{width:160px}
+.pgroup .szin{width:68px;min-height:40px;padding:4px 6px;font-size:15px;text-align:center}
+::highlight(marktext){background:#3b82f670}

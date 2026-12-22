@@ -12,12 +12,14 @@
 //              { type: 'image', x, y, w, h, src, fit: 'contain' | 'cover', crop: { x, y, z }, mask: 'circle' },
 //              { type: 'shape', x, y, w, h, shape: 'star', fill, border, borderW, text … } ] }
 // Toningar: bg2 och bgA på slajden, fill2 och ga på en sak (andra färgen, och riktningen i grader eller 'r' för rund).
+// Texter kan ha runs: delar av texten med eget utseende (se src/richtext.js).
 // Allt på en slajd kan också ha rot (grader), op (synlighet i procent), shadow, lock (låst i redigeraren) och group.
 // x, y, w och h är procent av bildens bredd och höjd. size är procent av bredden,
 // så texten blir lika stor i förhållande till bilden på en mobil som på projektorn.
 import { sb } from './supabase.js'
 import { stripNo, isSolo, soloTitle } from './numbers.js'
 import { esc } from './ui.js'
+import { FMT, hasRuns, retext } from './richtext.js'
 import { SW, SH, SHAPES, isShape, shapeSVG, maskCSS } from './shapes.js'
 
 export const DEFAULT_BG = '#6e0a1d'
@@ -52,15 +54,33 @@ function fxCSS(it, fade = true) {
   return (rot ? `transform:rotate(${rot}deg);` : '') + (fade && op < 100 ? `opacity:${op / 100};` : '')
     + (it.shadow ? `filter:drop-shadow(${num(Math.sin(a) * 0.5)}cqw ${num(Math.cos(a) * 0.5)}cqw .6cqw rgb(0 0 0/.5));` : '')
 }
+const decoOf = f => [f.underline && 'underline', f.strike && 'line-through'].filter(Boolean).join(' ') || 'none'
 function textCSS(it) {
   const align = ['left', 'center', 'right'].includes(it.align) ? it.align : 'center'
   const valign = { top: 'flex-start', bottom: 'flex-end' }[it.valign] || 'center'
   const font = FONTS.includes(it.font) ? it.font : 'Rubik'
-  const deco = [it.underline && 'underline', it.strike && 'line-through'].filter(Boolean).join(' ') || 'none'
+  const deco = hasRuns(it) ? 'none' : decoOf(it)   // med runs får varje bit sitt eget streck
   return `color:${color(it.color, '#ffffff')};font-size:${num(it.size, 4)}cqw;text-align:${align};justify-content:${valign};`
     + `font-family:'${font}',system-ui,sans-serif;font-weight:${it.bold ? 800 : 500};font-style:${it.italic ? 'italic' : 'normal'};text-decoration:${deco};line-height:${num(it.lh, 1.15)}`
 }
-const textBody = it => it.list && it.text ? `<ul>${it.text.split('\n').map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : esc(it.text || '').replace(/\n/g, '<br>')
+// En bit text med eget utseende. Allt som inte är eget ärvs från rutan.
+function runCSS(it, r) {
+  const d = decoOf({ ...it, ...r })
+  return (color(r.color, '') ? `color:${r.color};` : '') + (r.size != null ? `font-size:${num(r.size, 4)}cqw;` : '') + (FONTS.includes(r.font) ? `font-family:'${r.font}',system-ui,sans-serif;` : '')
+    + ('bold' in r ? `font-weight:${r.bold ? 800 : 500};` : '') + ('italic' in r ? `font-style:${r.italic ? 'italic' : 'normal'};` : '') + (d !== 'none' ? `text-decoration:${d};` : '')
+}
+// edit: medan man skriver får varje bit med sig sitt format (data-r), så att det går att läsa tillbaka
+export function textBody(it, edit = false) {
+  const text = it.text || '', tail = edit && !it.list && text.endsWith('\n') ? '<br>' : ''
+  if (!hasRuns(it)) return (it.list && text ? `<ul>${text.split('\n').map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : esc(text).replace(/\n/g, '<br>')) + tail
+  const span = (t, r) => {
+    const css = runCSS(it, r), own = Object.fromEntries(FMT.filter(k => k in r).map(k => [k, r[k]]))
+    return !t ? '' : css || Object.keys(own).length ? `<span style="${css}"${edit ? ` data-r="${esc(JSON.stringify(own))}"` : ''}>${esc(t)}</span>` : esc(t)
+  }
+  const lines = ['']
+  for (const r of it.runs) r.t.split('\n').forEach((t, k) => { if (k) lines.push(''); lines[lines.length - 1] += span(t, r) })
+  return (it.list ? `<ul>${lines.map(l => `<li>${l}</li>`).join('')}</ul>` : lines.join('<br>')) + tail
+}
 
 function shapeHTML(it, i, pos) {
   const kind = isShape(it.shape) ? it.shape : 'rect', w = num(it.w, 20) * SW / 100, h = num(it.h, 10) * SH / 100
@@ -101,7 +121,7 @@ const AXES = { 'Londrina Solid': 'wght@400;900', Inter: FULL, Montserrat: FULL, 
 export const FONTS = ['Rubik', 'Londrina Solid', 'Inter', 'Montserrat', 'Poppins', 'Oswald', 'Bebas Neue', 'Anton', 'Playfair Display', 'Merriweather', 'Lobster', 'Pacifico', 'Permanent Marker', 'Bangers', 'Righteous', 'Press Start 2P', 'Roboto Mono']
 const loaded = new Set(['Rubik'])
 export function loadFonts(deck) {
-  const want = new Set((deck?.slides || [deck]).flatMap(s => (s?.items || []).map(i => i.font)).filter(f => FONTS.includes(f) && !loaded.has(f)))
+  const want = new Set((deck?.slides || [deck]).flatMap(s => (s?.items || []).flatMap(i => [i.font, ...(Array.isArray(i.runs) ? i.runs.map(r => r?.font) : [])])).filter(f => FONTS.includes(f) && !loaded.has(f)))
   want.forEach(f => {
     loaded.add(f)
     const l = document.createElement('link'); l.rel = 'stylesheet'
@@ -224,10 +244,10 @@ export function setKind(s, kind) {
 export function applyBinds(deck) {
   for (const s of deck.slides) for (const it of s.items) {
     if (!it.bind) continue
-    if (it.bind === 'label' && s.q) it.text = s.q.label || 'Skriv frågan i panelen till höger'
-    if (it.bind === 'options' && s.q) it.text = s.q.kind === 'tf' ? 'Sant eller falskt?' : s.q.kind === 'mc' ? s.q.options.filter(o => o.trim()).map((o, k) => `${'ABCDEF'[k]}. ${o}`).join('\n') : ''
-    if (it.bind === 'nr') it.text = s.kind === 'question' && s.ref?.n ? `Fråga ${s.ref.n}` : 'Fråga'
-    if (it.bind === 'title') it.text = s.kind === 'round' ? (s.title || 'Rundans namn') : it.text
+    if (it.bind === 'label' && s.q) retext(it, s.q.label || 'Skriv frågan i panelen till höger')
+    if (it.bind === 'options' && s.q) retext(it, s.q.kind === 'tf' ? 'Sant eller falskt?' : s.q.kind === 'mc' ? s.q.options.filter(o => o.trim()).map((o, k) => `${'ABCDEF'[k]}. ${o}`).join('\n') : '')
+    if (it.bind === 'nr') retext(it, s.kind === 'question' && s.ref?.n ? `Fråga ${s.ref.n}` : 'Fråga')
+    if (it.bind === 'title' && s.kind === 'round') retext(it, s.title || 'Rundans namn')
   }
 }
 

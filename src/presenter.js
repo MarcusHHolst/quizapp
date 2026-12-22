@@ -12,8 +12,9 @@ import { sldFmt } from './grade.js'
 import { stripNo } from './numbers.js'
 import { SHAPES, MASKS, SW, SH, shapeItem } from './shapes.js'
 import { rad, toBox, turn, normDeg, bounds, snapTargets, nearest, onLines, resize, lineEnds, lineFrom, CROP0, cropRect, cropFrom, cropFrame, fitBox, squareBox } from './geom.js'
+import { FMT, baseOf, setRuns, format, formatAt, wordAt, readDOM, rangeIn } from './richtext.js'
 import { hexOf, darker, deckColors, colorPop, widthRow, shapeGrid } from './toolbar.js'
-import { FONTS, TRANSITIONS, slideHTML, showSlideIn, blankSlide, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, BRAIN_MAX, textItem, setKind, applyBinds, quizFromDeck, settle, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uploadVideo, parseVideoLink, videoItem, VIDEO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
+import { FONTS, TRANSITIONS, slideHTML, textBody, showSlideIn, blankSlide, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, BRAIN_MAX, textItem, setKind, applyBinds, quizFromDeck, settle, slidesFromQuiz, uploadImage, uploadAudio, AUDIO_MAX_MB, uploadVideo, parseVideoLink, videoItem, VIDEO_MAX_MB, uid, DEFAULT_BG } from './slides.js'
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const round = v => Math.round(v * 100) / 100
@@ -47,7 +48,7 @@ export async function presenterView(app, quiz, user) {
     <div class="pz">
       <aside class="thumbs" id="thumbs"></aside>
       <div class="pmain"><div class="stagerow"><div class="ed-stage" id="stage"></div><div class="phone" id="phone" hidden></div></div>
-        <p class="mut hint">Dubbelklicka på en text eller form för att skriva, och på en bild för att beskära. Ctrl-klicka eller dra en ruta för att markera flera. Högerklicka för fler val. Dra in eller klistra in bilder direkt. Ctrl+Z ångrar.</p>
+        <p class="mut hint">Dubbelklicka på en text eller form för att skriva, och på en bild för att beskära. Markera några ord medan du skriver för att ändra bara dem. Ctrl-klicka eller dra en ruta för att markera flera. Högerklicka för fler val. Dra in eller klistra in bilder direkt. Ctrl+Z ångrar.</p>
         <label for="notes" class="noteslbl">🗒️ Anteckningar till värden <span class="mut">(syns bara i värdvyn under kvällen)</span></label>
         <textarea id="notes" rows="4" placeholder="Pratmanus, ledtrådar, roliga fakta…"></textarea></div>
       <aside class="qpanel" id="panel"></aside>
@@ -288,12 +289,12 @@ export async function presenterView(app, quiz, user) {
       ${pop === key ? `<span class="popmenu">${opts.map(([v, l]) => `<button class="ico${curV === v ? ' armed' : ''}" data-a="${key}" data-v="${v}" title="${l}" aria-label="${l}">${svg(v)}</button>`).join('')}</span>` : ''}</span>`
 
   // Verktygen för texten, i en textruta eller en form
-  const textTools = (it, colors) => `
-          <select data-f="font" class="fontsel" aria-label="Typsnitt">${FONTS.map(f => `<option value="${f}" ${(it.font || 'Rubik') === f ? 'selected' : ''}>${f}</option>`).join('')}</select>
-          <span class="tgroup"><button class="ico" data-a="smaller" aria-label="Mindre text">A−</button><span class="mut">${round(it.size)}</span><button class="ico" data-a="bigger" aria-label="Större text">A+</button></span>
+  const textTools = (it, colors, f = fmtNow(it)) => `
+          <select data-f="font" class="fontsel" aria-label="Typsnitt">${f.mixed.has('font') ? '<option value="" selected disabled>Flera</option>' : ''}${FONTS.map(n => `<option value="${n}" ${!f.mixed.has('font') && f.font === n ? 'selected' : ''}>${n}</option>`).join('')}</select>
+          <span class="tgroup"><button class="ico" data-a="smaller" aria-label="Mindre text">A−</button><input type="number" class="szin" data-f="size" min="1" max="20" step="0.5" value="${f.mixed.has('size') ? '' : round(f.size)}" placeholder="–" aria-label="Textens storlek" title="Textens storlek"><button class="ico" data-a="bigger" aria-label="Större text">A+</button></span>
           <span class="tgroup">${[['bold', '<b>F</b>', 'Fetstil'], ['italic', '<i>K</i>', 'Kursiv'], ['underline', '<u>U</u>', 'Understruken'], ['strike', '<s>S</s>', 'Överstruken']]
-            .map(([k, l, n]) => `<button class="ico${it[k] ? ' armed' : ''}" data-a="tog" data-v="${k}" aria-label="${n}" title="${n}">${l}</button>`).join('')}</span>
-          ${colorPop({ key: 'color', label: 'Text', value: it.color || '#ffffff', open: pop === 'c-color', colors })}
+            .map(([k, l, n]) => `<button class="ico${f[k] && !f.mixed.has(k) ? ' armed' : ''}" data-a="tog" data-v="${k}" aria-label="${n}" title="${n}">${l}</button>`).join('')}</span>
+          ${colorPop({ key: 'color', label: 'Text', value: f.color, open: pop === 'c-color', colors })}
           ${popBtn('align', 'Vågrät justering', [['left', 'Vänster'], ['center', 'Centrera'], ['right', 'Höger']], it.align || 'center')}
           ${popBtn('valign', 'Lodrät justering', [['top', 'Överst'], ['middle', 'Mitten'], ['bottom', 'Nederst']], it.valign || 'middle')}
           <label class="pcol">Radavstånd <select data-f="lh">${[1, 1.15, 1.4, 1.7, 2].map(v => `<option value="${v}" ${Number(it.lh || 1.15) === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -532,6 +533,8 @@ export async function presenterView(app, quiz, user) {
     if (pop && !e.target.closest('.popwrap')) { pop = null; drawTools() }
     const b = e.target.closest('[data-a]'); if (!b) return
     const a = b.dataset.a, s = slide()
+    // Format gäller det markerade. Allt annat gäller hela rutan, då är man klar med att skriva.
+    if (ed && a !== 'pop' && !['smaller', 'bigger'].includes(a) && !(a === 'tog' && FMT.includes(b.dataset.v)) && !(a === 'col' && b.dataset.k === 'color')) endWrite()
     if (a === 'go') { if (+b.dataset.n !== cur) { cur = +b.dataset.n; sels = []; askImport = null; drawAll() } return }
     if (a === 'import') return importOld()
     if (a === 'noask') { askImport = null; drawPanel(); return }
@@ -591,7 +594,7 @@ export async function presenterView(app, quiz, user) {
     if (a === 'text') return edit(() => { s.items.push(textItem('Skriv här', { size: 4, bold: false, y: 40, h: 20 })); sels = [s.items.length - 1] })
     if (a === 'bgoff') return edit(() => { s.bgImage = null }, 'stage')
     if (a === 'shape') { pop = null; return addCopies([shapeItem(b.dataset.v)]) }
-    if (a === 'col') { remember(b.dataset.v); return edit(() => setProp(b.dataset.k, b.dataset.v), 'stage') }
+    if (a === 'col') { remember(b.dataset.v); if (b.dataset.k === 'color') return fmtEdit(() => ({ color: b.dataset.v })); return edit(() => setProp(b.dataset.k, b.dataset.v), 'stage') }
     if (a === 'gdir') return edit(() => setProp(b.dataset.k, b.dataset.v), 'stage')
     if (a === 'colnone') return edit(() => { for (const x of free()) if (b.dataset.k === 'border') x.borderW = 0; else { x.fill = null; delete x.fill2; delete x.ga } }, 'stage')
     if (a === 'lock') return toggleLock()
@@ -612,8 +615,9 @@ export async function presenterView(app, quiz, user) {
     if (a === 'mask') { pop = null; return edit(() => setMask(it, b.dataset.v), 'stage') }
     if (a === 'setshape') { pop = null; return edit(() => { it.shape = b.dataset.v }, 'stage') }
     if (a === 'write') return writeIn(sels[0])
-    if (a === 'smaller' || a === 'bigger') return edit(() => { it.size = round(clamp((it.size || 4) * (a === 'bigger' ? 1.15 : 1 / 1.15), 1, 20)) }, 'stage')
+    if (a === 'smaller' || a === 'bigger') return fmtEdit(f => ({ size: round(clamp(f.size * (a === 'bigger' ? 1.15 : 1 / 1.15), 1, 20)) }))
     if (a === 'align') { pop = null; return edit(() => { it.align = b.dataset.v }, 'stage') }
+    if (a === 'tog' && FMT.includes(b.dataset.v)) { const k = b.dataset.v, f = fmtNow(it), on = !f[k] || f.mixed.has(k); return fmtEdit(() => ({ [k]: on })) }
     if (a === 'tog') return edit(() => { it[b.dataset.v] = !it[b.dataset.v] }, 'stage')
     if (a === 'valign') { pop = null; return edit(() => { it.valign = b.dataset.v }, 'stage') }
     if (a === 'fit') return edit(() => { it.fit = b.dataset.v }, 'stage')
@@ -747,6 +751,7 @@ export async function presenterView(app, quiz, user) {
   function setProp(f, v) {
     const s = slide()
     if (['bg', 'bg2', 'bgA'].includes(f)) { s[f] = v; return }
+    if (FMT.includes(f)) { applyFmt(() => ({ [f]: v })); return }
     for (const it of free()) {
       if (f === 'z') { if (it.crop) it.crop.z = Number(v); continue }
       if (f === 'border' || f === 'borderW') { if (it.type === 'image' && !toCrop(it)) continue }
@@ -762,16 +767,17 @@ export async function presenterView(app, quiz, user) {
   let colorSnap = false
   function toolInput(el, v) {
     const f = el.dataset.f
-    if (!colorSnap) { snap(); colorSnap = true }
+    if (ed && !FMT.includes(f)) endWrite(false)
+    if (!colorSnap) { if (ed) edSnap(); else snap(); colorSnap = true }
     setProp(f, v)
     // Färgrutan, hexkoden och reglaget som hör ihop följer med
     $('tools').querySelectorAll(`[data-f="${f}"]`).forEach(x => { if (x !== el) x.value = x.dataset.hex != null ? v.toUpperCase() : v })
     if (/^#/.test(v)) $('tools').querySelectorAll(`[data-sw="${f}"]`).forEach(x => { x.classList.remove('none'); x.style.background = v })
     if (f === 'border') $('tools').querySelectorAll('[data-f="borderW"]').forEach(x => { if (x.value === '0') x.value = String(picks()[0]?.borderW || 2) })
-    changed(); if (f.startsWith('bg')) drawStage(); else { redraw(); markPeers(); drawPhone() } drawThumb(cur)
+    changed(); if (ed) edDraw(); else if (f.startsWith('bg')) drawStage(); else { redraw(); markPeers(); drawPhone() } drawThumb(cur)
   }
   $('tools').addEventListener('input', e => {
-    const el = e.target, f = el.dataset.f; if (!f) return
+    const el = e.target, f = el.dataset.f; if (!f || f === 'size') return   // storleken gäller när den är färdigskriven
     let v = el.value
     if (el.dataset.hex != null) { v = hexOf(v, false); if (!v) return }   // halvskriven kod
     if (['number', 'range'].includes(el.type) && (v === '' || !Number.isFinite(Number(v)))) return
@@ -786,8 +792,11 @@ export async function presenterView(app, quiz, user) {
       if (c?.value !== v) toolInput(el, v)
       el.value = v.toUpperCase()
     }
+    if (f === 'size') { const v = round(clamp(Number(String(el.value).replace(',', '.')) || 0, 0, 20)); if (v >= 1) toolInput(el, v); else el.value = '' }
     colorSnap = false
+    if (ed && FMT.includes(f)) setTimeout(() => { if (ed && !toolsDown) edSelect(true) })   // tillbaka till texten
     if (/^#/.test(el.value)) remember(el.value)
+    if (ed && (el.dataset.grad || el.dataset.fx)) endWrite(false)
     if (el.dataset.grad) {
       const k = el.dataset.grad, bg = k === 'bg', on = el.checked, s = slide()
       return edit(() => { if (bg) { if (on) { s.bg2 = darker(s.bg || DEFAULT_BG); s.bgA = '180' } else { delete s.bg2; delete s.bgA } }
@@ -798,7 +807,7 @@ export async function presenterView(app, quiz, user) {
     if (f === 'borderW') drawTools()
   })
   $('tools').addEventListener('keydown', e => {
-    if (e.key === 'Enter' && e.target.dataset.hex != null) e.target.blur()
+    if (e.key === 'Enter' && (e.target.dataset.hex != null || e.target.dataset.f === 'size')) e.target.blur()
     if (e.key === 'Escape' && pop) { e.stopPropagation(); pop = null; drawTools() }
   })
 
@@ -1167,32 +1176,124 @@ export async function presenterView(app, quiz, user) {
     else if (it.type === 'text' || (it.type === 'shape' && it.shape !== 'line')) writeIn(i)
   })
   // Frågetexten och rundans namn hänger ihop med panelen åt båda hållen.
+  // Medan man skriver ligger allt i ed: rutan (tx), markeringen (a till b) och stegen för att ångra.
+  let ed = null
+  const edItem = () => deck.slides.find(x => x.id === ed.sid)?.items.find(x => x.id === ed.iid)
   function writeIn(i) {
     const el = elOf(i), it = slide().items[i], s = slide(), tx = el?.querySelector('.tx')
     if (!it || !tx) return
     if (locked(s) && (it.bind === 'label' || it.bind === 'title')) { toast('Quizet har börjat, frågan är låst'); return }
     editing = true; snap(); drawSel()
+    ed = { sid: s.id, iid: it.id, el, tx, a: 0, b: 0, hist: [], redo: [], at: 0, text: it.text, sig: '' }
     el.classList.add('writing')
-    if (it.bind === 'label' && !s.q?.label) tx.textContent = ''
+    tx.innerHTML = it.bind === 'label' && !s.q?.label ? '' : textBody(it, true)
     tx.contentEditable = 'plaintext-only'
     if (tx.contentEditable !== 'plaintext-only') tx.contentEditable = 'true'
     tx.focus()
     document.getSelection().selectAllChildren(tx)
-    tx.addEventListener('blur', () => {
-      editing = false
-      const text = tx.innerText.replace(/\n$/, '')
-      // Slajden kan ha bytts ut av den andra värden medan du skrev: skriv i den som gäller nu
-      const s2 = deck.slides.find(x => x.id === s.id) || s, it2 = s2.items.find(x => x.id === it.id) || it
-      if (it2.bind === 'label' && s2.q) s2.q.label = text
-      else if (it2.bind === 'title') s2.title = text
-      else { it2.text = text; delete it2.bind }
-      changed(); drawStage(); drawThumb(cur); drawPanel(); drawTools()
-    }, { once: true })
+    tx.addEventListener('beforeinput', e => {
+      if (e.inputType.startsWith('history')) { e.preventDefault(); edUndo(e.inputType === 'historyRedo'); return }
+      if (e.inputType.startsWith('format')) { e.preventDefault(); return }
+      if (Date.now() - ed.at > 600) edSnap()
+      ed.at = Date.now()
+    })
+    tx.addEventListener('blur', e => {
+      // Klickar man i verktygsraden fortsätter man skriva i samma ruta
+      if (!ed || toolsDown || e.relatedTarget?.closest?.('#tools')) return
+      endWrite()
+    })
   }
+  // Det som står i rutan just nu sparas i slajden. Slajden kan ha bytts ut av den andra värden medan du skrev: skriv i den som gäller nu.
+  function edSync(d = readDOM(ed.tx)) {
+    const s = deck.slides.find(x => x.id === ed.sid), it = edItem()
+    ed.text = d.text
+    if (!it) return null
+    if (it.bind === 'label' && s.q) { s.q.label = d.text; if (!d.text) return it }
+    else if (it.bind === 'title') { s.title = d.text; if (!d.text) return it }
+    else if (it.text !== d.text) delete it.bind
+    it.text = d.text; setRuns(it, d.runs)
+    return it
+  }
+  function edDraw() {
+    const it = edItem(), i = slide()?.items.indexOf(it); if (!it) return
+    tmp.innerHTML = slideHTML(slide())
+    const box = tmp.content.querySelector(`.si[data-i="${i}"] .tx`)?.parentElement
+    if (box) ed.tx.parentElement.setAttribute('style', box.getAttribute('style'))
+    ed.tx.innerHTML = ed.text ? textBody(it, true) : ''
+    edSelect()
+  }
+  // Markera texten igen. Står markören i verktygsraden (t.ex. i hexrutan) visas markeringen ändå, som en färgad yta.
+  function edSelect(focus = false) {
+    const r = rangeIn(ed.tx, ed.a, ed.b)
+    if (focus) ed.tx.focus({ preventScroll: true })
+    if (document.activeElement === ed.tx) { const g = document.getSelection(); g.removeAllRanges(); g.addRange(r); CSS.highlights?.delete('marktext') }
+    else if (window.Highlight) CSS.highlights?.set('marktext', new Highlight(r))
+  }
+  document.addEventListener('selectionchange', () => {
+    if (!ed || document.activeElement !== ed.tx) return
+    const d = readDOM(ed.tx, document.getSelection()); if (d.a == null) return
+    ed.a = d.a; ed.b = d.b; ed.text = d.text
+    const f = formatAt({ ...edItem(), text: d.text, runs: d.runs }, d.a, d.b), sig = JSON.stringify([f, [...f.mixed]])
+    if (sig !== ed.sig) { ed.sig = sig; if (!pop) drawTools() }
+  })
+  // Ångra medan man skriver
+  const edState = () => ({ d: readDOM(ed.tx), a: ed.a, b: ed.b, base: baseOf(edItem() || {}) })
+  function edSnap() { ed.hist.push(edState()); if (ed.hist.length > 100) ed.hist.shift(); ed.redo.length = 0 }
+  function edUndo(redo) {
+    const from = redo ? ed.redo : ed.hist, to = redo ? ed.hist : ed.redo; if (!from.length || !edItem()) return
+    to.push(edState())
+    const o = from.pop(); Object.assign(edItem(), o.base); edSync(o.d); ed.a = o.a; ed.b = o.b; ed.at = 0
+    changed(); edDraw(); drawTools()
+  }
+  function endWrite(tools = true) {
+    if (!ed) return
+    // Ett värde som är halvvägs skrivet i verktygsraden ska gälla det markerade, inte hela rutan
+    if (tools && document.activeElement?.closest?.('#tools')) document.activeElement.blur()
+    const before = JSON.stringify(slide()?.q?.label) + slide()?.title
+    edSync()
+    ed = null; editing = false; CSS.highlights?.delete('marktext')
+    changed(); drawStage(); drawThumb(cur)
+    if (before !== JSON.stringify(slide()?.q?.label) + slide()?.title) drawPanel()   // annars hinner ett klick i panelen försvinna
+    if (tools) drawTools()
+  }
+  let toolsDown = false
+  document.addEventListener('pointerdown', e => {
+    toolsDown = !!e.target.closest?.('#tools')
+    if (ed && !toolsDown && !ed.tx.contains(e.target)) endWrite()
+  }, true)
+  document.addEventListener('pointerup', () => setTimeout(() => { toolsDown = false }), true)
+  $('tools').addEventListener('mousedown', e => { if (ed && !e.target.closest('input, select, label')) e.preventDefault() })   // knappar tar inte markören från texten
+
+  // Vilken del av texten gäller formatet? Det markerade, ordet där markören står, eller hela rutan när man inte skriver.
+  function fmtRange() {
+    if (!ed || !ed.text) return [0, Infinity]
+    return ed.a < ed.b ? [ed.a, ed.b] : wordAt(ed.text, ed.a)
+  }
+  function applyFmt(fn) {
+    if (!ed) { for (const it of free()) format(it, 0, Infinity, fn); return true }
+    const it = edSync(), r = fmtRange()
+    if (!it) return false
+    if (!r) { toast('Markera texten du vill ändra'); return false }
+    format(it, ...r, fn); return true
+  }
+  function fmtEdit(fn) {
+    if (!ed) return edit(() => applyFmt(fn), 'stage')
+    edSnap()
+    if (applyFmt(fn)) { changed(); edDraw(); drawThumb(cur) }
+    drawTools(); edSelect(true)
+  }
+  const fmtNow = it => ed ? formatAt({ ...it, ...(d => ({ text: d.text, runs: d.runs }))(readDOM(ed.tx)) }, ...(ed.a < ed.b ? [ed.a, ed.b] : fmtRange() || [ed.a, ed.a])) : formatAt(it, 0, Infinity)
 
   // ---------- Tangentbordet ----------
   document.addEventListener('keydown', e => {
-    if (editing) { if (e.key === 'Escape') document.activeElement.blur(); return }
+    if (editing) {
+      if (e.key === 'Escape') { endWrite(); return }
+      if (!ed || document.activeElement !== ed.tx || !(e.ctrlKey || e.metaKey)) return
+      const c = e.key.toLowerCase(), k = { b: 'bold', i: 'italic', u: 'underline' }[c]
+      if (k) { e.preventDefault(); const f = fmtNow(edItem()), on = !f[k] || f.mixed.has(k); fmtEdit(() => ({ [k]: on })) }
+      if (c === 'z' || c === 'y') { e.preventDefault(); edUndo(c === 'y' || e.shiftKey) }
+      return
+    }
     if (e.key === 'Escape' && $('ctx')) { closeCtx(); return }
     if (e.target.closest('input, textarea, [contenteditable]')) return
     const mod = e.ctrlKey || e.metaKey
