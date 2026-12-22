@@ -32,6 +32,8 @@ För att sätta upp Supabase och Vercel, följ [docs/kom-igang.md](docs/kom-igan
 
 Under + Form finns tolv former med fyllning, toning, kant och text. Dubbelklicka på en bild för att beskära den, och välj en form för att till exempel göra den rund. Ctrl-klicka eller dra en ruta för att markera flera saker, och lås bakgrunden så att den ligger still. Formerna ritas i `src/shapes.js`, matematiken bakom att dra, snäppa och beskära finns i `src/geom.js` och färgrutan i `src/toolbar.js`.
 
+Markera några ord medan du skriver i en text, så gäller storlek, färg, typsnitt och stil bara dem. Hur det sparas står överst i `src/richtext.js`.
+
 ## Teknik
 
 GitHub för koden, Supabase för realtid och sparade svar, Vercel för att publicera sidan. Allt är gratis i vår skala.

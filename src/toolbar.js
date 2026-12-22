@@ -18,7 +18,7 @@ export function deckColors(deck, cur, recent) {
   for (const s of [s0, ...deck.slides.filter(s => s !== s0)]) {
     if (!s) continue
     add(s.bg); add(s.bg2)
-    for (const it of s.items) { if (it.type !== 'image') { add(it.color); add(it.fill); add(it.fill2) } if (it.borderW) add(it.border) }
+    for (const it of s.items) { if (it.type !== 'image') { for (const r of it.runs || []) add(r.color); add(it.color); add(it.fill); add(it.fill2) } if (it.borderW) add(it.border) }
   }
   for (const c of ['#ffffff', '#000000', '#ffcf33', '#b0122e']) out.add(c)
   return [...out].slice(0, 16)
