@@ -93,6 +93,12 @@ body.pres #slacts .adds button:not(:disabled):hover{filter:brightness(.93)}
 body.pres .ed-stage{width:min(100cqw,177.77cqh);max-width:none;min-width:0}
 body.pres .ed-stage .stage{border-radius:3px}
 body.pres .phone{position:static;flex:none;width:280px;height:min(580px,100%)}
+/* Handtaget mellan slajden och anteckningarna */
+#nsize{flex:none;height:18px;margin:-8px 0 -10px;display:grid;place-items:center;cursor:ns-resize;touch-action:none;border-radius:9px}
+#nsize::before{content:'';width:44px;height:5px;border-radius:3px;background:light-dark(#a98a90,#8a6a72)}
+#nsize:hover::before,#nsize.on::before{background:var(--red)}
+#nsize:focus-visible{outline:3px solid var(--yel)}
+@media(pointer:coarse){#nsize{height:32px;margin:-10px 0}}
 body.pres #notes{flex:none;min-height:42px;padding:9px 12px;border-width:1px;resize:none;margin:0;overflow:auto}
 .ed-stage .tx[contenteditable]{caret-color:var(--tc,currentColor)}.ed-stage .writing .tx{min-width:1.5ch}
 

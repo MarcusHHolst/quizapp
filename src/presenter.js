@@ -60,6 +60,7 @@ export async function presenterView(app, quiz, user) {
     <div class="ework">
       <aside class="eside" aria-label="Slajderna"><div class="thumbs" id="thumbs"></div><div id="slacts"></div></aside>
       <section class="emid" aria-label="Slajden"><div class="eshow"><div class="fit"><div class="ed-stage" id="stage"></div></div><div class="phone" id="phone" hidden></div></div>
+        <div id="nsize" role="separator" aria-orientation="horizontal" aria-controls="notes" aria-label="Höjd på anteckningarna" tabindex="0" title="Dra för att ändra höjden. Dubbelklicka för att återställa."></div>
         <textarea id="notes" rows="1" placeholder="Anteckningar till er, syns i Kör quiz" aria-label="Anteckningar till värden"></textarea></section>
       <aside class="qpanel" id="side"><div id="ipanel" hidden></div><div id="panel"></div></aside>
     </div>
@@ -626,7 +627,7 @@ export async function presenterView(app, quiz, user) {
     toast(`${list.length > 1 ? `${list.length} slajdar är borttagna` : 'Slajden är borttagen'}. Ångra med pilen högst upp eller Ctrl+Z.`)
   }
 
-  function drawNotes() { const n = $('notes'); n.value = slide()?.notes || ''; n.disabled = !slide(); grow(n, 130) }
+  function drawNotes() { const n = $('notes'); n.value = slide()?.notes || ''; n.disabled = !slide(); sizeNotes() }
   function drawAll() { drawUndo(); drawThumbs(); drawStage(); drawTools(); drawPanel(); drawNotes() }
 
   // ---------- Knappar ----------
@@ -841,9 +842,52 @@ export async function presenterView(app, quiz, user) {
     $('panel').querySelectorAll('.segtab th:not(:first-child)').forEach((th, j) => { th.textContent = q.cols[j] || '' })
   }
 
+  // Anteckningarnas höjd: dra i handtaget ovanför. Höjden sparas i webbläsaren och gäller alla slajder.
+  // Har man inte dragit (noteH = 0) växer rutan med texten som förut.
+  const NOTE_MIN = 42, NOTE_KEY = 'anteckningar-hojd'
+  let noteH = +localStorage.getItem(NOTE_KEY) || 0
+  // Slajden får alltid minst 160 px kvar. På mobil rullar hela sidan, så där räcker det med en del av skärmen.
+  function noteMax() {
+    if (matchMedia('(max-width:860px)').matches) return Math.round(innerHeight * .6)
+    const mid = app.querySelector('.emid'), show = mid.querySelector('.eshow').getBoundingClientRect()
+    const bottom = mid.getBoundingClientRect().bottom - parseFloat(getComputedStyle(mid).paddingBottom), gap = $('notes').getBoundingClientRect().top - show.bottom
+    return Math.max(NOTE_MIN, Math.floor(bottom - show.top - gap - 160))
+  }
+  function sizeNotes() {
+    const n = $('notes'), max = noteMax()
+    if (noteH) n.style.height = `${clamp(noteH, NOTE_MIN, max)}px`
+    else grow(n, Math.min(130, max))
+    const b = $('nsize'); b.setAttribute('aria-valuemin', NOTE_MIN); b.setAttribute('aria-valuemax', max); b.setAttribute('aria-valuenow', n.offsetHeight)
+  }
+  function setNoteH(h) {
+    noteH = h && clamp(Math.round(h), NOTE_MIN, noteMax())
+    if (noteH) localStorage.setItem(NOTE_KEY, noteH); else localStorage.removeItem(NOTE_KEY)
+    sizeNotes()
+  }
+  const nsize = $('nsize')
+  let noteDrag = null
+  nsize.addEventListener('mousedown', e => e.preventDefault())   // markören stannar i texten man skriver
+  nsize.addEventListener('pointerdown', e => {
+    if (e.button || !e.isPrimary) return
+    noteDrag = { y: e.clientY, h: $('notes').offsetHeight }
+    nsize.setPointerCapture(e.pointerId); nsize.classList.add('on')
+  })
+  nsize.addEventListener('pointermove', e => { 
+    if (!noteDrag) return
+    const d = noteDrag.y - e.clientY
+    if (noteDrag.moved ||= Math.abs(d) > 2) setNoteH(noteDrag.h + d)   // ett vanligt klick ändrar inget
+  })
+  nsize.addEventListener('lostpointercapture', () => { noteDrag = null; nsize.classList.remove('on') })
+  nsize.addEventListener('dblclick', () => setNoteH(0))
+  nsize.addEventListener('keydown', e => {
+    const d = { ArrowUp: 24, ArrowDown: -24 }[e.key]; if (!d) return
+    e.preventDefault(); e.stopPropagation(); setNoteH($('notes').offsetHeight + d)   // pilarna ska inte byta slajd här
+  })
+  window.addEventListener('resize', sizeNotes)
+
   // Anteckningarna: sparas medan man skriver
   $('notes').addEventListener('focus', () => snap())
-  $('notes').addEventListener('input', e => { if (slide()) { slide().notes = e.target.value; grow(e.target, 130); changed() } })
+  $('notes').addEventListener('input', e => { if (slide()) { slide().notes = e.target.value; sizeNotes(); changed() } })
 
   // ---------- Ändra det som är markerat ----------
   const recent = []   // färgerna man nyss valt, visas först bland prickarna
@@ -1577,7 +1621,7 @@ export async function presenterView(app, quiz, user) {
       const ae = document.activeElement
       if (ae?.closest?.('#panel')) refreshPanel(wasTyped); else drawPanel()
       if (ae !== $('notes')) drawNotes()
-      else if (wasTyped !== (slide()?.notes || '')) { setKeepingCaret(ae, slide()?.notes || ''); grow(ae, 130) }
+      else if (wasTyped !== (slide()?.notes || '')) { setKeepingCaret(ae, slide()?.notes || ''); sizeNotes() }
     } else drawStatus()
   }
 
