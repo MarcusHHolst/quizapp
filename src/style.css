@@ -424,15 +424,9 @@ body.big.nocursor,body.big.nocursor *{cursor:none}
 .st-vid .vplay{position:absolute;left:3%;bottom:4%;width:3.2cqw;height:3.2cqw;min-width:14px;min-height:14px;border-radius:50%;background:rgb(0 0 0/.6);color:#fff;display:grid;place-items:center;font-size:1.4cqw;line-height:1}
 .st-vid .vtag{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:2.4cqw;font-weight:700;opacity:.8}
 .st-vid.live .vplay{display:none}
-.vpop{flex-direction:column;align-items:stretch;gap:8px;width:min(420px,90vw);padding:12px}
-.vpop .mut{font-size:13px}
-.vlinkrow{display:flex;gap:6px}
-.vlinkrow input{min-height:40px;font-size:14px;padding:6px 10px}
 .clickhint{position:fixed;left:50%;bottom:4vh;transform:translateX(-50%);z-index:60;background:rgb(0 0 0/.75);color:#fff;padding:14px 22px;border-radius:12px;font-size:1.6vw}
 .aplay.paus{background:var(--card);color:var(--ink);border-color:var(--line)}
 .aclip.playing .aplay.paus{background:var(--card);border-color:var(--line)}
-.vlinkrow input{flex:1;min-width:0}
-.vlinkrow button{flex:none;min-height:40px;padding:6px 14px}
 
 /* Tillsammans: andra värdar i redigeraren */
 .peerlayer{position:absolute;inset:0;pointer-events:none;z-index:30;overflow:visible}

@@ -68,7 +68,6 @@ body.pres input[type=range]{min-height:28px;padding:0;border:0;background:none;a
 .rg output{width:40px;text-align:right}
 .linkb{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:2px 4px;background:none;color:var(--rt);font-weight:500;font-size:15px;text-decoration:underline;text-underline-offset:3px;border-radius:7px}
 .linkb svg.i{width:16px!important}
-body.pres .vpop{gap:10px;padding:14px;width:min(420px,calc(100vw - 16px))}
 body.pres .tips{flex-direction:column;gap:7px;padding:14px;width:min(360px,calc(100vw - 16px));font-size:15px}
 
 /* Tre spalter */
@@ -144,3 +143,38 @@ body.pres .edlg .iss button:hover{background:var(--soft2)}.iss .stage{border-rad
   .eshow{flex-direction:column}.fit{container-type:inline-size;width:100%;flex:none}body.pres .ed-stage{width:100%}
 }
 @media(max-width:480px){.etop #qdate{display:none}.etop .logo b{display:none}}
+
+/* Mediebiblioteket */
+.mlib{width:min(1040px,calc(100vw - 32px));height:min(780px,calc(100dvh - 32px))}
+.mlib[open]{display:flex;flex-direction:column;gap:12px}
+.mlib p{margin:0}.mlib .ro{gap:8px}
+.mlib .go{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 16px;background:var(--red);color:#fff;border-radius:9px;font-weight:700}
+.mlbar,.mllink{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap}
+.mlbar .seg{border:0;background:var(--soft2);border-radius:10px;padding:3px;gap:2px}.mlbar .seg[hidden]{display:none}
+body.pres .mlbar .seg button{flex:none;padding:4px 14px}
+.mlib :is(#mlfind,#mlurl){flex:1 1 220px;width:auto;min-height:42px;padding:7px 12px;font-size:16px;border-width:1px;border-radius:9px;margin:0}
+.mlbar .chk{margin:0;font-weight:500;display:flex;align-items:center;gap:8px}.mlbar .chk input{margin:0;flex:none;width:20px;height:20px;min-height:0;accent-color:var(--red)}
+.mllink{margin-bottom:6px}
+.mlmsg:empty{display:none}.mlmsg{background:light-dark(#fff3c9,#4a3a0c);border-radius:9px;padding:9px 12px}
+.mlgrid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:18px 14px;align-content:start;padding:4px}
+.mlgrid>p{grid-column:1/-1}
+.mlcard{display:grid;gap:2px;align-content:start;min-width:0}.mlcard small{color:var(--mut);font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+.mlface{position:relative}
+.mlpick{display:grid;place-items:center;width:100%;aspect-ratio:16/10;padding:0;overflow:hidden;border-radius:9px;color:var(--ink);background:var(--soft2);box-shadow:0 0 0 1px var(--lin2)}
+.mlpick>*{grid-area:1/1}.mlpick img{width:100%;height:100%;object-fit:contain;min-height:0}
+body.pres .mlib .mlpick:hover,.mlpick:focus-visible{box-shadow:0 0 0 3px var(--red)!important}
+.mlplay{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#000a;color:#fff}
+.mlnote svg.i.i{width:34px;height:34px;margin-bottom:22px}
+.mllisten{position:absolute;left:8px;bottom:8px;min-height:34px;padding:2px 12px;font-size:14px;border-radius:17px;background:var(--bg);color:var(--ink);box-shadow:0 0 0 1px var(--lin2)}
+.mlt{display:flex;align-items:center}.mlt b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.mlt .ic{width:32px;min-height:34px;height:34px;color:var(--mut)}.mlt .ic svg.i{width:17px;height:17px}
+.mlask{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:15px;padding:4px 0}.mlask span{flex-basis:100%;font-weight:700}
+.mlask button{min-height:34px;padding:2px 12px}.mlask .bad{background:var(--red);color:#fff}
+.mlib .mlname{min-height:34px;padding:3px 8px;font-size:15px;border-width:1px;border-radius:7px;margin:0}
+.mlfoot{font-size:14px}
+.mlib.dropping{outline:4px dashed var(--yel);outline-offset:-8px}
+.upl{position:fixed;left:16px;bottom:16px;z-index:70;display:grid;gap:4px;background:var(--ink);color:var(--bg);border-radius:10px;padding:10px 16px;font-size:15px;max-width:min(420px,calc(100vw - 32px));box-shadow:0 8px 30px #0006}.upl[hidden]{display:none}
+.upl span::before{content:"";display:inline-block;width:12px;height:12px;margin-right:10px;border:2px solid;border-right-color:transparent;border-radius:50%;animation:uplspin 1s linear infinite}
+@keyframes uplspin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.upl span::before{animation:none}}
+@media(max-width:620px){.mlib .ro{flex-wrap:wrap}.mlgrid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}}
