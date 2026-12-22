@@ -26,7 +26,7 @@ body.kwide main{height:100vh;height:100dvh;display:flex;flex-direction:column;pa
 body.kwide main>*{flex:none}body.kwide .kstage{flex:1 1 0}
 body.kratt #kscen,body:not(.kratt) #kratt{display:none}
 body.kratt.kwide #kteams{display:none}
-#kwarn:empty,.kside>section:empty,#kvol:empty,.kside>section:not(:has(>:not([hidden],:empty))){display:none}
+#kwarn:empty,.kside>section:empty,#kvol:empty,.kside>section[hidden]{display:none}
 .kconn,.ktest{padding:6px 20px;font-size:15px;background:var(--ink);color:var(--bg);font-weight:500}
 .ktest{background:#ff8a00;color:#1a0d10}
 body.kor.testmode{box-shadow:none}
@@ -75,7 +75,7 @@ body.kor .mvolume input{width:110px;flex:none;accent-color:var(--ink);padding:0;
 
 /* Livefrågan: panelen där frågan skrivs under kvällen */
 .livepanel{display:grid;gap:10px;background:var(--soft);border-radius:12px;padding:12px}
-.livepanel:has(.lvup:empty){display:none}
+.livepanel.tom{display:none}
 .lvteams{display:grid;gap:6px}
 body.kor .lvteams button{display:flex;align-items:center;gap:10px;text-align:left;background:var(--card);color:var(--ink);border:2px solid transparent;padding:6px 10px;width:100%}
 .lvteams button span{flex:1;overflow-wrap:anywhere}.lvteams button small{color:var(--grn);font-weight:700;font-size:14px}
