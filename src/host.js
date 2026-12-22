@@ -15,6 +15,7 @@ import { numberQuestions, slideNumbers, stripNo } from './numbers.js'
 import { createMixer } from './audio.js'
 import { createDownloads } from './offline.js'
 import { openBigScreen, bigScreenOpen, keepAwake } from './screen.js'
+import { canCast, createCaster } from './cast.js'
 import { createControl, createRemoteMixer, devicePanel, layoutNow, followPointer, coarse, savedRemote, forgetRemote } from './control.js'
 import { cameraWatch, cameraUrl } from './camera.js'
 import { nextStep } from './nextstep.js'
@@ -175,6 +176,15 @@ async function hostView(app, quizCode, user, device = null) {
       if (m.type === 'live' && S.ready) soon()     // en annan värd skriver på livefrågan
       if (m.type === 'graded' && S.ready) soon()   // en annan värd har rättat, hämta poängen
     }
+  })
+  // Storbilden på en tv. Då hörs även ljudfilerna ur tv:n i stället för ur datorn.
+  const bigUrl = `/?storbild${quizCode !== 'test' ? '&quiz=' + encodeURIComponent(quizCode) : ''}`
+  let castErr = null   // visas i menyn, eftersom ett litet meddelande skulle hamna bakom den
+  const caster = createCaster({
+    url: bigUrl, key: quiz.id,
+    onChange: () => { local.setOut(caster.on ? caster.send : null); if (S.ready) render() },
+    onLost: () => toast('Tv:n tappade storbilden. Ljudet spelas från datorn igen.'),
+    onMessage: m => { if (m.type === 'ljudfel') { local.playHere(m.id); toast('Tv:n kunde inte spela ljudet, så det spelas från datorn.') } }
   })
   const dev = devicePanel(quiz.id, { full: !device, onChange: async () => { S.remStale = true; await load(); render() } })
   const showDevices = () => dev.set(S.remotes || [], new Set(ctl.peers().map(p => p.device).filter(Boolean)), device?.id)
@@ -820,6 +830,8 @@ async function hostView(app, quizCode, user, device = null) {
         ${line('Reaktioner på storbilden', 'Hjärtan och applåder från mobilerna', sw(quiz.reactions_on, 'reactions'))}
         ${device ? '' : line('Öppna storbilden', 'I ett eget fönster på projektorn', '<button class="sec" data-act="bigscreen">Öppna</button>')}
         <div id="kpick"></div>
+        ${device || coarse() ? '' : !canCast ? line('Casta till tv', 'Öppna Kör quiz i Chrome på datorn för att casta', '')
+          : line('Casta till tv', caster.on ? (bigScreenOpen() ? 'Tv:n visar storbilden. Stäng storbilden på datorn, annars hörs ljudet dubbelt' : 'Tv:n visar storbilden, och ljudet hörs där') : castErr || 'För hemmaquiz. Tv:n och datorn ska vara på samma wifi', `<button class="sec" data-act="cast" aria-pressed="${caster.on}" ${caster.busy ? 'disabled' : ''}>${caster.on ? 'Sluta casta' : caster.busy ? 'Ansluter…' : 'Casta'}</button>`)}
         ${line('Platta och mobil', 'Enheter som får styra quizet', device ? '' : `<button class="sec" data-act="pair" aria-pressed="${dev.open}">${dev.open ? 'Dölj kod' : 'Visa kod'}</button>`)}
         <div id="kdev"></div>
         <details id="d-qr"><summary>QR-kod till quizet</summary><div class="kqr">${qrUrl ? `<img src="${qrUrl}" alt="QR-kod till quizet">` : ''}<p>${esc(location.origin)}/?quiz=${esc(quiz.join_code)}</p></div></details></section>
@@ -928,7 +940,7 @@ async function hostView(app, quizCode, user, device = null) {
     const todo = S.questions.filter(q => qRound(q).status === 'closed' && leftOf(q)).length, cq = questionOf(S.deck.slides[liveOrPrep()]) || S.questions.filter(q => qRound(q).status !== 'draft').pop()
     const ended = S.rounds.length > 0 && S.rounds.every(r => r.status === 'closed'), begun = live || S.rounds.some(r => r.status !== 'draft')
     const at = mode === 'podium' ? 3 : ratt || (ended && !live && mode !== 'lobby') ? 2 : begun ? 1 : 0
-    const others = ctl.peers().filter(p => p.tab !== ctl.tab).length, on = [bigScreenOpen() || ctl.peers().some(p => p.big) ? 'Storbilden är öppen' : '', others ? `${others} ${others === 1 ? 'enhet till styr' : 'enheter till styr'}` : ''].filter(Boolean).join(', ')
+    const others = ctl.peers().filter(p => p.tab !== ctl.tab).length, on = [caster.on ? 'Castar till tv' : bigScreenOpen() || ctl.peers().some(p => p.big) ? 'Storbilden är öppen' : '', others ? `${others} ${others === 1 ? 'enhet till styr' : 'enheter till styr'}` : ''].filter(Boolean).join(', ')
     put('ktop', `${device ? '' : '<a class="khome" href="/?vard" aria-label="Till Mina quiz"><img src="/favicon.svg" alt="" width="26" height="26"></a>'}<h1>${esc(quiz.title)}</h1>
       <div class="kseg kview" role="group" aria-label="Flik"><button data-act="view" data-v="scen" aria-pressed="${!ratt}">Scenen</button><button data-act="view" data-v="ratt" aria-pressed="${ratt}">Rättning${todo ? `<span class="kn" aria-label="${todo} frågor kvar">${todo}</span>` : ''}</button></div>
       <div class="krail">${['Insläpp', cq && at === 1 ? `Fråga ${cq.nr} av ${S.questions.length}` : 'Quizet', 'Rättning', 'Prispall'].map((x, k) => `<span class="${k === at ? 'now' : k < at ? 'was' : ''}">${x}</span>`).join('<i></i>')}</div>
@@ -1107,7 +1119,8 @@ async function hostView(app, quizCode, user, device = null) {
       } catch {}
       await load(); render(); return
     }
-    if (act === 'bigscreen') { openBigScreen(`/?storbild${quizCode !== 'test' ? '&quiz=' + encodeURIComponent(quizCode) : ''}`, pickEl); return }
+    if (act === 'bigscreen') { openBigScreen(bigUrl, pickEl); return }
+    if (act === 'cast') { if (caster.on) caster.stop(); else { castErr = null; castErr = await caster.start(); if (castErr) render() } return }
     if (act === 'camera') { cam.toggle(); render(); return }
     if (act === 'camshow' || act === 'camback') {
       b.disabled = true
@@ -1376,7 +1389,7 @@ async function hostView(app, quizCode, user, device = null) {
   setInterval(async () => {
     tickTimers()
     const due = S.timers.some(t => timerState(t) === 'run' && secsLeft(t, S.toff) <= 0)
-    ctl.set({ big: bigScreenOpen() })
+    ctl.set({ big: bigScreenOpen() || caster.on })
     if (S.offline && Date.now() - retry > 3000) { retry = Date.now(); await load(); render() }
     if (due && Date.now() - asked > 2000) { asked = Date.now(); await load(); render() }
   }, 250)
@@ -1391,4 +1404,5 @@ async function hostView(app, quizCode, user, device = null) {
   document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible') { S.remStale = true; await Promise.all([load(), loadDeck()]); render() } })
 
   await Promise.all([load(), loadDeck()]); S.ready = true; loadAudio(); render()
+  if (!device) caster.resume()
 }
