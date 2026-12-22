@@ -1,5 +1,5 @@
 // Presentationens bilder: hur en bild ritas (samma på storbilden, i mobilen och i
-// redigeraren) och hur bilder krymps och laddas upp till Supabase Storage.
+// redigeraren). Hur filer laddas upp finns i src/media.js.
 //
 // En slajd ser ut så här:
 //   { id, kind: 'slide' | 'question' | 'round', bg: '#6e0a1d', bgImage: 'https://…' | null,
@@ -16,7 +16,6 @@
 // Allt på en slajd kan också ha rot (grader), op (synlighet i procent), shadow, lock (låst i redigeraren) och group.
 // x, y, w och h är procent av bildens bredd och höjd. size är procent av bredden,
 // så texten blir lika stor i förhållande till bilden på en mobil som på projektorn.
-import { sb } from './supabase.js'
 import { stripNo, isSolo, soloTitle } from './numbers.js'
 import { esc } from './ui.js'
 import { FMT, hasRuns, retext } from './richtext.js'
@@ -346,64 +345,12 @@ export function preload(urls) {
   urls.forEach(u => { if (!warmed.has(u)) { warmed.add(u); const i = new Image(); i.src = u } })
 }
 
-// ---------- Uppladdning ----------
-const MAX = 1920   // längsta sida i pixlar, räcker för en projektor i full HD
-
-function loadImage(file) {
-  return new Promise((res, rej) => {
-    const i = new Image(), u = URL.createObjectURL(file)
-    i.onload = () => { URL.revokeObjectURL(u); res(i) }
-    i.onerror = () => { URL.revokeObjectURL(u); rej(new Error('Bilden gick inte att läsa. Prova en JPG eller PNG.')) }
-    i.src = u
-  })
-}
-
-// Krymp bilden innan den laddas upp, så den tar lite plats och laddar snabbt i mobilerna.
-// GIF:ar lämnas orörda så att animationen följer med.
-async function shrink(file) {
-  const img = await loadImage(file)
-  const ratio = img.naturalWidth / img.naturalHeight
-  if (file.type === 'image/gif') return { blob: file, type: 'image/gif', ext: 'gif', ratio }
-  const scale = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight))
-  const c = document.createElement('canvas')
-  c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale)
-  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
-  const png = file.type === 'image/png'   // PNG kan ha genomskinlig bakgrund, t.ex. en logga
-  const type = png ? 'image/png' : 'image/jpeg'
-  const blob = await new Promise(r => c.toBlob(r, type, 0.85))
-  // Blev PNG:en större än originalet behåller vi originalet
-  if (png && file.size < blob.size && scale === 1) return { blob: file, type, ext: 'png', ratio }
-  return { blob, type, ext: png ? 'png' : 'jpg', ratio }
-}
-
-export async function uploadImage(file, quizId) {
-  if (!file.type.startsWith('image/')) throw new Error('Det där är ingen bild')
-  const { blob, type, ext, ratio } = await shrink(file)
-  if (blob.size > 10 * 1024 * 1024) throw new Error('Bilden är större än 10 MB')
-  const path = `${quizId}/${uid()}.${ext}`
-  const { error } = await sb.storage.from('media').upload(path, blob, { contentType: type, cacheControl: '31536000', upsert: false })
-  if (error) throw error
-  return { url: sb.storage.from('media').getPublicUrl(path).data.publicUrl, ratio, kb: Math.round(blob.size / 1024) }
-}
-
 // ---------- Ljud ----------
 // Ljudfiler hör till en slajd (slide.audio) och spelas bara från värddatorn, aldrig i mobilerna.
-export const AUDIO_MAX_MB = 25
-export async function uploadAudio(file, quizId) {
-  if (!file.type.startsWith('audio/') && !/\.(mp3|m4a|aac|wav|ogg|oga|flac|webm)$/i.test(file.name)) throw new Error(`${file.name} är ingen ljudfil`)
-  if (file.size > AUDIO_MAX_MB * 1024 * 1024) throw new Error(`${file.name} är större än ${AUDIO_MAX_MB} MB`)
-  const ext = (file.name.match(/\.([a-z0-9]{2,5})$/i)?.[1] || 'mp3').toLowerCase()
-  const type = file.type || { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', flac: 'audio/flac', webm: 'audio/webm' }[ext] || 'audio/mpeg'
-  const path = `${quizId}/ljud/${uid()}.${ext}`
-  const { error } = await sb.storage.from('media').upload(path, file, { contentType: type, cacheControl: '31536000', upsert: false })
-  if (error) throw error
-  return { id: uid(), url: sb.storage.from('media').getPublicUrl(path).data.publicUrl, name: file.name.replace(/\.[^.]+$/, ''), kb: Math.round(file.size / 1024) }
-}
 export const audioClips = deck => (deck?.slides || []).flatMap((s, i) => (s.audio || []).filter(a => url(a.url)).map(a => ({ ...a, slide: s.id, nr: i + 1 })))
 
 // ---------- Video ----------
-// Egna videofiler (högst 50 MB) eller länkar från YouTube och Vimeo. Videon spelas bara på storbilden.
-export const VIDEO_MAX_MB = 50
+// Egna videofiler eller länkar från YouTube och Vimeo. Videon spelas bara på storbilden.
 export function parseVideoLink(text) {
   const t = (text || '').trim()
   let m = t.match(/^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{6,20})/i)
@@ -414,40 +361,6 @@ export function parseVideoLink(text) {
 }
 export const videoItem = (o = {}) => ({ type: 'video', x: 20, y: 20, w: 60, h: 60, fit: 'contain', autoplay: false, ...o })
 
-// Läs in videon lokalt först: går den att spela i webbläsaren, hur stor är den, och ta en stillbild
-function probe(file) {
-  return new Promise((ok, fail) => {
-    const v = document.createElement('video'), src = URL.createObjectURL(file)
-    const done = (f, x) => { URL.revokeObjectURL(src); f(x) }
-    v.muted = true; v.playsInline = true; v.preload = 'auto'
-    v.onerror = () => done(fail, new Error(`${file.name} går inte att spela i webbläsaren. Exportera den som MP4 (H.264), t.ex. med HandBrake.`))
-    v.onloadedmetadata = () => { if (!v.videoWidth) return v.onerror(); v.currentTime = Math.min(1, (v.duration || 2) / 10) }
-    v.onseeked = () => {
-      const w = Math.min(1280, v.videoWidth), h = Math.round(w * v.videoHeight / v.videoWidth)
-      const c = document.createElement('canvas'); c.width = w; c.height = h
-      c.getContext('2d').drawImage(v, 0, 0, w, h)
-      c.toBlob(b => done(ok, { poster: b, ratio: v.videoWidth / v.videoHeight, dur: v.duration }), 'image/jpeg', 0.8)
-    }
-    v.src = src
-  })
-}
-export async function uploadVideo(file, quizId, onStep = () => {}) {
-  if (!file.type.startsWith('video/') && !/\.(mp4|m4v|webm|mov)$/i.test(file.name)) throw new Error(`${file.name} är ingen videofil`)
-  const mb = file.size / 1024 / 1024
-  if (mb > VIDEO_MAX_MB) throw new Error(`${file.name} är ${Math.round(mb)} MB. Högst ${VIDEO_MAX_MB} MB går, så korta klippet eller exportera det i 720p.`)
-  onStep('Kollar videon…')
-  const { poster, ratio } = await probe(file)
-  const ext = (file.name.match(/\.([a-z0-9]{2,4})$/i)?.[1] || 'mp4').toLowerCase()
-  const type = file.type || { mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' }[ext] || 'video/mp4'
-  const base = `${quizId}/video/${uid()}`
-  onStep(`Laddar upp videon (${mb.toFixed(1)} MB)…${mb > 10 ? ' Det kan ta en stund.' : ''}`)
-  const st = sb.storage.from('media')
-  const [a, b] = await Promise.all([
-    st.upload(`${base}.${ext}`, file, { contentType: type, cacheControl: '31536000', upsert: false }),
-    st.upload(`${base}.jpg`, poster, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false })])
-  if (a.error) throw a.error
-  return { src: st.getPublicUrl(`${base}.${ext}`).data.publicUrl, poster: b.error ? null : st.getPublicUrl(`${base}.jpg`).data.publicUrl, ratio, mb, name: file.name.replace(/\.[^.]+$/, '') }
-}
 export const videoUrls = deck => [...new Set((deck?.slides || []).flatMap(s => (s.items || []).filter(i => i.type === 'video' && url(i.src)).map(i => i.src)))]
 
 // På storbilden: byt stillbilderna mot riktiga spelare. cache: url -> lokal kopia (blob) om den hunnit laddas ner.

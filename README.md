@@ -34,6 +34,10 @@ Under + Form finns tolv former med fyllning, toning, kant och text. Dubbelklicka
 
 Markera några ord medan du skriver i en text, så gäller storlek, färg, typsnitt och stil bara dem. Hur det sparas står överst i `src/richtext.js`.
 
+## Mediebiblioteket
+
+Bild-, ljud- och videoknapparna i redigeraren öppnar ett bibliotek med allt som laddats upp, i alla quiz. Samma fil laddas aldrig upp två gånger, och en fil som används på en slajd går inte att ta bort. Uppladdningen finns i `src/media.js`, rutan i `src/library.js` och databasdelen i `supabase/migrations/033_mediebibliotek.sql`. En ny lagringsplats läggs till i `STORES` i `src/media.js`.
+
 ## Teknik
 
 GitHub för koden, Supabase för realtid och sparade svar, Vercel för att publicera sidan. Allt är gratis i vår skala.
