@@ -158,7 +158,7 @@ body.pres .edlg .iss button:hover{background:var(--soft2)}.iss .stage{border-rad
 .mlbar,.mllink{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap}
 .mlbar .seg{border:0;background:var(--soft2);border-radius:10px;padding:3px;gap:2px}.mlbar .seg[hidden]{display:none}
 body.pres .mlbar .seg button{flex:none;padding:4px 14px}
-.mlib :is(#mlfind,#mlurl){flex:1 1 220px;width:auto;min-height:42px;padding:7px 12px;font-size:16px;border-width:1px;border-radius:9px;margin:0}
+.mlib :is(#mlfind,#mlurl,#gfind){flex:1 1 220px;width:auto;min-height:42px;padding:7px 12px;font-size:16px;border-width:1px;border-radius:9px;margin:0}
 .mlbar .chk{margin:0;font-weight:500;display:flex;align-items:center;gap:8px}.mlbar .chk input{margin:0;flex:none;width:20px;height:20px;min-height:0;accent-color:var(--red)}
 .mllink{margin-bottom:6px}
 .mlmsg:empty{display:none}.mlmsg{background:light-dark(#fff3c9,#4a3a0c);border-radius:9px;padding:9px 12px}
@@ -170,6 +170,8 @@ body.pres .mlbar .seg button{flex:none;padding:4px 14px}
 .mlpick>*{grid-area:1/1}.mlpick img{width:100%;height:100%;object-fit:contain;min-height:0}
 body.pres .mlib .mlpick:hover,.mlpick:focus-visible{box-shadow:0 0 0 3px var(--red)!important}
 .mlplay{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#000a;color:#fff}
+.mlib #gfind{flex:none}
+.ggrid .gcard img{object-fit:cover}.ggrid .gend{grid-column:1/-1;text-align:center;padding:10px}.ggrid .gend button svg{vertical-align:-4px}
 .mlnote svg.i.i{width:34px;height:34px;margin-bottom:22px}
 .mllisten{position:absolute;left:8px;bottom:8px;min-height:34px;padding:2px 12px;font-size:14px;border-radius:17px;background:var(--bg);color:var(--ink);box-shadow:0 0 0 1px var(--lin2)}
 .mlt{display:flex;align-items:center}.mlt b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}

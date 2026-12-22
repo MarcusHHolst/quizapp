@@ -2,6 +2,7 @@
 const PATHS = {
   addtext: '<path d="M5 5h14M12 5v14"/>',
   addimg: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5-9 9"/>',
+  gif: '<rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M9.5 10.2A2.2 2.2 0 006 12a2.2 2.2 0 003.5 1.800V12.300H8M12.500 9.700v4.600M18.500 9.700H15.500v4.600M15.500 12h2.500" stroke-width="1.600"/>',
   addshape: '<circle cx="9" cy="9" r="6"/><path d="M12 12h9v9h-9z"/>',
   sound: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
   video: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/>',
