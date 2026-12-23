@@ -35,7 +35,7 @@ export async function teamApp(app, quizCode, teamCode) {
   // Laget avgör vilket quiz det gäller, oavsett vad som står i adressen
   let team = null
   if (teamCode) {
-    const { data } = await sb.from('teams').select('id, name, join_code, quizzes(join_code)').eq('join_code', teamCode).maybeSingle()
+    const { data } = await sb.from('teams').select('id, name, join_code, quiz_id, quizzes(join_code)').eq('join_code', teamCode).maybeSingle()
     team = data
     if (team?.quizzes?.join_code) quizCode = team.quizzes.join_code
   }
@@ -86,7 +86,7 @@ async function teamPicker(app, quizCode) {
   const draw = async () => {
     if (!box.isConnected) return clearInterval(timer)
     if (document.hidden) return
-    const { data: z } = await sb.from('quizzes').select('id').eq('join_code', quizCode).maybeSingle()
+    const { data: z } = await sb.from('quizzes').select('id, team_max').eq('join_code', quizCode).maybeSingle()
     if (!z) return
     const { data: teams } = await sb.from('teams').select('id, name, join_code, flag').eq('quiz_id', z.id).order('created_at')
     if (!teams?.length) return
@@ -94,7 +94,7 @@ async function teamPicker(app, quizCode) {
     if (!mem || !box.isConnected) return
     const n = t => mem.filter(m => m.team_id === t.id).length
     const h = `<h1>Är ditt lag redan här?</h1><p class="mut">Tryck på laget för att gå med.</p>
-      <div class="teamlist">${teams.map(t => `<a href="?lag=${encodeURIComponent(t.join_code)}">${flagSVG(t.flag, t.name, 'fsmall')}<span>${esc(t.name)}</span><small>${n(t) >= 5 ? 'Fullt' : `${n(t)} av 5`}</small></a>`).join('')}</div>`
+      <div class="teamlist">${teams.map(t => `<a href="?lag=${encodeURIComponent(t.join_code)}">${flagSVG(t.flag, t.name, 'fsmall')}<span>${esc(t.name)}</span><small>${n(t) >= z.team_max ? 'Fullt' : `${n(t)} av ${z.team_max}`}</small></a>`).join('')}</div>`
     if (h === shown) return
     shown = h; box.innerHTML = h
     h1.textContent = 'Annars: skapa ett nytt lag'; h1.classList.add('second')
@@ -114,14 +114,15 @@ async function joinView(app, team) {
   const { data: mem } = await sb.from('members').select('id, name, last_seen, ashore').eq('team_id', team.id).order('joined_at')
   const members = mem || []
   const here = m => !m.ashore && Date.now() - new Date(m.last_seen).getTime() < 40000
-  const full = members.length >= 5
+  const { data: z } = await sb.from('quizzes').select('team_max').eq('id', team.quiz_id).maybeSingle()
+  const max = z?.team_max || 5, full = members.length >= max
   app.innerHTML = `
     <p class="kick">Du har scannat lagets QR-kod</p>
     <h1>${full ? '' : 'Gå med i '}${esc(team.name)}</h1>
     ${members.length ? `<div class="card backcard"><p><b>Redan med i laget?</b> Tryck på ditt namn så kommer du tillbaka till din plats.</p>
       <div class="backlist">${members.map(m => `<button class="sec" data-m="${m.id}" data-here="${here(m) ? 1 : ''}">${esc(m.name)}${here(m) ? ' <span class="mut">(inne nu)</span>' : ''}</button>`).join('')}</div>
       <p class="mut" id="backmsg"></p></div>` : ''}
-    ${full ? '<p class="mut">Laget är fullt, max 5 personer.</p>' : `
+    ${full ? `<p class="mut">Laget är fullt, max ${max} i varje lag.</p>` : `
     <form id="f">
       ${members.length ? '<h2>Ny i laget?</h2>' : ''}
       <label for="name">Ditt namn</label>
@@ -231,9 +232,10 @@ function teamView(app, me, user) {
     const { data } = await sb.from('teams').select('id, name, join_code, quiz_id, flag, flag_open, flag_ready, roster_rev').eq('id', me.team_id).single()
     S.team = data
     await loadOthers()
-    const { data: z } = await sb.from('quizzes').select('join_code, reactions_on, test_mode').eq('id', data.quiz_id).single()
+    const { data: z } = await sb.from('quizzes').select('join_code, reactions_on, test_mode, team_max').eq('id', data.quiz_id).single()
     S.code = z?.join_code
     S.reactOn = z?.reactions_on !== false
+    S.max = z?.team_max || S.max || 5
     setTest(z?.test_mode)
     saveTeam(S.code, data.join_code, data.name); teamUrl(data.join_code)
   }
@@ -366,11 +368,11 @@ function teamView(app, me, user) {
     $('qrhead').hidden = !capNow
     $('qrsumt').textContent = 'Lagets QR-kod'
     // Finns det plats i laget ligger koden framme. När laget är fullt fälls den ihop, men går att öppna.
-    const full = S.members.length >= 5
+    const full = S.members.length >= S.max
     if (S.full !== full) { S.full = full; $('qrbox').open = !full }
     $('qrtext').textContent = capNow
-      ? `Lagkamraterna skannar den här koden med mobilkameran, inte storbilden. ${S.members.length} av 5 i laget.`
-      : `Lagkamrater scannar den här koden för att gå med. ${S.members.length} av 5 i laget.`
+      ? `Lagkamraterna skannar den här koden med mobilkameran, inte storbilden. ${S.members.length <= S.max ? `${S.members.length} av ${S.max}` : S.members.length} i laget.`
+      : `Lagkamrater scannar den här koden för att gå med. ${S.members.length <= S.max ? `${S.members.length} av ${S.max}` : S.members.length} i laget.`
   }
 
   // --- Lämna skutan: kaptenen går i land och styrman tar rodret direkt ---
@@ -390,11 +392,12 @@ function teamView(app, me, user) {
   }
 
   // --- Laget på en rad: flagga, namn och en prick per person som blir en bock när personen är klar ---
+  // Fler än fem prickar får inte plats bredvid lagnamnet, då visas bara antalet
   function drawBar() {
     if (!S.team || !$('bar')) return
     const q = current()?.status === 'open' ? focusQ() : null, done = q && !isIdle(q) ? doneIds(q) : []
     put($('bar'), `${flagSVG(S.team.flag, S.team.name, 'fsmall')}<span class="bn"><b>${esc(S.team.name)}</b>${captainId() === me.member_id ? '<small>Du är kapten</small>' : ''}</span>
-      <span class="dots">${S.members.map(m => `<i class="${done.includes(m.id) ? 'ok' : ''}${isOn(m) ? '' : ' off'}" title="${esc(m.name)}">${done.includes(m.id) ? '✓' : esc([...m.name.trim()][0]?.toUpperCase() || '?')}</i>`).join('')}</span>${S.members.length < 5 ? `<span class="inv" title="Visa lagets QR-kod">${QRICON}</span>` : ''}`)
+      ${S.members.length > 5 ? `<span class="dsum">${done.length ? `✓ ${done.length} av ${S.members.length}` : `${S.members.length} pers`}</span>` : `<span class="dots">${S.members.map(m => `<i class="${done.includes(m.id) ? 'ok' : ''}${isOn(m) ? '' : ' off'}" title="${esc(m.name)}">${done.includes(m.id) ? '✓' : esc([...m.name.trim()][0]?.toUpperCase() || '?')}</i>`).join('')}</span>`}${S.members.length < S.max ? `<span class="inv" title="Visa lagets QR-kod">${QRICON}</span>` : ''}`)
   }
   // Vilka som är klara med en fråga: har godkänt, eller har röstat
   const doneIds = q => q.kind === 'mc' || isSld(q) || isPin(q) ? S.votes.filter(v => v.question_id === q.id).map(v => v.member_id) : S.answers[q.id]?.approved_by || []
@@ -1211,6 +1214,7 @@ function teamView(app, me, user) {
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'quizzes', filter: `id=eq.${S.team.quiz_id}` }, async p => {
         if (p.new && 'reactions_on' in p.new) S.reactOn = p.new.reactions_on !== false
         if (p.new && 'test_mode' in p.new) setTest(p.new.test_mode)
+        if (p.new?.team_max) S.max = p.new.team_max
         await Promise.all([loadDisplay(), loadTimers()]); updateAll(); S.drawInstall?.()
       })
       .subscribe(status => {

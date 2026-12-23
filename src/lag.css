@@ -146,3 +146,4 @@ h1.second{font-size:22px;margin:26px 0 4px}
 body.team .pinmark.etop .pinl{top:6px}
 body.team .pinmark.eleft .pinl{transform:translateX(-14px)}
 body.team .pinmark.eright .pinl{transform:translateX(calc(-100% + 14px))}
+body.team .dsum{flex:none;font-size:14px;font-weight:700;white-space:nowrap}
