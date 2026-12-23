@@ -165,7 +165,7 @@ body.kor .gcard h2{font-size:28px;line-height:1.15;text-wrap:balance;overflow-wr
 .gcard>p{font-size:19px;margin:6px 0!important}.gcard>p.mut{font-size:15px}
 .gcard .flines b{display:block;white-space:pre-line}
 body.kor .gh{margin:16px 0 6px}
-.gcard .gr{display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:14px;padding:8px 0;margin:0;border:0;border-top:1px solid var(--line);border-radius:0;background:none;font-size:16px}
+.gcard .gr{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding:8px 0;margin:0;border:0;border-top:1px solid var(--line);border-radius:0;background:none;font-size:16px}
 .gcard .gr>div:first-child{flex:1 1 200px;overflow-wrap:anywhere}
 .gcard .gr small{font-size:14px;color:var(--mut)}
 .gcard .gr.hot{background:var(--soft);border:0;border-radius:12px;padding:14px;margin-bottom:8px}
@@ -255,7 +255,7 @@ body.kstack #toast.show{transform:translate(-50%,0)}
 @media(max-width:560px){
   body.kor .gcard h2{font-size:24px}
   .gcard .gr{flex-wrap:wrap}.gcard .gr>div:first-child{flex-basis:100%}
-  .gcard .gr:not(.hot,.segr):not(:has(.bchips,.segpts)){flex-wrap:nowrap}.gcard .gr:not(.hot,.segr):not(:has(.bchips,.segpts))>div:first-child{flex:1 1 0}
+  .gcard .gr:not(.hot,.segr):not(:has(.bchips,.segpts,.pts button:nth-child(4))){flex-wrap:nowrap}.gcard .gr:not(.hot,.segr):not(:has(.bchips,.segpts,.pts button:nth-child(4)))>div:first-child{flex:1 1 0}
   body.kor.touch .gcard .gr:not(.hot) .pts button{min-width:46px;min-height:48px}
   .gcard .hot .pts,.gcard .segpts{flex:1 1 100%}.gcard .hot .pts button,.gcard .segpts button{flex:1}
   .gcard .sgrid{grid-template-columns:20px repeat(var(--nc,2),minmax(0,1fr))}
