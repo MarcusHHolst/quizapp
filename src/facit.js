@@ -54,8 +54,9 @@ export function brainMissing(list, facit, marks) {
 export const fullPoints = d => isBuzz(d) ? Number(d.layout.buzz.pts) || 1 : isBrain(d) ? (d.facit || []).length || 1 : d.kind === 'mc' || isPin(d) || isSld(d) ? 1 : (d.fields || []).length || 1
 
 // ---------- I mobilen ----------
-const badge = (m, miss) => m == null ? '' : `<i class="pm ${miss ? 'miss' : markCls(m)}" role="img" aria-label="${markWord(m)}">${markSign(m)}</i>`
-const part = (m, text, o = {}) => `<li class="fp ${m == null ? '' : o.miss ? 'miss' : markCls(m)}">${o.nr ? `<span class="fpn">${o.nr}</span>` : ''}${badge(m, o.miss)}<span class="fpt">${o.head ? `<small>${esc(o.head)}</small>` : ''}${esc(text)}${o.right ? `<small class="fpr">${esc(o.right)}</small>` : ''}</span></li>`
+// Grönt = rätt, orange = halvt rätt, rött = fel, grått = blankt (och missar i Kasta in). Tecknet säger samma sak som färgen.
+const badge = (m, o) => m == null ? '' : `<i class="pm ${o.blank || o.miss ? 'miss' : markCls(m)}" role="img" aria-label="${o.blank ? 'blankt' : markWord(m)}">${o.blank ? '–' : markSign(m)}</i>`
+const part = (m, text, o = {}) => `<li class="fp ${m == null ? '' : o.blank || o.miss ? 'miss' : markCls(m)}">${o.nr ? `<span class="fpn">${o.nr}</span>` : ''}${badge(m, o)}<span class="fpt">${o.head ? `<small>${esc(o.head)}</small>` : ''}${esc(text)}${o.right ? `<small class="fpr">${esc(o.right)}</small>` : ''}</span></li>`
 
 // Lagets svar del för del. d: frågan med facit, final: lagets svar, pts: poängen (null = inte rättat än),
 // saved: värdarnas bedömning per del. small = utan bilden på Fäst svar (kortet i listan).
@@ -63,6 +64,8 @@ export function answerHTML(d, final, pts, saved, small) {
   const facit = d.facit || [], graded = pts != null, full = fullPoints(d)
   const one = !graded ? null : pts >= full ? 1 : pts > 0 ? 0.5 : 0
   const list = Array.isArray(final) ? final : [], blank = Array.isArray(final) ? !filled(final).length : final == null || final === ''
+  // En tom ruta: blank bara så länge värdarna inte har gett poäng för den
+  const cell = (m, v, o = {}) => { const t = String(v || '').trim(); return part(m, t || (m === 0 ? 'Blankt' : '–'), { ...o, blank: !t && m === 0 }) }
   const ul = (items, cls = '') => `<ul class="fparts ${cls}">${items}</ul>`
   const right = (title, text) => `<p class="rl">${title}</p><div class="rfacit">${esc(text)}</div>`
   const shout = isBuzz(d) && d.layout.buzz.mode !== 'write'
@@ -78,7 +81,7 @@ export function answerHTML(d, final, pts, saved, small) {
         // Med valfri ordning går det bara att säga vad som var rätt om någon ruta på raden stämmer
         const known = !any || cols.some((_, j) => marks[r * nc + j] > 0)
         return `<div class="fsrow"><span class="fpn">${r + 1}</span>${ul(cols.map((c, j) => { const k = r * nc + j
-          return part(at(k), String(list[k] || '').trim() || '–', { right: graded && marks[k] < 1 && known ? `Rätt: ${facit[row.to * nc + j] || '–'}` : '' }) }).join(''))}</div>` }).join('')}</div>`
+          return cell(at(k), list[k], { right: graded && marks[k] < 1 && known ? `Rätt: ${facit[row.to * nc + j] || '–'}` : '' }) }).join(''))}</div>` }).join('')}</div>`
       if (any && marks.some(m => m < 1)) body += right('Rätt svar', linesTxt(d.layout, facit))
     } else if (isOrd(d)) {
       body = ul(list.map((t, i) => { const p = facit.findIndex(f => norm(f) === norm(t)) + 1
@@ -90,7 +93,7 @@ export function answerHTML(d, final, pts, saved, small) {
       body = ul(given.map((t, i) => part(at(i), t, { miss: graded && marks[i] === 0 })).join(''), 'wrap')
       if (miss.length) body += right('Det här hittade ni inte', miss.join(', '))
     } else {
-      body = ul(d.fields.map((f, i) => part(at(i), String(list[i] || '').trim() || '–', { head: f, right: graded && marks[i] < 1 ? `Rätt: ${facit[i] || '–'}` : '' })).join(''))
+      body = ul(d.fields.map((f, i) => cell(at(i), list[i], { head: f, right: graded && marks[i] < 1 ? `Rätt: ${facit[i] || '–'}` : '' })).join(''))
     }
     return `<p class="rl">Ert svar</p>${body}${note}`
   }
@@ -99,7 +102,7 @@ export function answerHTML(d, final, pts, saved, small) {
   const text = shout ? '🗣️ Ropades ut' : blank ? 'Blankt' : isPin(d) ? '📍 Er nål' : d.kind === 'mc' ? final : d.layout ? linesTxt(d.layout, final) : filled(list).join(' · ')
   const facitTxt = d.kind === 'mc' ? d.facit : d.layout ? (isBrain(d) ? facit.join(', ') : linesTxt(d.layout, facit)) : (d.fields || []).length > 1 ? d.fields.map((f, i) => `${f}: ${facit[i]}`).join('\n') : facit.join(' · ')
   const pin = isPin(d) && !small ? pinBoardHTML(d.layout, facit, blank ? [] : [{ label: 'Ert svar', x: list[0], y: list[1], cls: one === 1 ? 'right' : one ? 'half' : one === 0 ? 'wrong' : '' }]) : ''
-  return `${pin}<p class="rl">Ert svar</p>${ul(part(one, text))}${isPin(d) || !facitTxt || (shout && !facit[0]) ? '' : right(isOrd(d) ? 'Rätt ordning' : 'Rätt svar', facitTxt)}${
+  return `${pin}<p class="rl">Ert svar</p>${ul(part(one, text, { blank: blank && !shout && one === 0 }))}${isPin(d) || !facitTxt || (shout && !facit[0]) ? '' : right(isOrd(d) ? 'Rätt ordning' : 'Rätt svar', facitTxt)}${
     // Snabbhet, Skriv först: svaret kan vara rätt fast ett annat lag tog poängen på spaken
     isBuzz(d) && !shout && one === 0 && close(list[0], facit[0]).ok ? '<p class="fpnote">Ni skrev rätt, men spaken avgjorde.</p>' : ''}`
 }
