@@ -1,5 +1,7 @@
 // Appens rättningsförslag. Tål stavfel, men värdarna har alltid sista ordet.
 
+import { isMulti, multiSuggest, listTxt } from './mc.js'
+
 // Gör om till små bokstäver utan accenter, skiljetecken och inledande "the"
 export function norm(s) {
   return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -75,11 +77,12 @@ export function brainMatch(final, facit) {
 }
 export const brainBonus = layout => Number(layout?.brain?.bonus) || 0
 // Högsta poäng på en fråga
-export const maxPoints = (q, facit) => isBuzz(q) ? 10 : isBrain(q) ? (facit || []).length + brainBonus(q.layout) : q.kind === 'text' && !isPin(q) && !isSld(q) ? (q.fields || []).length || 1 : 1
+export const maxPoints = (q, facit) => isMulti(q) ? (facit || []).length || 1 : isBuzz(q) ? 10 : isBrain(q) ? (facit || []).length + brainBonus(q.layout) : q.kind === 'text' && !isPin(q) && !isSld(q) ? (q.fields || []).length || 1 : 1
 
 // Förslag för ett lags slutliga svar: { points, note }
 export function suggest(q, final, facit) {
   if (final == null) return { points: 0, note: 'Blankt' }
+  if (isMulti(q)) return multiSuggest(q, [final].flat(), facit)
   if (q.kind === 'mc') return { points: final === facit ? 1 : 0, note: '' }
   if (isBuzz(q)) {
     // Snabbhetsfrågan: rätt/fel kommer från spaken (se buzzSuggest i buzz.js). Här bara texten mot facit.
@@ -131,7 +134,7 @@ export const fx = x => (x % 1 ? (Math.floor(x) || '') + '½' : String(x))
 // Visa ett slutligt svar som text
 export function show(q, final) {
   if (final == null) return 'Blankt'
-  if (q.kind === 'mc') return String(final)
+  if (q.kind === 'mc') return listTxt(final)
   if (q.layout) return linesTxt(q.layout, final, '  ')
   return q.fields.map((f, k) => `${f}: ${final[k] || '–'}`).join(' · ')
 }

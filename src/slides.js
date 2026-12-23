@@ -9,6 +9,7 @@
 //                                         genom hela quizet, och vilken rundstart i ordningen den hör till)
 //     solo: true,   (frågan ligger efter en rundstart men hör inte till den: rundan har slutat)
 //     items: [ { type: 'text',  x, y, w, h, text, size, color, align, bold },
+//                (alternativen till en bildfråga har grid: en bild, bokstav och text per alternativ, se src/mc.js)
 //              { type: 'image', x, y, w, h, src, fit: 'contain' | 'cover', crop: { x, y, z }, mask: 'circle' },
 //              { type: 'shape', x, y, w, h, shape: 'star', fill, border, borderW, text … } ] }
 // Toningar: bg2 och bgA på slajden, fill2 och ga på en saks fyllning, color2 och ca på texten (andra färgen, och riktningen i grader eller 'r' för rund).
@@ -21,6 +22,7 @@ import { stripNo, isSolo, soloTitle } from './numbers.js'
 import { esc } from './ui.js'
 import { FMT, hasRuns, retext } from './richtext.js'
 import { SW, SH, SHAPES, isShape, shapeSVG, maskCSS } from './shapes.js'
+import { LETTERS, mcToQuiz, mcFromQuiz, gridOf, gridHTML } from './mc.js'
 
 export const DEFAULT_BG = '#6e0a1d'
 
@@ -124,7 +126,7 @@ function itemHTML(it, i) {
   }
   const bw = num(it.borderW, 0)
   const box = `${color(it.fill, '') ? `background:${paint(it.fill, it.fill2, it.ga)};` : ''}${bw && color(it.border, '') ? `border:${bw / 10}cqw solid ${it.border};` : ''}${color(it.fill, '') || bw ? 'padding:.6cqw 1cqw;border-radius:.6cqw;' : ''}`
-  return `<div class="si st-text" data-i="${i}" style="${pos}${fxCSS(it)}${box}${textCSS(it)}">${txHTML(it)}</div>`
+  return `<div class="si st-text" data-i="${i}" style="${pos}${fxCSS(it)}${box}${textCSS(it)}">${Array.isArray(it.grid) ? gridHTML(it.grid) : txHTML(it)}</div>`
 }
 
 // Typsnitten som går att välja. De hämtas från Google Fonts första gången de används.
@@ -227,7 +229,8 @@ export function deckToQuiz(q) {
     const items = (q.items || []).map(x => String(x).trim()).filter(Boolean)
     return { kind: 'text', label: q.label, fields: items.map((_, i) => String(i + 1)), facit: items, options: shuffled(items), layout: { order: true, all: !!q.all } }
   }
-  if (isChoice(q)) return { kind: 'mc', label: q.label, fields: [], facit: q.facit || '', options: q.kind === 'tf' ? [...TF] : [...q.options] }
+  if (q.kind === 'tf') return { kind: 'mc', label: q.label, fields: [], facit: q.facit || '', options: [...TF] }
+  if (q.kind === 'mc') return mcToQuiz(q)
   return { kind: 'text', label: q.label, fields: [...q.fields], facit: [...q.facit], options: [] }
 }
 // Blanda sakerna likadant varje gång (samma saker ger samma ordning), och aldrig i rätt ordning
@@ -239,12 +242,20 @@ function shuffled(items) {
   if (a.length > 1 && a.every((x, i) => x === items[i])) a.push(a.shift())
   return a
 }
-const deckQ = q => q.kind === 'mc' && q.options.length === 2 && q.options[0] === TF[0] && q.options[1] === TF[1] ? 'tf' : q.kind
+const deckQ = q => q.kind === 'mc' && !q.layout && q.options.length === 2 && q.options[0] === TF[0] && q.options[1] === TF[1] ? 'tf' : q.kind
 
 // Texter som hänger ihop med frågan: ändras frågan i panelen ändras texten på slajden
 const nrItem = () => textItem('Fråga', { x: 5, y: 5, w: 40, h: 10, size: 2.6, align: 'left', color: '#ffcf33', bind: 'nr' })
 const labelItem = mc => textItem('', { y: mc ? 18 : 30, h: mc ? 34 : 40, bind: 'label' })
 const optItem = () => textItem('', { y: 56, h: 38, size: 3.4, bold: false, bind: 'options' })
+// Bilder behöver mer plats än text. Texterna flyttas bara om de ligger kvar där appen lade dem.
+const PLACES = { label: [{ y: 18, h: 34 }, { y: 13, h: 18 }, { y: 30, h: 40 }], options: [{ x: 10, y: 56, w: 80, h: 38 }, { x: 5, y: 33, w: 90, h: 63 }] }
+export function placeOptions(s, pics) {
+  for (const it of s.items) {
+    const [text, pic, start] = PLACES[it.bind] || []; if (!text) continue   // start: frågan började som fritext
+    if ((pics ? [text, start] : [pic]).some(from => from && Object.keys(from).every(k => it[k] === from[k]))) Object.assign(it, pics ? pic : text)
+  }
+}
 const titleItem = () => textItem('', { size: 7, y: 35, h: 30, bind: 'title' })
 
 // Ge en slajd rätt typ. Tomma slajdar får färdiga texter att utgå ifrån.
@@ -274,7 +285,7 @@ export function liveSlide(s, live) {
   if (!it) items.push(it = labelItem(false))
   delete it.runs; delete it.rot
   Object.assign(it, { text: live.label, x: 6, w: 88, y: opts.length ? 16 : 24, h: opts.length ? 34 : 56, size: n > 160 ? 3 : n > 80 ? 3.8 : 5 })
-  if (opts.length) items.push({ ...optItem(), id: (s.items || []).find(x => x.bind === 'options')?.id, y: 52, h: 42, text: opts.map((o, k) => `${'ABCDEF'[k]}. ${o}`).join('\n'), color: it.color, ...(it.color2 ? { color2: it.color2, ca: it.ca } : {}), font: it.font })
+  if (opts.length) items.push({ ...optItem(), id: (s.items || []).find(x => x.bind === 'options')?.id, y: 52, h: 42, text: opts.map((o, k) => `${LETTERS[k]}. ${o}`).join('\n'), color: it.color, ...(it.color2 ? { color2: it.color2, ca: it.ca } : {}), font: it.font })
   // Frågan står still när den skickas, även om rubriken var animerad. Resten av slajden rör sig som förut.
   const ids = [it.id, items.at(-1).bind === 'options' && items.at(-1).id].filter(Boolean)
   const anim = s.anim && { ...s.anim, layers: (s.anim.layers || []).map(l => ({ ...l, items: (l.items || []).filter(id => !ids.includes(id)) })) }
@@ -286,7 +297,11 @@ export function applyBinds(deck) {
   for (const s of deck.slides) for (const it of s.items) {
     if (!it.bind) continue
     if (it.bind === 'label' && s.q) retext(it, s.q.label || (s.q.kind === 'live' ? 'Skriv rubriken i panelen till höger' : 'Skriv frågan i panelen till höger'))
-    if (it.bind === 'options' && s.q) retext(it, s.q.kind === 'tf' ? 'Sant eller falskt?' : s.q.kind === 'mc' ? s.q.options.filter(o => o.trim()).map((o, k) => `${'ABCDEF'[k]}. ${o}`).join('\n') : '')
+    if (it.bind === 'options' && s.q) {
+      const g = s.q.kind === 'mc' && gridOf(s.q)
+      if (g) it.grid = g; else delete it.grid
+      retext(it, s.q.kind === 'tf' ? 'Sant eller falskt?' : g ? g.map(x => `${x.l}. ${x.t}`.trim()).join('\n') : s.q.kind === 'mc' ? s.q.options.filter(o => o.trim()).map((o, k) => `${LETTERS[k]}. ${o}`).join('\n') : '')
+    }
     if (it.bind === 'nr') retext(it, s.kind === 'question' && s.ref?.n ? `Fråga ${s.ref.n}` : 'Fråga')
     if (it.bind === 'title' && s.kind === 'round') retext(it, s.title || 'Rundans namn')
   }
@@ -337,6 +352,7 @@ export function slidesFromQuiz(rounds) {
         : q.layout?.order ? { kind: 'ord', label, fields: [], options: [], facit: '', items: [...q.facit], all: !!q.layout.all }
         : q.layout?.buzz ? { kind: 'buzz', label, fields: [], options: [], facit: '', answer: q.facit[0] || '', mode: q.layout.buzz.mode, pts: q.layout.buzz.pts ?? 1 }
         : q.layout?.brain ? { kind: 'brain', label, fields: [], options: [], facit: '', items: [...q.facit], max: q.layout.brain.max ?? '', bonus: q.layout.brain.bonus ?? 0 }
+        : q.kind === 'mc' && deckQ(q) === 'mc' ? mcFromQuiz(q, label)
         : q.layout ? segFix({ kind: 'seg', label, fields: [], options: [], cols: [...q.layout.cols], rows: q.layout.rows, any: !!q.layout.any,
             facit: Array.from({ length: q.layout.rows }, (_, r) => q.facit.slice(r * nc, r * nc + nc)) })
         : q.kind === 'mc' ? { kind: deckQ(q), label, fields: [], facit: q.facit, options: [...q.options] }
@@ -349,7 +365,7 @@ export function slidesFromQuiz(rounds) {
 }
 
 // Alla bildadresser i en presentation, för att kunna ladda dem i förväg
-export const imageUrls = deck => [...new Set((deck?.slides || []).flatMap(s => [s.bgImage, ...(s.items || []).filter(i => i.type === 'image' || i.type === 'video').map(i => i.type === 'video' ? i.poster : i.src)]).filter(u => url(u)))]
+export const imageUrls = deck => [...new Set((deck?.slides || []).flatMap(s => [s.bgImage, ...(s.items || []).flatMap(i => (i.grid || []).map(g => g.img)), ...(s.items || []).filter(i => i.type === 'image' || i.type === 'video').map(i => i.type === 'video' ? i.poster : i.src)]).filter(u => url(u)))]
 
 // GIF:ar från Klipy. De får inte sparas på datorn (se src/gifs.js), bara laddas i förväg som vanliga bilder.
 export const gifUrls = deck => imageUrls(deck).filter(u => /^([\w-]+\.)*klipy\.com$/.test(new URL(u).hostname))

@@ -9,6 +9,7 @@ import { snapshot, diffOps, applyOps, mergeSlide, lineAt, pastLine, putLine } fr
 import { createCollab } from './collab.js'
 import { issues, check, clean } from './editor.js'
 import { toSave } from './quizformat.js'
+import { MC_MAX, LETTERS, mcRows, setRows } from './mc.js'
 import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, pinBoardHTML, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML, leverHTML } from './qcards.js'
 import { sldFmt } from './grade.js'
 import { stripNo } from './numbers.js'
@@ -23,7 +24,7 @@ import { createGifs } from './gifs.js'
 import { createTimeline } from './timeline.js'
 import { animOf, prune, copyLayers } from './anim.js'
 import './redigera.css'
-import { EMOJI, FONTS, TRANSITIONS, slideHTML, textBody, showSlideIn, slideExtra, blankSlide, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, BRAIN_MAX, textItem, setKind, applyBinds, quizFromDeck, settle, slidesFromQuiz, parseVideoLink, videoItem, uid, DEFAULT_BG } from './slides.js'
+import { EMOJI, FONTS, TRANSITIONS, slideHTML, textBody, showSlideIn, slideExtra, blankSlide, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, BRAIN_MAX, textItem, setKind, placeOptions, applyBinds, quizFromDeck, settle, slidesFromQuiz, parseVideoLink, videoItem, uid, DEFAULT_BG } from './slides.js'
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const round = v => Math.round(v * 100) / 100
@@ -307,7 +308,7 @@ export async function presenterView(app, quiz, user) {
       else if (q.kind === 'buzz') { $('lv-pv').innerHTML = leverHTML({ qid: 'pv', state: 'ready', big: 'DRA!', msg: '⚡ <b>Spaken är fri!</b> Så här ser kaptenen den. Resten av laget ser den grå.' }); if (q.mode === 'write') $('s-pv').textContent = EMPTY_TEXT }
       else if (q.kind === 'brain') { const z = { ...deckToQuiz(structuredClone(q)), id: 'pv' }; $('o-pv').innerHTML = brainListHTML(z, [], [], { me: 'pv', nameOf: () => '' }); $('s-pv').textContent = EMPTY_BRAIN; $('b-pv').innerHTML = '<button class="sec">✋ Jag är klar</button>' }
       else if (q.kind === 'text' || q.kind === 'seg') $('s-pv').textContent = EMPTY_TEXT
-      else { $('o-pv').innerHTML = optsHTML({ kind: 'mc', options: q.kind === 'tf' ? [...TF] : q.options.filter(o => o.trim()), id: 'pv' }, [], null, () => ''); $('s-pv').textContent = EMPTY_MC }
+      else { $('o-pv').innerHTML = optsHTML({ ...deckToQuiz(structuredClone(q)), id: 'pv' }, [], null, () => ''); $('s-pv').textContent = q.multi ? '' : EMPTY_MC }
     }
   }
   // Testa knapparna i mobilvyn: bara här, inget sparas
@@ -321,7 +322,12 @@ export async function presenterView(app, quiz, user) {
       return
     }
     const b = e.target.closest('.opt'); if (!b) return
-    b.parentElement.querySelectorAll('.opt').forEach(o => o.classList.toggle('sel', o === b))
+    const list = b.parentElement, q = slide()?.q
+    if (!list.classList.contains('multi')) return list.querySelectorAll('.opt').forEach(o => o.classList.toggle('sel', o === b))
+    const max = deckToQuiz(structuredClone(q)).layout.mc.pick
+    if (max === 1) list.querySelectorAll('.opt').forEach(o => { if (o !== b) o.classList.remove('sel') })
+    else if (max && !b.classList.contains('sel') && list.querySelectorAll('.sel').length >= max) return toast(`Ni får välja ${max}. Ta bort ett val först.`)
+    b.classList.toggle('sel')
   })
 
   // ---------- Verktygsraden och panelen för det som är markerat ----------
@@ -531,12 +537,19 @@ export async function presenterView(app, quiz, user) {
           <div class="tfpick">${TF.map((o, i) => `<button class="${q.facit === o ? 'on' : ''} ${i ? 'no' : 'yes'}" data-a="tfright" data-v="${o}" aria-pressed="${q.facit === o}" ${dis}>${i ? '✗' : '✓'} ${o}</button>`).join('')}</div>
           ${q.facit ? '' : '<p class="mut">Välj om påståendet är sant eller falskt.</p>'}`
         : `
-          <h3>Alternativ ${hq('facit')}</h3>${facitHelp('Klicka i rundeln vid rätt svar. ')}
-          ${q.options.map((o, i) => `<div class="frow">
-            <input type="radio" name="right" data-f="right" data-k="${i}" ${o.trim() && o.trim() === (q.facit || '').trim() ? 'checked' : ''} aria-label="Rätt svar" ${dis}>
-            <input data-f="opt" data-k="${i}" value="${esc(o)}" placeholder="Alternativ ${i + 1}" aria-label="Alternativ ${i + 1}" ${dis}>
+          <h3>Alternativ ${hq('facit')}</h3>${facitHelp(`${q.multi ? 'Bocka för alla rätta svar.' : 'Klicka i rundeln vid rätt svar.'} Bildknappen lägger till en bild, från biblioteket eller datorn. Det går också att dra in en bild på raden, även från en annan webbsida. Texten är valfri när det finns en bild, och lagen ser den. `)}
+          ${mcRows(q).map((r, i) => `<div class="frow mcrow" data-row="${i}">
+            <input type="${q.multi ? 'checkbox' : 'radio'}" name="right" data-f="right" data-k="${i}" ${r.ok ? 'checked' : ''} aria-label="${LETTERS[i]} är rätt svar" ${dis}>
+            <span class="mcpic">${r.img ? `<button data-a="optimg" data-k="${i}" title="Byt bild" aria-label="Byt bild på ${LETTERS[i]}" ${dis}><img src="${esc(r.img)}" alt="" draggable="false"></button>${dis ? '' : `<button class="mcoff" data-a="optoff" data-k="${i}" title="Ta bort bilden" aria-label="Ta bort bilden på ${LETTERS[i]}">✕</button>`}`
+              : `<button class="none" data-a="optimg" data-k="${i}" title="Lägg till bild" aria-label="Lägg till bild på ${LETTERS[i]}" ${dis}>${ic('addimg')}</button>`}</span>
+            <input data-f="opt" data-k="${i}" value="${esc(r.t)}" maxlength="100" placeholder="${r.img ? 'Text (valfri)' : `Alternativ ${LETTERS[i]}`}" aria-label="Alternativ ${LETTERS[i]}" ${dis}>
             ${q.options.length > 2 && !dis ? `${xb('odel', i, 'Ta bort alternativet')}` : ''}</div>`).join('')}
-          ${q.options.length < 6 && !dis ? '<button class="link" data-a="oadd">+ Ett alternativ till</button>' : ''}`}
+          ${q.options.length < MC_MAX && !dis ? '<button class="link" data-a="oadd">+ Ett alternativ till</button>' : ''}
+          <div class="mcset"><label class="chk"><input type="checkbox" data-f="mmulti" ${q.multi ? 'checked' : ''} ${dis}> Flera kan vara rätt</label>
+          ${q.multi ? (() => { const n = mcRows(q).filter(r => r.ok).length, pick = Number(q.pick) || 0
+            return `<label>Laget får välja <select data-f="mpick" ${dis}><option value="">hur många som helst</option>${q.options.map((_, i) => `<option value="${i + 1}" ${pick === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
+            <label class="chk"><input type="checkbox" data-f="mall" ${q.all ? 'checked' : ''} ${dis}> Allt måste vara rätt för att ge poäng</label>
+            <p class="mut">${!n ? 'Bocka för de rätta svaren.' : q.all ? `Exakt rätt ger ${n} p, annars 0.` : `1 p per rätt, högst ${pick ? Math.min(pick, n) : n} p. Fel ger aldrig minus.`}${!q.all && n && !pick ? ' Utan gräns kan ett lag markera allt och få full poäng.' : ''}</p>` })() : ''}</div>`}
         <section><h3><label class="chk"><input type="checkbox" data-f="timeron" ${s.timer ? 'checked' : ''}> Timer</label> ${hq('timer')}</h3>
           ${s.timer ? `<div class="tmrpick">${[20, 30, 45, 60, 90, 120].map(v => `<button class="${Number(s.timer) === v ? 'on' : ''}" data-a="tmrsec" data-v="${v}">${v < 60 ? v + ' s' : v % 60 ? `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}` : v / 60 + ' min'}</button>`).join('')}
             <label>eller <input type="number" min="5" max="3600" step="5" data-f="timer" value="${Number(s.timer)}" aria-label="Sekunder"> s</label></div>
@@ -738,7 +751,7 @@ export async function presenterView(app, quiz, user) {
       return edit(() => addSlide(v))
     }
     if (a === 'pop') { pop = pop === b.dataset.v ? null : b.dataset.v; stop = 0; drawTools(); return }
-    if (LIB[a]) return openLib(a)
+    if (LIB[a]) return openLib(a, +b.dataset.k)
     if (a === 'gif') { if (s) { pop = null; drawTools(); gifs.open({ sid: s.id }) } return }
     if (a === 'adel') { const k = +b.dataset.k; edit(() => { slide().audio.splice(k, 1); if (!slide().audio.length) delete slide().audio }); return }
     if (!s) return
@@ -771,8 +784,9 @@ export async function presenterView(app, quiz, user) {
     if (a === 'tfright') return edit(() => { q.facit = b.dataset.v })
     if (a === 'bzmode') return edit(() => { q.mode = b.dataset.v === 'write' ? 'write' : 'shout' })
     if (a === 'tmrsec') return edit(() => { s.timer = +b.dataset.v })
-    if (a === 'oadd') return edit(() => { q.options.push('') })
-    if (a === 'odel') return edit(() => { if (q.facit === q.options[+b.dataset.k]) q.facit = ''; q.options.splice(+b.dataset.k, 1) })
+    if (a === 'oadd') return edit(() => { setRows(q, [...mcRows(q), { t: '', img: '', ok: false }]) })
+    if (a === 'odel') return edit(() => { setRows(q, mcRows(q).filter((_, i) => i !== +b.dataset.k)); if (Number(q.pick) > q.options.length) q.pick = q.options.length; placeOptions(s, q.imgs.some(Boolean)) })
+    if (a === 'optoff') return edit(() => { const r = mcRows(q); r[+b.dataset.k].img = ''; setRows(q, r); placeOptions(s, q.imgs.some(Boolean)) })
     // Texter och bilder på slajden
     if (a === 'text') return edit(() => { s.items.push(textItem('Skriv här', { size: 4, bold: false, y: 40, h: 20 })); sels = [s.items.length - 1] })
     if (a === 'bgoff') return edit(() => { s.bgImage = null }, 'stage')
@@ -864,8 +878,8 @@ export async function presenterView(app, quiz, user) {
     if (f === 'label') q.label = v
     if (f === 'field') q.fields[k] = v
     if (f === 'facit') q.facit[k] = v
-    if (f === 'opt') { if (q.facit && q.facit.trim() === q.options[k].trim()) q.facit = v; q.options[k] = v }
-    if (f === 'right') q.facit = q.options[k]
+    if (f === 'opt') { const r = mcRows(q); r[k].t = v; setRows(q, r) }
+    if (['right', 'mmulti', 'mpick', 'mall'].includes(f)) return   // sparas i change
     if (f === 'scol') { q.cols[k] = v; drawPanelHead() }
     if (f === 'oitem') q.items[k] = v
     if (f === 'sl') { q[e.target.dataset.p] = v; drawSldHint() }
@@ -892,6 +906,11 @@ export async function presenterView(app, quiz, user) {
     if (f === 'srows') edit(() => { q.rows = e.target.value; segFix(q) })
     if (f === 'sany') edit(() => { q.any = e.target.checked })
     if (f === 'oall') edit(() => { q.all = e.target.checked })
+    // Flerval: rätt svar, och hur frågan räknas
+    if (f === 'right') edit(() => { const r = mcRows(q), k = +e.target.dataset.k; r.forEach((x, i) => { x.ok = i === k ? e.target.checked : q.multi && x.ok }); setRows(q, r) })
+    if (f === 'mmulti') edit(() => { const r = mcRows(q); if (e.target.checked) q.multi = true; else for (const x of ['multi', 'all', 'pick']) delete q[x]; setRows(q, r) })
+    if (f === 'mpick') edit(() => { q.pick = Number(e.target.value) || '' })
+    if (f === 'mall') edit(() => { q.all = e.target.checked })
   })
   // Reglage: rita spannen på en linje så att man ser vad som ger poäng
   function drawSldHint() {
@@ -1136,7 +1155,8 @@ export async function presenterView(app, quiz, user) {
   // Biblioteket öppnas från flera knappar. what säger vad filen ska bli på slajden.
   const LIB = {
     img: { what: 'add', tab: 'image' }, aadd: { what: 'add', tab: 'audio' }, vadd: { what: 'add', tab: 'video' },
-    bgimg: { what: 'bg', only: 'image', title: 'Välj bakgrundsbild' }, swapimg: { what: 'swap', only: 'image', title: 'Byt bild' }, pinimg: { what: 'pin', only: 'image', title: 'Välj bild till frågan' }
+    bgimg: { what: 'bg', only: 'image', title: 'Välj bakgrundsbild' }, swapimg: { what: 'swap', only: 'image', title: 'Byt bild' }, pinimg: { what: 'pin', only: 'image', title: 'Välj bild till frågan' },
+    optimg: { what: 'opt', only: 'image', title: 'Välj bild till alternativet' }
   }
   const library = createLibrary({
     dlg: $('mlib'), before: flush, onPick: useMedia, onFiles: uploadFiles,
@@ -1144,10 +1164,10 @@ export async function presenterView(app, quiz, user) {
   })
   // En GIF blir en vanlig bild på slajden, men med länken till Klipy i stället för en egen fil
   const gifs = createGifs({ dlg: $('gifs'), onPick: (g, to) => { if (toSlide(to, 'Slajden finns inte kvar')) placeImage(g.url, g.ratio) } })
-  function openLib(a) {
+  function openLib(a, k) {
     if (!slide()) return
     const { what, ...o } = LIB[a]; pop = null; drawTools()
-    library.open({ what, sid: slide().id, iid: item()?.id }, o)
+    library.open({ what, sid: slide().id, iid: item()?.id, k }, o)
   }
   // Tillbaka till slajden man började på. Under uppladdningen kan man ha bytt slajd, eller den andra värden tagit bort den.
   function toSlide(to, gone = 'Slajden finns inte kvar, men filen ligger i biblioteket') {
@@ -1165,7 +1185,17 @@ export async function presenterView(app, quiz, user) {
     const s = deck.slides.find(x => x.id === to.sid)
     if (to.what === 'swap' && !s?.items.some(x => x.id === to.iid)) return toast('Bilden som skulle bytas finns inte kvar')
     if (to.what === 'pin' && s && (s.q?.kind !== 'pin' || locked(s))) return toast('Frågan går inte att ändra längre')
+    if (to.what === 'opt' && s && (s.q?.kind !== 'mc' || locked(s))) return toast('Frågan går inte att ändra längre')
     if (!toSlide(to)) return
+    // Bild till ett svarsalternativ. Kommer det flera bilder på en gång fyller de raderna efter, de som saknar bild.
+    if (to.what === 'opt') {
+      const q = slide().q, rows = mcRows(q)
+      let k = to.k
+      if (to.next) { k = rows.findIndex((r, i) => i > to.k && !r.img && !r.t.trim()); if (k < 0) k = rows.length }
+      if (k >= MC_MAX) return toast(`Högst ${MC_MAX} alternativ per fråga`)
+      to.k = k; to.next = true
+      return edit(() => { if (rows[k]) rows[k].img = m.url; else rows.push({ t: '', img: m.url, ok: false }); setRows(q, rows); placeOptions(slide(), true) })
+    }
     if (to.what === 'bg') return edit(() => { slide().bgImage = m.url }, 'stage')
     if (to.what === 'swap') return edit(() => { const x = slide().items.find(z => z.id === to.iid); x.src = m.url; delete x.crop })
     if (to.what === 'pin') return edit(() => { Object.assign(slide().q, { img: m.url, ar: Math.round(1000 / (ratio || 1)) / 1000, x: null, y: null }) })
@@ -1188,7 +1218,7 @@ export async function presenterView(app, quiz, user) {
     }
     upl.splice(upl.indexOf(row), 1); drawUpl()
   }
-  const LIB_ONLY = { bg: 'image', swap: 'image', pin: 'image' }
+  const LIB_ONLY = { bg: 'image', swap: 'image', pin: 'image', opt: 'image' }
   window.addEventListener('beforeunload', e => { if (upl.length) e.preventDefault() })
   const dropFiles = (files, at = null) => uploadFiles(files, { what: 'add', sid: slide().id, at })
 
@@ -1208,24 +1238,47 @@ export async function presenterView(app, quiz, user) {
     if (files.length) return dropFiles(files, stagePos(e))
     const link = parseVideoLink(e.dataTransfer.getData('text/uri-list').split('\n').find(l => l && !l.startsWith('#')) || e.dataTransfer.getData('text/plain'))
     if (link) return addVideo({ embed: link }, 16 / 9, stagePos(e))
-    const at = stagePos(e)
-    const html = e.dataTransfer.getData('text/html'), src = html.match(/<img[^>]+src="([^"]+)"/i)?.[1]
-    const url = (src || e.dataTransfer.getData('text/uri-list').split('\n').find(l => l && !l.startsWith('#')) || '').trim().replace(/&amp;/g, '&')
+    const at = stagePos(e), url = droppedUrl(e)
     if (!url) { toast('Det där gick inte att använda som bild'); return }
     await imageFromWeb(url, at)
+  })
+  // Bildens adress när den dras från en annan webbsida
+  function droppedUrl(e) {
+    const src = e.dataTransfer.getData('text/html').match(/<img[^>]+src="([^"]+)"/i)?.[1]
+    return (src || e.dataTransfer.getData('text/uri-list').split('\n').find(l => l && !l.startsWith('#')) || '').trim().replace(/&amp;/g, '&')
+  }
+  // Släpp en eller flera bilder på ett svarsalternativ i panelen
+  const mcRow = e => { const r = e.target.closest?.('.mcrow'); return r && dragFrom == null && !dragLine && slide()?.q?.kind === 'mc' && !locked(slide()) ? r : null }
+  const mcClear = () => $('panel').querySelectorAll('.mcrow.over').forEach(x => x.classList.remove('over'))
+  $('panel').addEventListener('dragover', e => {
+    const r = mcRow(e), t = [...e.dataTransfer.types]; mcClear()
+    if (r && (t.includes('Files') || t.includes('text/uri-list') || t.includes('text/html'))) { e.preventDefault(); r.classList.add('over') }
+  })
+  $('panel').addEventListener('dragleave', mcClear)
+  $('panel').addEventListener('drop', async e => {
+    const r = mcRow(e); mcClear(); if (!r) return
+    const files = [...e.dataTransfer.files].filter(f => kindOfFile(f) === 'image'), url = droppedUrl(e)
+    if (!files.length && !url) return
+    e.preventDefault()
+    const to = { what: 'opt', sid: slide().id, k: +r.dataset.row }
+    if (files.length) return uploadFiles(files, to)
+    await imageFromWeb(url, null, to)
   })
   // Hämta bilden och lägg den i appens egen bildmapp, så kvällen inte hänger på en annan webbplats.
   // Vissa webbplatser tillåter inte det. Då används länken direkt, med en varning.
   const webName = u => { try { const n = u.startsWith('data:') ? '' : decodeURIComponent(new URL(u).pathname.split('/').pop()); return /[a-zåäö]{3}/i.test(n) && n.length < 80 ? n : 'bild' } catch { return 'bild' } }
-  async function imageFromWeb(url, at) {
-    if (url.startsWith('data:image/')) { const b = await (await fetch(url)).blob(); return dropFiles([new File([b], webName(url), { type: b.type })], at) }
+  // to: ett svarsalternativ. Där används aldrig länken direkt, för adressen kan avslöja svaret för lagen.
+  async function imageFromWeb(url, at, to = null) {
+    const put = b => { const f = [new File([b], webName(url), { type: b.type })]; return to ? uploadFiles(f, to) : dropFiles(f, at) }
+    if (url.startsWith('data:image/')) return put(await (await fetch(url)).blob())
     if (!/^https:\/\//.test(url)) { toast('Bara bilder från https-adresser går att använda'); return }
     $('saved').textContent = 'Hämtar bilden…'
     try {
       const r = await fetch(url, { mode: 'cors' }); if (!r.ok) throw new Error()
       const b = await r.blob(); if (!b.type.startsWith('image/')) throw new Error()
-      return dropFiles([new File([b], webName(url), { type: b.type })], at)
+      return put(b)
     } catch {
+      if (to) { toast('Den webbsidan låter oss inte hämta bilden. Spara den på datorn och dra in filen i stället.'); $('saved').textContent = 'Allt är sparat'; return }
       const img = new Image()
       img.onload = () => { placeImage(url, img.naturalWidth / img.naturalHeight || 1.5, at); toast('Bilden länkas från en annan webbplats. Spara den på datorn och dra in filen om den ska vara säker under kvällen.') }
       img.onerror = () => { toast('Bilden gick inte att hämta. Spara den på datorn och dra in filen istället.'); $('saved').textContent = 'Allt är sparat' }
@@ -1485,6 +1538,7 @@ export async function presenterView(app, quiz, user) {
   function writeIn(i) {
     const it = slide().items[i], s = slide()
     if (!it || !elOf(i)?.querySelector('.tx')) return
+    if (it.grid) { toast('Bilderna och texterna ändrar ni i panelen till höger'); return }
     if (locked(s) && (it.bind === 'label' || it.bind === 'title')) { toast('Quizet har börjat, frågan är låst'); return }
     tl.halt(); editing = true; snap()
     if (tl.layerOf(it.id)) drawStage(); else drawSel()   // en animerad text skrivs på sin vanliga plats

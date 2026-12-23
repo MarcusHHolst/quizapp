@@ -1,9 +1,10 @@
 // Frågekorten i lagens telefoner. Samma kod används av redigerarens mobilvy,
 // så det du ser i 📱 Mobilvy är exakt det lagen får.
 import { esc } from './ui.js'
+import { LETTERS, isMulti, hasPics, ballot, caption } from './mc.js'
 
 // Sant/falskt sparas som ett flerval med just alternativen Sant och Falskt
-export const isTF = q => q.kind === 'mc' && q.options?.length === 2 && q.options[0] === 'Sant' && q.options[1] === 'Falskt'
+export const isTF = q => q.kind === 'mc' && !q.layout && q.options?.length === 2 && q.options[0] === 'Sant' && q.options[1] === 'Falskt'
 
 // Livefrågan innan värdarna har skickat den: bara rubriken, inget att svara på
 export const isIdle = q => !!q?.live && !q.live.sent
@@ -68,14 +69,23 @@ export function cardHTML(q, label, nr) {
         <input id="f-${q.id}-${k}" data-q="${q.id}" data-k="${k}" maxlength="100" autocomplete="off" autocapitalize="sentences">
         <div class="typing" id="t-${q.id}-${k}"></div>`).join('')}
       <div class="qfoot"><p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div></div>`
+  // Flerval: ett val per person, eller flera om flera kan vara rätt
+  const m = q.layout?.mc
   return `
     <div class="card" id="c-${q.id}">${ql}
-      <div class="opts${isTF(q) ? ' tf' : ''}" id="o-${q.id}"></div>
+      ${isMulti(q) ? `<p class="mut segnote">${m.pick === 1 ? 'Välj 1.' : m.pick ? `Välj ${m.pick}.` : 'Flera kan vara rätt. Markera alla ni tror på.'}${m.all ? ' Allt måste vara rätt för att ge poäng.' : ''}</p>` : ''}
+      <div class="opts${isTF(q) ? ' tf' : ''}${hasPics(q) ? ' pics' : ''}${isMulti(q) ? ' multi' : ''}" id="o-${q.id}"></div>
       <div class="qfoot"><p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div></div>`
 }
 
 // Knapparna för flerval och sant/falskt, med namnen på dem som har röstat
+// mine: det valda alternativet, eller en lista när flera kan vara rätt
 export const optsHTML = (q, votes, mine, nameOf) => q.options.map((o, i) => {
+  if (isMulti(q) || hasPics(q)) {
+    const on = [mine].flat().includes(o), src = q.layout.mc.imgs?.[i], t = src ? caption(o, i) : o
+    const who = votes.filter(v => (isMulti(q) ? ballot(v.choice) : [v.choice]).includes(o)).map(v => esc(nameOf(v.member_id)))
+    return `<button class="opt${on ? ' sel' : ''}${src ? ' pic' : ''}" data-act="vote" data-q="${q.id}" data-i="${i}" aria-pressed="${on}" aria-label="${esc(src ? `${LETTERS[i]}${t ? `, ${t}` : ''}` : o)}">${src ? `<em class="oimg"><img src="${esc(src)}" alt="" draggable="false"><b>${LETTERS[i]}</b></em>` : ''}${t ? `<em class="otxt">${esc(t)}</em>` : ''}<span>${who.length ? who.join(', ') : '&nbsp;'}</span></button>`
+  }
   const who = votes.filter(v => v.choice === o).map(v => esc(nameOf(v.member_id)))
   return `<button class="opt${mine === o ? ' sel' : ''}${isTF(q) ? (i ? ' no' : ' yes') : ''}" data-act="vote" data-q="${q.id}" data-i="${i}">${isTF(q) ? (i ? '✗ ' : '✓ ') : ''}${esc(o)}<span>${who.length ? who.join(', ') : '&nbsp;'}</span></button>`
 }).join('')
@@ -101,6 +111,14 @@ export function queueHTML(queue, o) {
   return queue.map((x, i) => `<li class="${x.team_id === o.me ? 'mine' : ''}${x === o.turn ? ' turn' : ''}${x.result ? ' ' + x.result : ''}">
     <span class="bzn">${i + 1}</span><span class="bzt">${esc(o.nameOf(x.team_id))}${x.team_id === o.me ? ' (ni)' : ''}</span>
     <span class="bzms">${esc(o.fmt(x.ms))}</span><span class="bzres">${x.result === 'right' ? '✅' : x.result === 'wrong' ? '❌' : x === o.turn ? '👉' : ''}</span></li>`).join('')
+}
+
+// Rita alternativen. Ligger bilderna redan där byts bara det som ändrats, så att de inte blinkar när någon röstar.
+export function drawOpts(el, q, votes, mine, nameOf) {
+  const html = optsHTML(q, votes, mine, nameOf), key = JSON.stringify([q.options, q.layout])
+  if (!hasPics(q) || el.dataset.k !== key || el.children.length !== q.options.length) { el.innerHTML = html; el.dataset.k = key; return }
+  const tmp = document.createElement('div'); tmp.innerHTML = html
+  ;[...tmp.children].forEach((b, i) => { const o = el.children[i]; o.className = b.className; o.setAttribute('aria-pressed', b.getAttribute('aria-pressed')); o.lastElementChild.innerHTML = b.lastElementChild.innerHTML })
 }
 
 export const EMPTY_TEXT = 'Skriv svaret här. Alla i laget ser det direkt.'
