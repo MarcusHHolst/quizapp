@@ -140,6 +140,14 @@ body.kor .kmain button{flex:1;border-radius:14px;font-size:22px;font-weight:800;
 .kmain small{display:block;font-weight:500;font-size:14px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 body.kor .kmain button:disabled{background:var(--card);color:var(--ink);opacity:1;filter:none}
 body.kor .kmain .yes{background:#17744b;color:#fff}body.kor .kmain .no{background:#c21a30;color:#fff}
+/* Delmoment: raden ovanför den gula knappen, bara på slajder med klickstopp */
+.kdel{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;gap:8px;align-items:center;text-align:center}
+body.kor .kdel button{height:48px;min-height:0;padding:0;display:grid;place-items:center;border-radius:12px;background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+body.kor .kdel .kdn:not(:disabled){box-shadow:inset 0 0 0 3px var(--yel)}
+.kdel b{display:block;font-size:17px;line-height:1.2}.kdel small{display:block;font-size:14px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.kstack #kdock.del .kmain small{white-space:normal;line-height:1.25}
+.kwide #kdock.del{row-gap:8px}.kwide #kdock.del>:not(.kdel,.kmain){grid-row:1/3;align-self:end}.kwide #kdock.del>:is(.ksay,.kmid){align-self:center}
+.kwide .kdel{grid-area:1/4}.kwide #kdock.del>.kmain{grid-area:2/4}.kwide #kdock.del>.kl{grid-column:1}.kwide #kdock.del>.ksay{grid-column:2}.kwide #kdock.del>.kmid{grid-column:3}.kwide #kdock.del>.kr{grid-column:5}
 
 /* Slajdlistan: fälls upp ovanför raden och täcker det som ligger bakom, så att inget annat flyttar sig */
 #kfoot{position:relative;z-index:20}
@@ -243,6 +251,7 @@ body.kstack main{display:flex;flex-direction:column;min-height:100dvh;padding-to
 .kstack #kdock{grid-template-columns:56px minmax(0,1fr) 56px;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
 .kstack .ksay{grid-area:1/1/2/4}.kstack .kmid{grid-area:2/1/3/4}.kstack .kmid:empty{display:none}
 .kstack .kl{grid-area:3/1}.kstack .kmain{grid-area:3/2;height:68px}.kstack .kr{grid-area:3/3}
+.kstack .kdel{grid-area:3/1/4/-1}.kstack #kdock.del>.kl{grid-area:4/1}.kstack #kdock.del>.kmain{grid-area:4/2}.kstack #kdock.del>.kr{grid-area:4/3}
 body.kor.kstack .karr{width:56px;height:68px}
 .kstack .ksay b{font-size:17px}body.kor.kstack .kmain button{font-size:19px}.kstack .ktime b{font-size:28px;min-width:66px;text-align:left}
 .kstack .kmid>:is(.ksec,.kundo){flex:1 1 auto;white-space:nowrap}
@@ -252,6 +261,7 @@ body.kstack #toast.show{transform:translate(-50%,0)}
 @media(min-width:640px){
   .kstack #kdock{grid-template-columns:56px minmax(0,1fr) auto 56px}
   .kstack .ksay{grid-area:1/1/2/3}.kstack .kmid{grid-area:1/3/2/5}.kstack .kl{grid-area:2/1}.kstack .kmain{grid-area:2/2/3/4}.kstack .kr{grid-area:2/4}
+  .kstack .kdel{grid-area:2/2/3/4}.kstack #kdock.del>.kl{grid-area:3/1}.kstack #kdock.del>.kmain{grid-area:3/2/4/4}.kstack #kdock.del>.kr{grid-area:3/4}
 }
 @media(max-width:560px){
   body.kor .gcard h2{font-size:24px}

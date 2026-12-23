@@ -7,6 +7,7 @@ import { fx, linesTxt, isOrd, isSld, isPin, isBrain, isBuzz, brainBonus, norm, s
 import { answerHTML, fullPoints } from './facit.js'
 import { fetchBuzz, listenBuzz, buzzInfo, fmtMs } from './buzz.js'
 import { showSlideIn, liveSlide, slideExtra } from './slides.js'
+import { createPlayer, stepOf, bindSeen, seen } from './anim.js'
 import { flagSVG, flagOf, sameFlag, patternInfo, FLAG_COLORS, FLAG_PATTERNS, FLAG_EMOJI_GROUPS } from './flag.js'
 import { fetchTimers, timerState, secsLeft, fmtSecs } from './timer.js'
 import { reactionBar } from './reactions.js'
@@ -609,7 +610,7 @@ function teamView(app, me, user) {
     const state = q => isIdle(q) ? 'På scenen' : S.answers[q.id]?.locked_at ? '✓ Låst' : isBuzz(q) && q.layout.buzz.mode !== 'write' ? '⚡ Spaken'
       : hasAnswer(q) ? 'Påbörjad' : 'Inget svar än'
     put($('more'), S.questions.length < 2 ? '' : `<h2>Fler frågor i rundan</h2>${S.questions.filter(q => q.id !== S.focus).map(q => `<button class="qrow" data-f="${q.id}">
-      <b>${q.nr}</b><span>${esc(stripNo(q.label))}<small>${state(q)}</small></span></button>`).join('')}`)
+      <b>${q.nr}</b><span>${waits(q) === 'q' ? 'Frågan kommer strax' : esc(stripNo(q.label))}<small>${state(q)}</small></span></button>`).join('')}`)
   }
   const hasAnswer = q => q.kind === 'mc' ? S.votes.some(v => v.question_id === q.id) : isSld(q) || isPin(q) ? S.props.some(p => p.question_id === q.id) : (S.answers[q.id]?.vals || []).some(v => String(v).trim())
   app.addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) { setFocus(b.dataset.f); updateAll() } })
@@ -651,6 +652,8 @@ function teamView(app, me, user) {
 
   // Presentationen: samma bild som på storbilden. Har slajden bara frågan i text visas den inte,
   // för då står allt redan på kortet. Bilder, video och egna texter visas.
+  const player = createPlayer()
+  const stepNow = () => stepOf(S.display?.slide, S.display?.media)
   function drawSlide() {
     const d = S.display, el = $('slide'); if (!el) return
     const r = current(), open = r?.status === 'open', q = slideQ(), isQ = d?.slide?.kind === 'question'
@@ -661,14 +664,33 @@ function teamView(app, me, user) {
     const key = show ? JSON.stringify(d.slide) : ''
     if (el.dataset.k !== key) {
       el.dataset.k = key
-      if (!key) { el.innerHTML = ''; el.dataset.id = '' }
+      if (!key) { el.innerHTML = ''; el.dataset.id = ''; player.reset() }
       else {
         if (!el.querySelector('.mslide')) el.innerHTML = '<div class="mslide"></div><p class="vnote" hidden>Videon spelas på storbilden</p>'
-        el.querySelector('.vnote').hidden = !(d.slide.items || []).some(it => it.type === 'video')
         showSlideIn(el.querySelector('.mslide'), d.slide, { animate: el.dataset.id !== d.slide.id, simple: true })
         el.dataset.id = d.slide.id
       }
     }
+    // Animationerna följer storbilden, så att inget syns i mobilen innan det har visats där
+    if (key) {
+      el.querySelector('.vnote').hidden = !(d.slide.items || []).some(it => it.type === 'video' && seen(d.slide, it, stepNow()))
+      player.show(el.querySelector('.stage:not(.leaving)'), d.slide, stepNow())
+    }
+  }
+  // Kommer frågan eller alternativen fram i ett senare delmoment väntar kortet också. Har laget redan svarat döljs inget.
+  const waits = q => {
+    const d = S.display; if (!q || q !== slideQ() || isIdle(q) || hasAnswer(q) || S.answers[q.id]?.locked_at) return ''
+    return !bindSeen(d.slide, 'label', stepNow()) ? 'q' : q.kind === 'mc' && !bindSeen(d.slide, 'options', stepNow()) ? 'o' : ''
+  }
+  function hush(q) {
+    const c = $(`c-${q.id}`), w = waits(q); if (!c) return
+    if (c.classList.contains('hushq') && !w) vibb()   // nu är den framme
+    c.classList.toggle('hushq', w === 'q'); c.classList.toggle('husho', w === 'o')
+    let n = c.querySelector('.soon')
+    if (!w) { n?.remove(); return }
+    if (!n) { n = document.createElement('p'); n.className = 'soon'; (c.querySelector('.ql') || c).after(n) }
+    const t = w === 'q' ? 'Frågan kommer strax. Titta på storbilden!' : 'Alternativen kommer strax'
+    if (n.textContent !== t) n.textContent = t
   }
   // Byter storbilden fråga följer mobilen med. Skriver man just då får man en knapp i stället, så att inget rycks undan.
   function followSlide() {
@@ -685,7 +707,7 @@ function teamView(app, me, user) {
     const r = current()
     if (r?.status === 'open') { followSlide(); flood('') }
     drawSlide()
-    if (r?.status === 'open') { S.questions.forEach(q => { liveCard(q); updateCard(q) }); drawMore() }
+    if (r?.status === 'open') { S.questions.forEach(q => { liveCard(q); updateCard(q); hush(q) }); drawMore() }
     else if (r) drawClosed(r)
     drawBar()
     S.rx?.set(S.reactOn && reactOk())

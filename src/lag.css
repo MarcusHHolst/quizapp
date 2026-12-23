@@ -164,3 +164,7 @@ body.team .vnote{margin:-4px 0 12px;text-align:center;font-size:15px;color:var(-
 @media(max-width:400px){body.game #bar{gap:4px}body.team #barb{gap:7px}#bar .flag{height:20px}#bar .bn b{font-size:15px}body.team .dots{gap:0}body.team .dots i{background:var(--card)}body.team .dots i+i{margin-left:-8px}}
 /* Korta meddelanden visas under lagraden. Längst ner hamnade de bakom knapparna. */
 body.game #toast{top:calc(62px + env(safe-area-inset-top));bottom:auto;z-index:45;width:max-content;max-width:calc(100vw - 32px);text-align:center;background:var(--ink);color:var(--bg)}
+
+/* Frågan eller alternativen har inte kommit fram på storbilden än */
+.card.hushq>*:not(.qtop,.soon),.card.husho>:is(.opts,.qfoot){display:none!important}
+.card .soon{margin:0;padding:22px 0;font-size:20px;font-weight:700;text-align:center;color:var(--mut);text-wrap:balance}

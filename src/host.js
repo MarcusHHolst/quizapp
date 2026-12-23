@@ -10,6 +10,7 @@ import { livePanel, liveAsk, liveFacit, liveMissing, liveOptions } from './live.
 import { flagSVG } from './flag.js'
 import { listQuizzes } from './editor.js'
 import { slideHTML, audioClips, videoItems, imageUrls, gifUrls, preload, quizFromDeck, applyBinds, liveSlide, uid } from './slides.js'
+import { createPlayer, animOf, stepsOf, stepOf, stepName, seen, questionSeen } from './anim.js'
 import { snapshot, diffOps, lineAt } from './deckops.js'
 import { numberQuestions, slideNumbers, stripNo } from './numbers.js'
 import { createMixer } from './audio.js'
@@ -102,7 +103,8 @@ async function hostView(app, quizCode, user, device = null) {
   // (högst några gånger i sekunden, så att storbilden inte översköljs)
   const sendMedia = (i, cmd) => {
     if (quiz.display?.mode !== 'slide') return
-    const d = { mode: 'slide', slide: quiz.display.slide, media: { slide: quiz.display.slide, i, cmd, ...(Number.isFinite(mixer().volume) ? { vol: mixer().volume } : {}), n: Date.now() } }
+    const step = stepNow()   // delmomentet som visas följer med, annars backar slajden
+    const d = { mode: 'slide', slide: quiz.display.slide, media: { slide: quiz.display.slide, ...(step ? { step } : {}), i, cmd, ...(Number.isFinite(mixer().volume) ? { vol: mixer().volume } : {}), n: Date.now() } }
     quiz.display = d
     call('set_display', { p_quiz: quiz.id, p_display: d }).catch(() => {})
   }
@@ -210,6 +212,7 @@ async function hostView(app, quizCode, user, device = null) {
     if (S.remStale !== false) loadRemotes()
     // Ett svar som är äldre än ditt senaste tryck får inte bläddra tillbaka slajden
     if (!sending && !wasSending && before === sent) quiz.display = z?.display || { mode: 'lobby' }
+    keepStep()
     if (quiz.display.mode === 'slide' && quiz.display.slide) sessionStorage.setItem(slideKey, quiz.display.slide)   // förberedelsen utgår från slajden som senast visades, på alla enheter
     quiz.test_mode = !!z?.test_mode
     quiz.reactions_on = z?.reactions_on !== false
@@ -286,21 +289,46 @@ async function hostView(app, quizCode, user, device = null) {
     sessionStorage.setItem(slideKey, s.id); render()
     ctl.send({ type: 'prep', id: s.id })
   }
-  async function showSlide(i) {
+  // Delmomenten: en slajd med klickstopp visas ett steg i taget (se src/anim.js). Varje slajd minns sitt steg,
+  // så att den ser likadan ut när man bläddrar tillbaka eller har visat något annat emellan.
+  const stepKey = `delmoment-${quiz.id}`
+  const steps = () => { try { return JSON.parse(sessionStorage.getItem(stepKey)) || {} } catch { return {} } }
+  const stepsIn = s => stepsOf(shownSlide(s))
+  const stepNow = () => quiz.display?.mode === 'slide' ? stepOf(shownSlide(S.deck.slides[slideIdx()]), quiz.display.media) : 0
+  function keepStep() {
+    const id = quiz.display?.mode === 'slide' && quiz.display.slide; if (!id || slideIdx() < 0) return
+    const all = steps(), k = stepNow(); if ((all[id] || 0) !== k) { all[id] = k; sessionStorage.setItem(stepKey, JSON.stringify(all)) }
+  }
+  // Steget en slajd börjar på. En fråga som redan är öppen, eller en slajd man backar till, fortsätter där den var.
+  const startStep = (s, back) => { const r = roundOf(s); return back || (r && r.status !== 'draft') ? Math.min(steps()[s.id] || 0, stepsIn(s)) : 0 }
+
+  async function showSlide(i, resume = false) {
     const s = S.deck.slides[i]; if (!s) return
     pick = null
+    const step = startStep(s, resume || (quiz.display?.mode === 'slide' && i <= slideIdx()))
     sessionStorage.setItem(slideKey, s.id)
-    quiz.display = { mode: 'slide', slide: s.id }; render()   // svara direkt i värdvyn, databasen hinner ikapp
-    // Ett byte i taget, så att snabba tryck på ett segt nät aldrig kommer fram i fel ordning
+    quiz.display = { mode: 'slide', slide: s.id, ...(step ? { media: { slide: s.id, step } } : {}) }; keepStep(); render()   // svara direkt i värdvyn, databasen hinner ikapp
+    if (await sendSlide(s)) await afterShow(s)
+  }
+  // Nästa eller förra delmomentet på slajden som visas. Resten av media (en video som spelar) följer med oförändrad.
+  async function showStep(k) {
+    const s = S.deck.slides[slideIdx()]; if (!s) return
+    const was = stepNow(); k = Math.max(0, Math.min(stepsIn(s), k)); if (k === was) return
+    const m = quiz.display.media?.slide === s.id ? quiz.display.media : {}
+    quiz.display = { mode: 'slide', slide: s.id, media: { ...m, slide: s.id, step: k } }; keepStep(); render()
+    if (await sendSlide(s) && !questionSeen(shownSlide(s), was) && questionSeen(shownSlide(s), stepNow())) await afterShow(s)   // nu syns frågan, så timern får starta
+  }
+  // Ett byte i taget, så att snabba tryck på ett segt nät aldrig kommer fram i fel ordning. Svarar om slajden fortfarande visas.
+  async function sendSlide(s) {
     sending++; const nr = ++sent
     let ok = true
     await (showChain = showChain.then(async () => {
-      if (nr !== sent) return   // du har redan bläddrat vidare
-      try { await call('set_display', { p_quiz: quiz.id, p_display: { mode: 'slide', slide: s.id } }) } catch { ok = false }
+      if (nr !== sent || quiz.display?.slide !== s.id) return   // du har redan bläddrat vidare
+      try { await call('set_display', { p_quiz: quiz.id, p_display: quiz.display }) } catch { ok = false }
     }))
     sending--
-    if (!ok) { await load(); render(); return }   // slajden kom aldrig fram: visa det som faktiskt syns på storbilden
-    if (quiz.display?.slide === s.id) await afterShow(s)   // har du redan bläddrat vidare ska den här frågan inte öppnas
+    if (!ok) { await load(); render(); return false }   // slajden kom aldrig fram: visa det som faktiskt syns på storbilden
+    return quiz.display?.slide === s.id   // har du redan bläddrat vidare ska den här frågan inte öppnas
   }
 
   // När en slajd faktiskt syns på storbilden: öppna rundan om den inte är öppnad än,
@@ -325,7 +353,8 @@ async function hostView(app, quizCode, user, device = null) {
         r.status = 'open'; changed = true
       }
       const q = questionOf(s)
-      if (q && !isIdle(q) && r.status === 'open' && Number(s.timer) > 0 && !timerOf(q.id) && !cancelled().includes(q.id)) {
+      const seen = quiz.display?.mode !== 'slide' || quiz.display.slide !== s.id || questionSeen(shownSlide(s), stepNow())   // tiden går inte innan frågan syns
+      if (q && seen && !isIdle(q) && r.status === 'open' && Number(s.timer) > 0 && !timerOf(q.id) && !cancelled().includes(q.id)) {
         await call('start_timer', { p_question: q.id, p_secs: Number(s.timer) }); changed = true
       }
     } catch {}
@@ -688,6 +717,7 @@ async function hostView(app, quizCode, user, device = null) {
   }
 
   // ---------- Det storbilden visar, i litet format ----------
+  const mini = { klv: createPlayer(), klv2: createPlayer() }
   function preview() {
     const mode = quiz.display?.mode || 'lobby', text = (h, p = '') => `<div class="kpv"><h2>${esc(h)}</h2>${p ? `<p>${esc(p)}</p>` : ''}</div>`
     const row = (t, c, x) => `<li class="${c}">${flagSVG(t.flag, t.name, 'fchip')}<b>${esc(t.name)}</b><span>${esc(x)}</span></li>`
@@ -716,6 +746,8 @@ async function hostView(app, quizCode, user, device = null) {
   // ---------- Den gula knappen ----------
   const typeName = q => q.live ? 'Livefråga' : isBuzz(q) ? 'Snabbhetsfråga' : isBrain(q) ? 'Kasta in' : isSeg(q) ? 'Segment' : isOrd(q) ? 'Ordning' : isSld(q) ? 'Reglage' : isPin(q) ? 'Fäst svar' : q.kind === 'mc' ? 'Flerval' : 'Skriv svaret'
   const nameOfSlide = s => s?.items?.find(x => x.type === 'text' && x.text?.trim())?.text.trim().split('\n')[0].slice(0, 40) || ''
+  // En video som kommer fram i ett senare delmoment går inte att spela än
+  const toPlay = () => { const m = mixer().unplayed(), s = S.deck.slides[slideIdx()]; return m?.kind === 'video' && s?.items?.[m.i] && !seen(s, s.items[m.i], stepNow()) ? null : m }
   function situation() {
     const q = questionOf(S.deck.slides[liveOrPrep()]), a = activeQ(), B = q && isBuzz(q) ? buzzInfo(S.buzz, q.id) : null
     const qs = S.questions.map(q => ({ id: q.id, nr: q.nr, label: stripNo(q.label), r: qRound(q), left: leftOf(q), shown: !!q.revealed_at, done: done(q), draft: q.live ? draftOf(q).label || '' : '' }))
@@ -726,7 +758,7 @@ async function hostView(app, quizCode, user, device = null) {
       slides: S.deck.slides.map(s => { const x = questionOf(s), secs = Number(s.timer) || 0
         return { kind: s.kind || 'slide', q: x && qs.find(q => q.id === x.id), r: roundNear(s), name: s.kind === 'round' ? roundNear(s)?.name || '' : nameOfSlide(s), type: x ? `${typeName(x)}${secs ? `, timern ${fmtSecs(secs)} startar själv` : ''}` : '' } }),
       sel: sel?.id, doubts: sel ? doubts(sel) : 0, nofacit: !!sel && noFacit(sel) && leftOf(sel) > 0,
-      live: d ? { sent: !!q.live.sent, none: liveAsk(d) === 'none', missing: liveMissing(d) } : null, media: mixer().unplayed(),
+      live: d ? { sent: !!q.live.sent, none: liveAsk(d) === 'none', missing: liveMissing(d) } : null, media: toPlay(),
       buzz: B && { open: B.open, turn: B.turn, right: B.right, all: S.teams.length > 0 && B.queue.length >= S.teams.length && !B.turn },
       ready: a && !isBuzz(a) && !isIdle(a) ? { n: S.teams.filter(t => progress(t, a).ok).length, of: S.teams.length } : null,
       over: q && timerState(timerOf(q.id)) === 'done', line: lineAt(S.deck), back: MODE_TXT[quiz.display?.back?.mode] || 'QR-koden'
@@ -783,10 +815,16 @@ async function hostView(app, quizCode, user, device = null) {
           <button class="${armed['tc' + t.q] ? 'veto' : 'kic'}" data-act="tmr" data-v="cancel" data-q="${t.q}" aria-label="Avbryt timern">${armed['tc' + t.q] ? 'Avbryt?' : ico('x')}</button>`
         : live && open && !c.over && !isIdle(q) ? `<button class="ksec" data-act="tstart" data-q="${q.id}" data-s="${secs}">Starta timer</button>` : ''}
       ${!ratt && m.wait ? `<button class="ksec" data-act="close" data-r="${q.round_id}">Stäng ${thing(qRound(q))}</button>` : ''}`
+    // Delmomenten: två små knappar ovanför den gula, bara på slajder som har klickstopp
+    const shownNow = live && !ratt && !listOpen() ? shownSlide(S.deck.slides[c.i]) : null, steps = stepsOf(shownNow), k = steps ? stepNow() : 0, more = steps - k
+    const del = !steps ? '' : `<div class="kdel" role="group" aria-label="Delmoment"><button data-act="del" data-v="-1" aria-label="Förra delmomentet" ${k ? '' : 'disabled'}>${ico('l')}</button><div aria-live="polite"><b>${k} av ${steps}</b><small>${more ? `Nästa: ${esc(stepName(shownNow, animOf(shownNow), k + 1))}` : 'Allt är framme'}</small></div><button class="kdn" data-act="del" data-v="1" aria-label="Nästa delmoment" ${more ? '' : 'disabled'}>${ico('r')}</button></div>`
+    document.getElementById('kdock')?.classList.toggle('del', !!del)
+    if (more > 0 && m.act === 'slide') m.sub = `Hoppar över ${more} delmoment`
+    if (more > 0 && m.act === 'close') m.sub = `${more} delmoment kvar${m.sub ? `. ${m.sub}` : ''}`
     const main = m.judge ? `<button class="yes" data-act="bzjudge" data-q="${q.id}" data-t="${c.buzz.turn.team_id}" data-v="right">Rätt</button><button class="no" data-act="bzjudge" data-q="${q.id}" data-t="${c.buzz.turn.team_id}" data-v="wrong">Fel</button>`
       : `<button id="kgo" ${m.act ? `data-act="${m.act}"${ds(m.d)}` : 'disabled'}>${esc(m.label)}${m.sub ? `<small>${esc(m.sub)}</small>` : ''}</button>`
     const up = ratt || !n ? '' : `<button class="kic kup" data-act="slides" aria-expanded="${listOpen()}" aria-controls="klist" aria-label="${listOpen() ? 'Stäng slajdlistan' : 'Visa alla slajder'}" title="${listOpen() ? 'Stäng slajdlistan' : 'Visa alla slajder'}" ${quiz.display?.mode === 'camera' ? 'disabled' : ''}>${ico(listOpen() ? 'down' : 'up')}</button>`
-    return `${arrow(-1, 'Förra')}<div class="ksay">${up}<div aria-live="polite"><b>${esc(a)}</b><span>${esc(b)}</span></div></div><div class="kmid">${mid.trim()}</div><div class="kmain">${main}</div>${arrow(1, 'Nästa')}`
+    return `${arrow(-1, 'Förra')}<div class="ksay">${up}<div aria-live="polite"><b>${esc(a)}</b><span>${esc(b)}</span></div></div><div class="kmid">${mid.trim()}</div>${del}<div class="kmain">${main}</div>${arrow(1, 'Nästa')}`
   }
 
   // Alla slajder som miniatyrer. Markeringarna sätts efteråt, så att bilderna inte ritas om vid varje tryck.
@@ -855,7 +893,7 @@ async function hostView(app, quizCode, user, device = null) {
       <section id="d-reset"><h3>Nollställ efter en testkörning</h3><p class="mut">Alla svar, poäng och bonusar försvinner. Frågorna finns kvar, men livefrågorna töms.</p>
         <button class="${armed.reset ? 'veto' : 'kdng'}" data-act="reset" data-v="0">${armed.reset ? 'Säker? Tryck igen' : 'Nollställ svar och poäng'}</button>
         <button class="${armed.resetall ? 'veto' : 'kdng'}" data-act="resetall" data-v="1">${armed.resetall ? 'Säker? Tryck igen' : 'Nollställ och ta bort alla lag'}</button></section>
-      ${coarse() ? '' : '<section><h3>Tangenter</h3><p>Mellanslag trycker på den gula knappen. Pilarna och klickern bläddrar. Pil upp visar alla slajder. Z ångrar.</p></section>'}
+      ${coarse() ? '' : '<section><h3>Tangenter</h3><p>Mellanslag trycker på den gula knappen. Pilarna och klickern bläddrar, och tar delmomenten på slajden först. Pil upp visar alla slajder. Z ångrar.</p></section>'}
       ${device ? '' : `<p class="mut">Inloggad som ${esc(user.email)} <button class="link" id="out">Logga ut</button></p>`}`
   }
   // Lagets ruta: vilka som är med, flytta någon till ett annat lag, och flaggan
@@ -959,6 +997,8 @@ async function hostView(app, quizCode, user, device = null) {
     liveFacits()
     const pv = preview()
     put('klv', ratt ? '' : pv); put('klv2', ratt ? pv : '')
+    // Den lilla bilden rör sig som storbilden
+    for (const id of ['klv', 'klv2']) { const st = live && S.deck.slides[slideIdx()] && document.querySelector(`#${id} .stage`); if (st) mini[id].show(st, shownSlide(S.deck.slides[slideIdx()]), stepNow()); else mini[id].reset() }
     put('kmodes', [['slide', 'Presentation'], ['lobby', 'QR och lag'], ['status', 'Rundstatus'], ['scores', 'Ställning']].map(([m, l]) =>
       `<button data-act="display" data-m="${m}" aria-pressed="${mode === m}">${l}</button>`).join('') + `<button data-act="${mode === 'camera' ? 'camback' : cam.connected ? 'camshow' : 'camera'}" aria-pressed="${mode === 'camera'}">Kamera</button>`
       + (ended ? `<button data-act="display" data-m="podium" aria-pressed="${mode === 'podium'}">Prispall</button>` : ''))
@@ -1135,7 +1175,7 @@ async function hostView(app, quizCode, user, device = null) {
       b.disabled = true
       const cur = quiz.display || { mode: 'lobby' }
       // Tillbaka till presentationen: visa slajden du har förberett medan kameran syntes
-      if (act === 'camback' && cur.back?.mode === 'slide' && S.deck.slides.length) { try { await showSlide(prepIdx()) } catch {} ; await load(); render(); return }
+      if (act === 'camback' && cur.back?.mode === 'slide' && S.deck.slides.length) { try { await showSlide(prepIdx(), true) } catch {} ; await load(); render(); return }
       const d = act === 'camshow' ? { mode: 'camera', back: cur.mode === 'camera' ? cur.back : cur } : (cur.back || { mode: 'lobby' })
       if (d.media) delete d.media   // en gammal video ska inte starta igen när vi kommer tillbaka
       quiz.display = d; render()
@@ -1221,17 +1261,18 @@ async function hostView(app, quizCode, user, device = null) {
     }
     if (act === 'unlock') { unlocked[b.dataset.q] = true; render(); return }
     if (act === 'relock') { delete unlocked[b.dataset.q]; render(); return }
+    if (act === 'del') { showStep(stepNow() + +b.dataset.v).catch(() => {}); return }
     if (act === 'slide') { if (b.dataset.pick) setList(false); b.disabled = true; try { await showSlide(+b.dataset.n) } catch {} ; return }
     if (act === 'display' && b.dataset.m === 'slide') {
       await loadDeck()
       if (!S.deck.slides.length) { toast('Presentationen är tom. Bygg den först under Meny.'); return }
-      try { await showSlide(prepIdx()) } catch {}
+      try { await showSlide(prepIdx(), S.rounds.some(r => r.status !== 'draft')) } catch {}
       return
     }
     if (act === 'reset' || act === 'resetall') {
       if (!armed[act]) { armed[act] = true; render(); setTimeout(() => { armed[act] = false; render() }, 4000); return }
       armed[act] = false
-      try { await call('reset_quiz', { p_quiz: quiz.id, p_teams: act === 'resetall' }); S.facit = {}; S.live = {}; pane.clear(); gsel = null; dlg.close(); toast('Quizet är nollställt') } catch {}
+      try { await call('reset_quiz', { p_quiz: quiz.id, p_teams: act === 'resetall' }); S.facit = {}; S.live = {}; sessionStorage.removeItem(stepKey); pane.clear(); gsel = null; dlg.close(); toast('Quizet är nollställt') } catch {}
       await load(); if (S.deck.slides.length) setPrep(0); render(); return   // nästa kväll börjar på första slajden
     }
     if (['accept', 'reveal'].includes(act)) {
@@ -1403,6 +1444,8 @@ async function hostView(app, quizCode, user, device = null) {
     undo = null
     if (quiz.display?.mode === 'camera') return
     const live = quiz.display?.mode === 'slide', i = (live ? slideIdx() : prepIdx()) + dir
+    // Delmomenten på slajden kommer först, sedan nästa slajd
+    if (live && !listOpen() && (dir > 0 ? stepNow() < stepsIn(S.deck.slides[i - 1]) : stepNow() > 0)) { showStep(stepNow() + dir).catch(() => {}); return }
     if (i < 0 || i >= S.deck.slides.length) return
     if (live && dir > 0 && stopHere(i - 1)) { toast('Här börjar rättningen. Avslutningen kommer efter prispallen.'); return }
     if (live) showSlide(i).catch(() => {}); else setPrep(i)

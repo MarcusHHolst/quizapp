@@ -7,6 +7,7 @@ import { fx, lines, sldFmt, brainMatch, brainBonus } from './grade.js'
 import { pinBoardHTML } from './qcards.js'
 import { flagSVG } from './flag.js'
 import { showSlideIn, activateVideos, controlVideo, setVideoVolume, liveSlide } from './slides.js'
+import { createPlayer, stepOf } from './anim.js'
 import { bigScreenChrome } from './screen.js'
 import { getFile, savedFile } from './offline.js'
 import { cameraReceiver } from './camera.js'
@@ -59,7 +60,7 @@ export async function bigScreen(app, quizCode) {
     document.body.classList.toggle('cammode', data.mode === 'camera')
     if (data.mode === 'camera') {
       document.body.classList.remove('slidemode')
-      app.innerHTML = ''; lastSlide = null; lastSlideKey = null
+      app.innerHTML = ''; lastSlide = null; lastSlideKey = null; anim.reset()
       return
     }
     // Presentationen fyller hela skärmen, med svarta kanter om formatet inte är 16:9
@@ -73,14 +74,17 @@ export async function bigScreen(app, quizCode) {
       const sk = JSON.stringify(data.slide)
       if (sk !== lastSlideKey) {
         const isNew = data.slide?.id !== lastSlide
+        const old = isNew && !!stage()
         showSlideIn(wrap, data.slide, { animate: isNew })
+        // Animationen börjar när slajdens övergång är klar
+        anim.show(stage(), data.slide, stepOf(data.slide, data.media), { fresh: isNew, delay: old && data.slide?.transition && data.slide.transition !== 'none' ? 600 : 0 })
         if (isNew && data.media?.slide === data.slide?.id) takeVol(data.media)
-        if (data.slide) activateVideos(stage(), data.slide, vcache, isNew, vol)
+        if (data.slide) activateVideos(stage(), data.slide, vcache, i => isNew && !anim.hidden(i), vol)
         if (isNew) lastMedia = data.media?.n   // ett gammalt play-kommando ska inte starta videon igen
         lastSlideKey = sk; lastSlide = data.slide?.id
-      }
+      } else anim.show(stage(), data.slide, stepOf(data.slide, data.media))   // nästa delmoment
       const m = data.media
-      if (m && m.n !== lastMedia && m.slide === data.slide?.id) {
+      if (m?.n && m.n !== lastMedia && m.slide === data.slide?.id) {
         lastMedia = m.n
         takeVol(m)
         if (m.cmd === 'vol') setVideoVolume(stage(), vol)
@@ -88,7 +92,7 @@ export async function bigScreen(app, quizCode) {
       }
       return
     }
-    lastSlide = null; lastSlideKey = null
+    lastSlide = null; lastSlideKey = null; anim.reset()
     jackAt = null
     app.innerHTML = `<div class="${fresh ? 'anim' : ''}">${draw(data)}</div>`
     // Jackpot på Kasta in: fanfar när lagets rad dyker upp
@@ -125,6 +129,11 @@ export async function bigScreen(app, quizCode) {
   document.body.append(camView)
   const camVideo = camView.querySelector('video')
 
+  // Animationerna på slajden (src/anim.js). En video som startar själv väntar tills den syns, och pausas om den försvinner.
+  const anim = createPlayer({ onItem: (i, on) => {
+    const it = shown?.slide?.items?.[i]; if (it?.type !== 'video' || (on && !it.autoplay)) return
+    controlVideo(stage(), i, on ? 'play' : 'pause').catch(needClick)
+  } })
   const stage = () => app.querySelector('.slidewrap .stage:not(.leaving)')
 
   // Egna videor laddas ner i förväg, en i taget, så de spelar direkt och utan hack.
