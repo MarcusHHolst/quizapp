@@ -128,3 +128,21 @@ body.flood .fold .fp{background:#0002;border-color:transparent;color:inherit}
 /* Små skärmar */
 @media(max-height:680px){body.game .focus .ql{font-size:22px}body.game .focus .opt{min-height:62px}.rev .big{font-size:84px}.qfoot .row .pri{min-height:50px}body.team #reactbar button{width:52px;height:52px;font-size:27px}}
 @media(prefers-reduced-motion:reduce){.rev .big{animation:none}.mconf{display:none}}
+
+/* QR-koden: gul ikon i lagraden så länge det finns plats i laget, och koden överst i panelen och i lobbyn */
+#bar .inv{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:#ffcf33;color:#1a0d10}
+.qri{flex:none;display:block}
+body.team #qrsum{list-style:none;gap:10px;justify-content:center;border:2px solid var(--line);border-radius:14px;min-height:52px;color:var(--ink);font-weight:700}
+body.team #qrsum::-webkit-details-marker{display:none}
+body.team #qrbox{margin:10px 0 14px}
+body.team #qrbox[open] #qrsum{display:none}
+body.team #qrbox .qr{margin:0}
+body.team #qrbox.capqr .qr{align-items:center;text-align:center}
+body.team #crewclose{width:100%;margin-top:14px;position:sticky;bottom:0;z-index:1}
+/* Lagen som redan finns, för den som skannar storbilden */
+.teamlist a small{margin-left:auto;flex:none;font-weight:400;color:var(--mut)}
+h1.second{font-size:22px;margin:26px 0 4px}
+/* Nålens etikett flyttas in från bildens kant */
+body.team .pinmark.etop .pinl{top:6px}
+body.team .pinmark.eleft .pinl{transform:translateX(-14px)}
+body.team .pinmark.eright .pinl{transform:translateX(calc(-100% + 14px))}
