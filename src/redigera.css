@@ -82,6 +82,11 @@ body.pres .th:hover{background:var(--soft2)}
 body.pres .th.on{background:var(--ink);color:var(--bg)}body.pres .th.pick:not(.on){background:var(--yel);color:#1a0d10}body.pres .th.pick.on .tw{box-shadow:0 0 0 3px var(--yel)}
 .th.in{margin-left:12px}
 .th.need::after{content:"!";position:absolute;right:0;bottom:0;width:20px;height:20px;border-radius:50%;background:var(--yel);color:#1a0d10;font:700 14px/20px Rubik,system-ui,sans-serif;text-align:center;box-shadow:0 0 0 1px #1a0d10}
+/* Linjen där rättningen börjar */
+.gline{display:flex;align-items:center;gap:6px;flex:none;margin:3px 0;padding:2px 2px 2px 10px;border-radius:9px;background:var(--yel);color:#1a0d10;font-size:14px;font-weight:700;line-height:1.2;cursor:grab}
+.gline span{flex:1;min-width:0}.gline small{display:block;font-size:13px;font-weight:500}
+body.pres .gline .ic{width:30px;min-height:30px;height:30px;color:inherit;flex:none}body.pres .gline .ic:hover{background:#0002}
+.gline.bad{background:var(--red);color:#fff}.gline.dragging{opacity:.4}
 #slacts{flex:none;border-top:1px solid var(--lin2);padding:6px 10px 10px}
 .many{display:flex;flex-wrap:wrap;justify-content:space-between;padding-bottom:6px;font-size:14px}.many b{flex-basis:100%;padding:2px 0 0}
 .adds{display:grid;grid-template-columns:1fr 1fr;gap:6px}
@@ -145,7 +150,7 @@ body.pres .edlg .iss button:hover{background:var(--soft2)}.iss .stage{border-rad
   .etools{position:sticky;top:0;z-index:40;background:var(--bg)}
   .ework{display:flex;flex-direction:column}
   .emid{order:1;padding:16px 12px}.eside{order:2;border:0}body.pres .qpanel{order:3;border:0;overflow:visible}
-  body.pres .thumbs{flex-direction:row;overflow:auto hidden}body.pres .th{width:150px}.th.in{margin-left:0}
+  body.pres .thumbs{flex-direction:row;overflow:auto hidden}body.pres .th{width:150px}.gline{width:130px}.th.in{margin-left:0}
   .eshow{flex-direction:column}.fit{container-type:inline-size;width:100%;flex:none}body.pres .ed-stage{width:100%}
 }
 @media(max-width:480px){.etop #qdate{display:none}.etop .logo b{display:none}}
