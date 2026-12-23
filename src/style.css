@@ -1,4 +1,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#fff,#120a0c);--ink:light-dark(#1a0d10,#f6ecee);--card:light-dark(#fff,#1d1115);--soft:light-dark(#fbeef0,#2a1419);--line:light-dark(#ecd3d8,#43262d);--mut:light-dark(#6b5458,#bba5a9);--red:#b0122e;--deep:#6e0a1d;--yel:#ffcf33;--grn:light-dark(#11734a,#5fd39b)}
+/* Temat i Kör quiz (setTheme i host.js). Måste stå här och inte sättas som stil från JavaScript: bygget skriver om light-dark() för äldre mobiler och ser bara color-scheme i CSS. */
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:17px/1.5 Rubik,system-ui,sans-serif}
