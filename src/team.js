@@ -53,6 +53,12 @@ const EDGE = { right: '#10633d', half: '#794a05', wrong: '#870f22', gold: '#ffe0
 // En liten QR-kod som ikon
 const QRICON = '<svg class="qri" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M1 1h7v7H1zM3 3v3h3V3zM12 1h7v7h-7zM14 3v3h3V3zM1 12h7v7H1zM3 14v3h3v-3zM11 11h3v3h-3zM16 11h3v3h-3zM14 14h2v2h-2zM11 16h3v3h-3zM16 16h3v3h-3z"/></svg>'
 
+// En liten skärm med ett streck över när bilden är släckt
+const PICICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M9 21h6"/><path class="slash" d="M3 21L21 2"/></svg>'
+// Var och en kan släcka storbildens bild på sin egen telefon. Valet gäller samma kväll, sedan är bilden tänd igen.
+const PICOFF = 'quizahoy-bild-av'
+const picIsOff = () => { try { return Date.now() - Number(localStorage.getItem(PICOFF)) < 12 * 3600e3 } catch { return false } }
+
 // ---------- Skapa lag ----------
 function createView(app, quizCode) {
   app.innerHTML = `
@@ -168,11 +174,12 @@ function teamView(app, me, user) {
   const timers = {}
   const flushers = {}  // sparningar som väntar; skickas direkt om sidan stängs eller telefonen låses
   const typing = {}    // vem som skriver i vilket fält just nu (från lagkamraterna)
+  let picOff = picIsOff()   // har jag släckt storbildens bild på min telefon?
   const revealed = JSON.parse(localStorage.getItem(`avslojat-${me.team_id}`) || '{}')   // fråga -> {points, max, d, final, marks}, sparas först när frågan avslöjas
 
   app.innerHTML = `
     <div id="conn" class="conn" hidden></div>
-    <button id="bar" aria-haspopup="dialog" aria-label="Visa laget"></button>
+    <div id="bar"><button id="barb" aria-haspopup="dialog" aria-label="Visa laget"></button><button id="pic" hidden>${PICICON}</button></div>
     <div id="install"></div>
     <div id="testtag" class="testtag" hidden>🧪 Test</div>
     <div id="crew"><div class="crewin">
@@ -211,8 +218,14 @@ function teamView(app, me, user) {
     ;['instlink', 'reset'].forEach(id => to.append($(id)))
   }
   edge()
-  $('bar').onclick = () => crewOpen(true)
-  $('crewclose').onclick = () => { crewOpen(false); $('bar').focus() }
+  $('barb').onclick = () => crewOpen(true)
+  $('pic').onclick = () => {
+    picOff = !picOff
+    try { picOff ? localStorage.setItem(PICOFF, Date.now()) : localStorage.removeItem(PICOFF) } catch {}
+    drawSlide()
+    if (picOff) toast('Bilden är släckt hos dig')
+  }
+  $('crewclose').onclick = () => { crewOpen(false); $('barb').focus() }
   $('crew').addEventListener('click', e => { if (e.target === $('crew')) crewOpen(false) })
   addEventListener('keydown', e => { if (e.key === 'Escape') $('crew')?.classList.contains('open') && crewOpen(false) })
   // Telefonens rad högst upp (klockan, batteriet) får samma färg som sidan
@@ -394,9 +407,9 @@ function teamView(app, me, user) {
   // --- Laget på en rad: flagga, namn och en prick per person som blir en bock när personen är klar ---
   // Fler än fem prickar får inte plats bredvid lagnamnet, då visas bara antalet
   function drawBar() {
-    if (!S.team || !$('bar')) return
+    if (!S.team || !$('barb')) return
     const q = current()?.status === 'open' ? focusQ() : null, done = q && !isIdle(q) ? doneIds(q) : []
-    put($('bar'), `${flagSVG(S.team.flag, S.team.name, 'fsmall')}<span class="bn"><b>${esc(S.team.name)}</b>${captainId() === me.member_id ? '<small>Du är kapten</small>' : ''}</span>
+    put($('barb'), `${flagSVG(S.team.flag, S.team.name, 'fsmall')}<span class="bn"><b>${esc(S.team.name)}</b>${captainId() === me.member_id ? '<small>Du är kapten</small>' : ''}</span>
       ${S.members.length > 5 ? `<span class="dsum">${done.length ? `✓ ${done.length} av ${S.members.length}` : `${S.members.length} pers`}</span>` : `<span class="dots">${S.members.map(m => `<i class="${done.includes(m.id) ? 'ok' : ''}${isOn(m) ? '' : ' off'}" title="${esc(m.name)}">${done.includes(m.id) ? '✓' : esc([...m.name.trim()][0]?.toUpperCase() || '?')}</i>`).join('')}</span>`}${S.members.length < S.max ? `<span class="inv" title="Visa lagets QR-kod">${QRICON}</span>` : ''}`)
   }
   // Vilka som är klara med en fråga: har godkänt, eller har röstat
@@ -613,13 +626,17 @@ function teamView(app, me, user) {
   function drawSlide() {
     const d = S.display, el = $('slide'); if (!el) return
     const r = current(), open = r?.status === 'open', q = slideQ(), isQ = d?.slide?.kind === 'question'
-    const show = d?.mode === 'slide' && d.slide && (!r || (isQ || open ? slideExtra(d.slide) && (open ? !isQ || q?.id === S.focus : false) : true))
+    const can = d?.mode === 'slide' && d.slide && (!r || (isQ || open ? slideExtra(d.slide) && (open ? !isQ || q?.id === S.focus : false) : true))
+    // Knappen syns bara när det finns en bild att tända eller släcka. Före quizet finns ingen lagrad, då visas bilden alltid.
+    const pic = $('pic'), show = can && !(picOff && document.body.classList.contains('game'))
+    pic.hidden = !can; pic.classList.toggle('off', picOff); pic.setAttribute('aria-label', picOff ? 'Tänd storbildens bild på min telefon' : 'Släck storbildens bild på min telefon')
     const key = show ? JSON.stringify(d.slide) : ''
     if (el.dataset.k !== key) {
       el.dataset.k = key
       if (!key) { el.innerHTML = ''; el.dataset.id = '' }
       else {
-        if (!el.querySelector('.mslide')) el.innerHTML = '<div class="mslide"></div>'
+        if (!el.querySelector('.mslide')) el.innerHTML = '<div class="mslide"></div><p class="vnote" hidden>Videon spelas på storbilden</p>'
+        el.querySelector('.vnote').hidden = !(d.slide.items || []).some(it => it.type === 'video')
         showSlideIn(el.querySelector('.mslide'), d.slide, { animate: el.dataset.id !== d.slide.id, simple: true })
         el.dataset.id = d.slide.id
       }

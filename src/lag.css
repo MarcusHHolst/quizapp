@@ -11,11 +11,16 @@ body.team main .pri{background:var(--cta,#ffcf33);color:var(--oncta,#1a0d10)}
 /* Laget på en rad, alltid överst under quizet */
 #bar{display:none}
 body.game main{padding-top:0}
-body.game #bar{display:flex;align-items:center;gap:9px;position:sticky;top:0;z-index:15;width:calc(100% + 32px);margin:0 -16px 14px;border-radius:0;text-align:left;
+body.game #bar{display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:15;width:calc(100% + 32px);margin:0 -16px 14px;border-radius:0;text-align:left;
   padding:calc(8px + env(safe-area-inset-top)) 16px 8px;background:var(--card);color:var(--ink);border-bottom:1px solid var(--line)}
-body.team #bar:not(:disabled):is(:hover,:active){transform:none;box-shadow:none}
+body.team #bar button{width:auto;margin:0;min-height:0;background:none;border:0;color:inherit}
+body.team #bar button:not(:disabled):is(:hover,:active){transform:none;box-shadow:none}
+body.team #barb{flex:1;min-width:0;display:flex;align-items:center;gap:9px;padding:0;border-radius:8px;text-align:left}
+body.team #bar #pic{flex:none;width:44px;height:44px;margin:-5px -8px -5px 0;padding:0;border-radius:10px;display:grid;place-items:center}
+body.team #bar #pic[hidden]{display:none}
+#pic .slash{display:none}#pic.off .slash{display:block}#pic.off{opacity:.65}
 #bar .flag{height:24px;margin:0}
-#bar .bn{flex:1;line-height:1.2}
+#bar .bn{flex:1;min-width:0;line-height:1.2}
 #bar .bn b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #bar .bn small{display:block;font-size:13px;font-weight:400;color:var(--mut)}
 body.team .dots{display:flex;gap:4px;flex:none}
@@ -78,7 +83,6 @@ body.team #reactbar button{width:58px;height:58px;font-size:30px;background:var(
 body.team:has(input:focus) #reactbar{display:none}
 body.team.hasreact main{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
 body.game:not(.hasreact) main{padding-bottom:0}
-body.game #toast{bottom:96px}
 
 /* Rundan är stängd: avslöjandet, ställningen och prispallen */
 #play:has(>#summary){min-height:0}
@@ -147,3 +151,11 @@ body.team .pinmark.etop .pinl{top:6px}
 body.team .pinmark.eleft .pinl{transform:translateX(-14px)}
 body.team .pinmark.eright .pinl{transform:translateX(calc(-100% + 14px))}
 body.team .dsum{flex:none;font-size:14px;font-weight:700;white-space:nowrap}
+/* Video på storbilden: mobilen visar bara en stillbild, så ingen play-symbol att trycka på */
+body.team .mslide .vplay{display:none}
+body.team .vnote{margin:-4px 0 12px;text-align:center;font-size:15px;color:var(--mut)}
+/* Smala mobiler: prickarna går omlott så att lagnamnet får plats bredvid ikonerna */
+#bar .bn small{white-space:nowrap}
+@media(max-width:400px){body.game #bar{gap:4px}body.team #barb{gap:7px}#bar .flag{height:20px}#bar .bn b{font-size:15px}body.team .dots{gap:0}body.team .dots i{background:var(--card)}body.team .dots i+i{margin-left:-8px}}
+/* Korta meddelanden visas under lagraden. Längst ner hamnade de bakom knapparna. */
+body.game #toast{top:calc(62px + env(safe-area-inset-top));bottom:auto;z-index:45;width:max-content;max-width:calc(100vw - 32px);text-align:center;background:var(--ink);color:var(--bg)}
