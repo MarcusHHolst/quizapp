@@ -442,7 +442,7 @@ async function hostView(app, quizCode, user, device = null) {
   function gradeBody(r, q) {
     const facit = S.facit[r.id]?.[q.id]
     const mx = isBrain(q) ? maxPoints(q, facit) : q.kind === 'text' && !isPin(q) ? q.fields.length : 1, steps = []
-    for (let x = 0; x <= mx; x += 0.5) steps.push(x)
+    for (let x = 0; x <= mx; x += 0.5) steps.push(x)   // en knapp per halvpoäng, bara vid högst 2 poäng. Fler tar all bredd från lagets svar, så då visas −½ och +½
     const nf = noFacit(q), locked = done(q) && !unlocked[q.id], big = layoutNow() !== 'desk'   // big = platta eller mobil: större knappar
     const facitTxt = facit == null ? '?' : q.kind === 'mc' ? facit : isPin(q) ? `punkten på bilden (gröna ringen ${fx2(facit[2])} %, gula ${fx2(facit[3])} % av bredden)` : isSld(q) ? `${sldFmt(q.layout, facit[0])} (±${sldFmt(q.layout, facit[1], true)} hel poäng, ±${sldFmt(q.layout, facit[2], true)} halv)` : q.layout ? linesTxt(q.layout, facit, big ? '\n' : '  ') : facit.join(' · ')
     const why = S.teams.map(t => doubt(q, t, facit)), pick = (rows, on) => rows.filter((_, i) => !!why[i] === on)
@@ -461,7 +461,7 @@ async function hostView(app, quizCode, user, device = null) {
         const parts = hasParts(q) && !isAllOrd(q) && g?.final?.some(x => String(x).trim())
         return `<div class="gr"><div><b>${esc(t.name)}</b>${parts ? partGrade(q, t, g, facit, locked) : `<div>${esc(show(q, g?.final ?? null))}</div>`}
             <small>${g?.graded ? 'Rättat' : nf ? 'Väntar på facit' : `Förslag: ${fx(s.points)} p`}${!nf && s.note && s.note !== 'Blankt' ? ' · ' + esc(s.note) : ''}</small></div>
-          ${big && mx > 2 ? halfBtns(q, t, g, cur ?? s.points, mx, locked, true) : `<div class="pts">${steps.map(x => `<button class="${x === cur ? 'on' : ''}${!g?.graded && !nf && x === s.points ? ' sug' : ''}" data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${x}" aria-label="${fx(x)} poäng" ${locked ? 'disabled' : ''}>${fx(x)}</button>`).join('')}</div>`}</div>`
+          ${mx > 2 ? halfBtns(q, t, g, cur ?? s.points, mx, locked, true) : `<div class="pts">${steps.map(x => `<button class="${x === cur ? 'on' : ''}${!g?.graded && !nf && x === s.points ? ' sug' : ''}" data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${x}" aria-label="${fx(x)} poäng" ${locked ? 'disabled' : ''}>${fx(x)}</button>`).join('')}</div>`}</div>`
       }))}`
     return { facitTxt, body }
   }
