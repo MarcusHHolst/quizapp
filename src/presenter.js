@@ -330,7 +330,7 @@ export async function presenterView(app, quiz, user) {
         + colorPop({ key: 'fill', label: 'Fyllning', of: it, fallback: '#ffcf33', open: pop === 'c-fill', stop, none: 'Ingen fyllning', colors, face: ic('fill') }) + (it.text || ed ? sep + textTools(it, colors) : '')
     if (it.type === 'image') return ib('swapimg', 'swap', 'Byt bild') + ib('crop', 'crop', 'Beskär (dubbelklicka på bilden)') + gridBtn('mask', 'mask', 'Klipp till en form', 'mask', MASKS, it.mask || 'rect')
       + (it.crop || it.mask ? ib('uncrop', 'whole', 'Visa hela bilden igen') : '')
-    return ib('tog', 'play', 'Starta av sig själv när slajden visas', { v: 'autoplay', on: !!it.autoplay })
+    return ''   // videons inställningar ligger i panelen till höger
   }
   const cropTools = it => `<label class="rg zoom">Zooma <input type="range" min="1" max="5" step="0.01" data-f="z" value="${it.crop.z}"></label>${gridBtn('mask', 'mask', 'Klipp till en form', 'mask', MASKS, it.mask || 'rect')}
       <button class="go" data-a="cropdone">${ic('ok')} Klar</button>`
@@ -342,7 +342,7 @@ export async function presenterView(app, quiz, user) {
       ${off ? ib('pop', 'addshape', 'Lägg till form', { off }) : gridBtn('shape', 'addshape', 'Lägg till form', 'shape', Object.keys(SHAPES))}${ib('aadd', 'sound', 'Lägg till ljud', { off })}
       ${ib('vadd', 'video', 'Lägg till video', { off })}${sep}
       ${off ? '' : cropping && it ? cropTools(it) : lk ? ib('lock', 'unlock', 'Lås upp') : its.length ? `${it ? itemTools(it, colors) : `<b class="cntsel">${its.length} markerade</b>${grouped ? ib('ungroup', 'ungroup', 'Dela upp gruppen (Ctrl+Skift+G)') : ib('group', 'group', 'Gruppera (Ctrl+G)')}`}
-          ${sep}${ib('front', 'front', 'Lägg längst fram')}${ib('back', 'back', 'Lägg längst bak')}${ib('center', 'middleon', 'Centrera på slajden')}${ib('lock', 'lock', 'Lås, så att det inte följer med när ni drar i annat')}${ib('rm', 'trash', 'Ta bort (Delete)')}`
+          ${it?.type === 'video' ? '' : sep}${ib('front', 'front', 'Lägg längst fram')}${ib('back', 'back', 'Lägg längst bak')}${ib('center', 'middleon', 'Centrera på slajden')}${ib('lock', 'lock', 'Lås, så att det inte följer med när ni drar i annat')}${ib('rm', 'trash', 'Ta bort (Delete)')}`
       : `${colorPop({ key: 'bg', label: 'Slajdens bakgrund', of: { ...s, bg: s.bg || DEFAULT_BG }, open: pop === 'c-bg', stop, colors, face: ic('fill') })}${ib('bgimg', 'bgimg', s.bgImage ? 'Byt bakgrundsbild' : 'Bakgrundsbild')}${s.bgImage ? ib('bgoff', 'bgoff', 'Ta bort bakgrundsbilden') : ''}`}
       <span class="last">${ib('mob', 'phone', 'Visa mobilen bredvid', { on: mobile })}<span class="popwrap">${ib('pop', 'help', 'Tips och kortkommandon', { v: 'tips', attr: `aria-expanded="${pop === 'tips'}"` })}${pop === 'tips' ? `<span class="popmenu tips">${[['Dubbelklicka', 'skriv i en text eller form, beskär en bild'], ['Markera några ord', 'ändra bara dem'], ['Ctrl-klicka, dra en ruta', 'markera flera saker, eller flera slajdar i listan'], ['Skift när du drar', 'rakt i sidled eller höjdled'], ['Alt när du drar', 'inga hjälplinjer'], ['Högerklicka', 'fler val'], ['Dra in eller klistra in', 'bilder, ljud, video och länkar'], ['Ctrl+Z, Ctrl+D', 'ångra, duplicera']].map(([a, b]) => `<span><b>${a}</b> ${b}</span>`).join('')}</span>` : ''}</span></span>`
   }
@@ -370,7 +370,8 @@ export async function presenterView(app, quiz, user) {
         : `<section><h3>Texten</h3><textarea data-tx rows="2" aria-label="Texten" placeholder="Skriv här" ${lk ? 'disabled' : ''}>${esc(txOf(it))}</textarea>${it.bind === 'label' ? '<p class="mut">Samma text som i frågan, så den ändras i mobilerna också.</p>' : ''}</section>`
       const fitSeg = all => `<div class="seg">${[['contain', all], ['cover', 'Fyll rutan']].map(([v, l]) => `<button class="${(it.fit === 'cover') === (v === 'cover') ? 'on' : ''}" data-a="fit" data-v="${v}">${l}</button>`).join('')}</div>`
       if (it?.type === 'image' && !it.crop && !it.mask) h += `<section><h3>I rutan</h3>${fitSeg('Hela bilden')}</section>`
-      if (it?.type === 'video') h += `<section><h3>Storlek</h3><button class="b" data-a="fillslide" ${fillsSlide(it) ? 'disabled' : ''}>Fyll${fillsSlide(it) ? 'er' : ''} hela slajden</button>${hasEdges(it) ? fitSeg('Hela videon') : ''}<p class="mut">${it.embed ? { youtube: 'YouTube', vimeo: 'Vimeo' }[it.embed.p] : 'Egen fil'}. Styrs från Kör quiz.</p></section>`
+      if (it?.type === 'video') h += `<section><h3>Storlek</h3><button class="b" data-a="fillslide" ${fillsSlide(it) ? 'disabled' : ''}>Fyll${fillsSlide(it) ? 'er' : ''} hela slajden</button>${hasEdges(it) ? fitSeg('Hela videon') : ''}<p class="mut">${it.embed ? { youtube: 'YouTube', vimeo: 'Vimeo' }[it.embed.p] : 'Egen fil'}. Styrs från Kör quiz.</p></section>
+        <section><h3>Uppspelning</h3><label class="chk"><input type="checkbox" data-autoplay ${it.autoplay ? 'checked' : ''}> Starta av sig själv när slajden visas</label></section>`
       if (it?.type === 'text') h += `<section><h3>Ruta bakom texten</h3>${colorPop({ key: 'fill', label: it.fill ? 'Byt färg' : 'Lägg till', of: it, fallback: '#1a0d10', open: pop === 'c-fill', stop, none: it.fill ? 'Ta bort rutan' : '', colors })}</section>`
       if (it && it.type !== 'video') h += `<section><h3>${line ? 'Linjen' : 'Kant'}</h3><div class="ro">${widthRow(it.borderW, line)}${colorPop({ key: 'border', label: 'Färg', of: it.borderW ? it : {}, open: pop === 'c-border', colors })}</div></section>`
       h += `<section><h3>Effekter</h3>${it && !line ? slider('rot', 'Rotation', -180, 180, 1, Math.round(a.rot || 0), '°') : ''}${slider('op', 'Synlighet', 5, 100, 5, op, '%')}<label class="chk"><input type="checkbox" data-fx="shadow" ${a.shadow ? 'checked' : ''}> Skugga</label></section>`
@@ -994,6 +995,7 @@ export async function presenterView(app, quiz, user) {
     if (/^#/.test(el.value)) remember(el.value)
     if (ed && el.dataset.fx) endWrite(false)
     if (el.dataset.fx) return edit(() => { for (const it of free()) if (el.checked) it.shadow = true; else delete it.shadow }, 'stage')
+    if (el.dataset.autoplay != null) return edit(() => { const it = item(); if (it) it.autoplay = el.checked }, 'stage')
     if (['range', 'checkbox'].includes(el.type)) el.blur()   // så att piltangenterna och Delete gäller slajden igen
   })
   for (const root of tools) root.addEventListener('keydown', e => {
