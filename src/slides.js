@@ -13,6 +13,7 @@
 //              { type: 'shape', x, y, w, h, shape: 'star', fill, border, borderW, text … } ] }
 // Toningar: bg2 och bgA på slajden, fill2 och ga på en saks fyllning, color2 och ca på texten (andra färgen, och riktningen i grader eller 'r' för rund).
 // Texter kan ha runs: delar av texten med eget utseende (se src/richtext.js).
+// Slajder kan också ha anim: keyframes och klickstopp, se src/anim.js.
 // Allt på en slajd kan också ha rot (grader), op (synlighet i procent), shadow, lock (låst i redigeraren) och group.
 // x, y, w och h är procent av bildens bredd och höjd. size är procent av bredden,
 // så texten blir lika stor i förhållande till bilden på en mobil som på projektorn.
@@ -273,8 +274,11 @@ export function liveSlide(s, live) {
   if (!it) items.push(it = labelItem(false))
   delete it.runs; delete it.rot
   Object.assign(it, { text: live.label, x: 6, w: 88, y: opts.length ? 16 : 24, h: opts.length ? 34 : 56, size: n > 160 ? 3 : n > 80 ? 3.8 : 5 })
-  if (opts.length) items.push({ ...optItem(), y: 52, h: 42, text: opts.map((o, k) => `${'ABCDEF'[k]}. ${o}`).join('\n'), color: it.color, ...(it.color2 ? { color2: it.color2, ca: it.ca } : {}), font: it.font })
-  return { ...s, items }
+  if (opts.length) items.push({ ...optItem(), id: (s.items || []).find(x => x.bind === 'options')?.id, y: 52, h: 42, text: opts.map((o, k) => `${'ABCDEF'[k]}. ${o}`).join('\n'), color: it.color, ...(it.color2 ? { color2: it.color2, ca: it.ca } : {}), font: it.font })
+  // Frågan står still när den skickas, även om rubriken var animerad. Resten av slajden rör sig som förut.
+  const ids = [it.id, items.at(-1).bind === 'options' && items.at(-1).id].filter(Boolean)
+  const anim = s.anim && { ...s.anim, layers: (s.anim.layers || []).map(l => ({ ...l, items: (l.items || []).filter(id => !ids.includes(id)) })) }
+  return { ...s, items, ...(anim ? { anim } : {}) }
 }
 
 // Uppdatera de kopplade texterna på alla slajdar
@@ -384,11 +388,12 @@ export const videoItems = deck => (deck?.slides || []).flatMap(s => (s.items || 
 export const videoUrls = deck => [...new Set((deck?.slides || []).flatMap(s => (s.items || []).filter(i => i.type === 'video' && url(i.src)).map(i => i.src)))]
 
 // På storbilden: byt stillbilderna mot riktiga spelare. cache: url -> lokal kopia (blob) om den hunnit laddas ner.
+// start: ska de som startar själva börja spela? true/false, eller en funktion som svarar för varje video.
 export function activateVideos(stage, slide, cache = new Map(), start = false, vol = 1) {
   stage?.querySelectorAll('.st-vid').forEach(el => {
     const it = slide.items[+el.dataset.i]; if (!it) return
     // En spelare från YouTube eller Vimeo går inte att beskära inifrån. Med "Fyll rutan" görs den större än rutan och kanterna klipps.
-    const fit = it.fit === 'cover' ? 'cover' : 'contain', player = f => fit === 'cover' ? `<div class="v169 cover">${f}</div>` : f, auto = start && it.autoplay ? 1 : 0
+    const fit = it.fit === 'cover' ? 'cover' : 'contain', player = f => fit === 'cover' ? `<div class="v169 cover">${f}</div>` : f, auto = it.autoplay && (typeof start === 'function' ? start(+el.dataset.i) : start) ? 1 : 0
     if (it.embed?.p === 'youtube' && /^[\w-]{6,20}$/.test(it.embed.id))
       el.innerHTML = player(`<iframe src="https://www.youtube-nocookie.com/embed/${it.embed.id}?enablejsapi=1&controls=0&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&autoplay=${auto}&origin=${encodeURIComponent(location.origin)}" allow="autoplay; encrypted-media; fullscreen" title="Video"></iframe>`)
     else if (it.embed?.p === 'vimeo' && /^\d+$/.test(it.embed.id))

@@ -20,6 +20,8 @@ import { GRAD, hexOf, twin, paintOf, deckColors, colorPop, widthRow, shapeGrid }
 import { uploadMedia, loadImage, kindOfFile, MAX_MB } from './media.js'
 import { createLibrary } from './library.js'
 import { createGifs } from './gifs.js'
+import { createTimeline } from './timeline.js'
+import { animOf, prune, copyLayers } from './anim.js'
 import './redigera.css'
 import { EMOJI, FONTS, TRANSITIONS, slideHTML, textBody, showSlideIn, slideExtra, blankSlide, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, BRAIN_MAX, textItem, setKind, applyBinds, quizFromDeck, settle, slidesFromQuiz, parseVideoLink, videoItem, uid, DEFAULT_BG } from './slides.js'
 
@@ -62,9 +64,11 @@ export async function presenterView(app, quiz, user) {
     <div class="ework">
       <aside class="eside" aria-label="Slajderna"><div class="thumbs" id="thumbs"></div><div id="slacts"></div></aside>
       <section class="emid" aria-label="Slajden"><div class="eshow"><div class="fit"><div class="ed-stage" id="stage"></div></div><div class="phone" id="phone" hidden></div></div>
-        <div id="nsize" role="separator" aria-orientation="horizontal" aria-controls="notes" aria-label="Höjd på anteckningarna" tabindex="0" title="Dra för att ändra höjden. Dubbelklicka för att återställa."></div>
+        <div id="tlsize" class="hgrip" role="separator" aria-orientation="horizontal" aria-controls="tl" aria-label="Höjd på tidslinjen" tabindex="0" title="Dra för att ändra höjden. Dubbelklicka för att återställa." hidden></div>
+        <section id="tl" class="tl" aria-label="Tidslinjen" hidden></section>
+        <div id="nsize" class="hgrip" role="separator" aria-orientation="horizontal" aria-controls="notes" aria-label="Höjd på anteckningarna" tabindex="0" title="Dra för att ändra höjden. Dubbelklicka för att återställa."></div>
         <textarea id="notes" rows="1" placeholder="Anteckningar till er, syns i Kör quiz" aria-label="Anteckningar till värden"></textarea></section>
-      <aside class="qpanel" id="side"><div id="ipanel" hidden></div><div id="panel"></div></aside>
+      <aside class="qpanel" id="side"><div id="ipanel" hidden></div><div id="panel"></div><div id="alist" class="alist" hidden></div></aside>
     </div>
     <dialog class="edlg" id="edlg"></dialog><dialog class="edlg mlib" id="mlib" aria-label="Mediebiblioteket"></dialog><dialog class="edlg mlib" id="gifs" aria-label="Lägg till GIF"></dialog><div class="upl" id="upl" role="status" hidden></div>`
   const $ = id => document.getElementById(id)
@@ -87,8 +91,9 @@ export async function presenterView(app, quiz, user) {
   const item = () => sels.length === 1 ? slide()?.items[sels[0]] : undefined
   const picks = () => sels.map(i => slide()?.items[i]).filter(Boolean)
   const free = () => picks().filter(it => !it.lock)
-  // Allt som hör till samma grupp som sak nummer i
-  const members = i => { const its = slide().items, g = its[i]?.group; return g ? its.flatMap((it, k) => it.group === g ? [k] : []) : [i] }
+  // Allt som hör till samma grupp som sak nummer i. Är tidslinjen öppen följer också det som animeras tillsammans med den.
+  const members = i => { const its = slide().items, g = its[i]?.group, l = tl.layerOf(its[i]?.id)
+    return g || l ? its.flatMap((it, k) => k === i || (g && it.group === g) || (l && !it.lock && l.items.includes(it.id)) ? [k] : []) : [i] }
   const pick = list => { sels = [...new Set(list)].sort((a, b) => a - b); if (cropping && item()?.id !== cropping.id) cropping = null }
 
   // ---------- Spara ----------
@@ -156,9 +161,10 @@ export async function presenterView(app, quiz, user) {
     const from = redo ? future : history, to = redo ? history : future, now = JSON.stringify(deck)
     while (from.length && JSON.stringify(from.at(-1)) === now) from.pop()   // steg där inget hann ändras
     drawUndo(); if (!from.length) return
+    const was = tl.open ? picks().map(x => x.id) : []   // i tidslinjen behålls markeringen, så att man kan ångra flera steg i samma lager
     to.push(structuredClone(deck)); deck = from.pop(); drawUndo()
-    cur = clamp(cur, 0, Math.max(0, deck.slides.length - 1)); sels = []
-    changed(); drawAll()
+    cur = clamp(cur, 0, Math.max(0, deck.slides.length - 1)); sels = was.map(id => slide()?.items.findIndex(x => x.id === id)).filter(i => i >= 0)
+    tl.halt(); changed(); drawAll()
   }
   // Gör en ändring: kopia för ångra, ändra, spara och rita om
   function edit(fn, what = 'all') {
@@ -171,11 +177,13 @@ export async function presenterView(app, quiz, user) {
     : kindOf(s) === 'round' ? `<span class="tbadge r">Runda ${s.ref?.g || ''}</span>` : '')
   const extras = s => (s.audio?.length ? `<i title="${s.audio.length} ljudfil${s.audio.length > 1 ? 'er' : ''}">${ic('sound')}</i>` : '')
     + (kindOf(s) === 'question' && s.timer ? `<i title="Timer ${s.timer} sekunder">${ic('clock')}</i>` : '')
+  // Animerade slajder: spelas av sig självt, eller hur många klick (delmoment) de har
+  const animBadge = s => { const a = animOf(s), n = a?.stops.length; return a ? `<span class="tbadge an" title="${n ? `Animerad, ${n} klick` : 'Animerad, spelas av sig självt'}">${ic('ani')}${n || 'auto'}</span>` : '' }
   const locked = s => started && kindOf(s) !== 'slide'
   // Slajdarna som knapparna under listan gäller: de markerade, annars den man är på
   const marked = () => { const m = deck.slides.filter(x => multi.has(x.id)); return m.length > 1 ? m : slide() ? [slide()] : [] }
 
-  const thumbIn = (s, i) => `<span class="thn">${i + 1}<span class="thx">${extras(s)}</span></span><span class="tw">${kindBadge(s)}${slideHTML(s)}</span>`
+  const thumbIn = (s, i) => `<span class="thn">${i + 1}<span class="thx">${extras(s)}</span></span><span class="tw">${kindBadge(s)}${slideHTML(s)}${animBadge(s)}</span>`
   // Linjen där rättningen börjar. Den går att dra, och säger till om någon fråga ligger efter den.
   function lineHTML() {
     const n = pastLine(deck).length
@@ -196,8 +204,10 @@ export async function presenterView(app, quiz, user) {
   }
   function drawThumb(i) { const t = $(`th-${i}`); if (t) { t.innerHTML = thumbIn(deck.slides[i], i); markThumbPeers() } }
 
+  let tlSlide = null   // slajden som tidslinjen visar
   function drawStage() {
     const s = slide()
+    if (tlSlide !== s?.id) { tlSlide = s?.id; tl.entered() }
     if (!s) {
       $('stage').innerHTML = `<div class="pempty"><h2>Här bygger du quizet</h2>
         <p>Lägg till slajdar här eller nere till vänster. Frågorna numreras av sig själva. Hör några frågor ihop, till exempel en kakafoni, kan du lägga en rundstart före dem. ${oldCount && !deck.quizInSlides ? `Du kan också hämta in de ${oldCount} frågor som redan finns i quizet.` : ''}</p>
@@ -207,6 +217,7 @@ export async function presenterView(app, quiz, user) {
     }
     $('stage').innerHTML = slideHTML(s)
     $('stage').append(selLayer, peerLayer)
+    tl.sync(); tl.pose()
     markLocks(); drawSel(); markPeers(); drawPhone()
   }
   const markLocks = () => slide().items.forEach((it, i) => { if (it.lock) elOf(i)?.classList.add('lockd') })
@@ -224,7 +235,7 @@ export async function presenterView(app, quiz, user) {
   function redraw() {
     tmp.innerHTML = slideHTML(slide())
     for (const i of sels) { const a = elOf(i), b = tmp.content.querySelector(`.si[data-i="${i}"]`); if (a && b) morph(a, b) }
-    markLocks(); drawSel()
+    tl.pose(); markLocks(); drawSel()
   }
 
   // Ramen och handtagen runt det som är markerat, hjälplinjerna och rutan man drar för att markera flera.
@@ -245,16 +256,17 @@ export async function presenterView(app, quiz, user) {
     if (cropping && item()?.id !== cropping.id) cropping = null
     const its = picks(), one = item(), s = slide()
     if (!s) return
-    let h = ''
+    let h = '', own = null
     if (editing) h = ''
+    else if (!cropping && (own = tl.frame()) != null) h = own   // det markerade är animerat: tidslinjen ritar ramen
     else if (cropping && one?.crop) {
       const b = toBox(one), q = cropRect(b, one.crop, cropping.ratio)
       h = `<div class="gclip"><div class="sbox crop" style="${boxCSS(one)}"><img class="ghost" src="${esc(one.src)}" draggable="false" alt="" style="left:${q.x / b.w * 100}%;top:${q.y / b.h * 100}%;width:${q.w / b.w * 100}%;height:${q.h / b.h * 100}%"></div></div><div class="sbox crop" style="${boxCSS(one)}"><span class="cframe"></span>${handles(one)}</div>`
     } else {
-      h = its.map(it => `<div class="sbox${it.lock ? ' lk' : ''}${it.shape === 'line' ? ' ln' : ''}" style="${boxCSS(it)}">${it !== one || it.lock ? '' : it.shape === 'line'
+      h = its.map(it => `<div class="sbox${it.lock ? ' lk' : ''}${it.shape === 'line' ? ' ln' : ''}" style="${boxCSS(tl.at(it))}">${it !== one || it.lock || tl.layerOf(it.id) ? '' : it.shape === 'line'
         ? '<span class="hdl" data-h="l0" style="left:0;top:50%;cursor:move"></span><span class="hdl" data-h="l1" style="left:100%;top:50%;cursor:move"></span>'
         : handles(it) + rotHandle(it)}${it.lock ? '<span class="lktag">🔒</span>' : ''}</div>`).join('')
-      if (its.length > 1) { const b = bounds(its); h += `<div class="sall" style="left:${b.x / SW * 100}%;top:${b.y / SH * 100}%;width:${b.w / SW * 100}%;height:${b.h / SH * 100}%"></div>` }
+      if (its.length > 1) { const b = bounds(its.map(tl.at)); h += `<div class="sall" style="left:${b.x / SW * 100}%;top:${b.y / SH * 100}%;width:${b.w / SW * 100}%;height:${b.h / SH * 100}%"></div>` }
     }
     if (guides) h += guides.xs.map(x => `<i class="gl v" style="left:${x / SW * 100}%"></i>`).join('') + guides.ys.map(y => `<i class="gl h" style="top:${y / SH * 100}%"></i>`).join('')
     if (marquee) h += `<div class="marq" style="left:${marquee.x / SW * 100}%;top:${marquee.y / SH * 100}%;width:${marquee.w / SW * 100}%;height:${marquee.h / SH * 100}%"></div>`
@@ -347,6 +359,7 @@ export async function presenterView(app, quiz, user) {
     $('tools').innerHTML = `${ib('text', 'addtext', 'Lägg till text', { off })}${ib('img', 'addimg', 'Lägg till bild', { off })}${ib('gif', 'gif', 'Lägg till GIF', { off })}
       ${off ? ib('pop', 'addshape', 'Lägg till form', { off }) : gridBtn('shape', 'addshape', 'Lägg till form', 'shape', Object.keys(SHAPES))}${ib('aadd', 'sound', 'Lägg till ljud', { off })}
       ${ib('vadd', 'video', 'Lägg till video', { off })}${sep}
+      ${off ? '' : `<span class="popwrap"><button class="anib${it && !lk && (it.type === 'text' || it.text) ? ' slim' : ''}" data-a="t-ani" title="${its.length ? 'Animera det markerade' : tl.open ? 'Stäng tidslinjen' : 'Animera det som ligger på slajden'}" aria-label="Animera" aria-expanded="${tl.open}">${ic('ani')}<span>Animera</span></button>${pop === 'ani' && its.length ? tl.menu() : ''}</span>${sep}`}
       ${off ? '' : cropping && it ? cropTools(it) : lk ? ib('lock', 'unlock', 'Lås upp') : its.length ? `${it ? itemTools(it, colors) : `<b class="cntsel">${its.length} markerade</b>${grouped ? ib('ungroup', 'ungroup', 'Dela upp gruppen (Ctrl+Skift+G)') : ib('group', 'group', 'Gruppera (Ctrl+G)')}`}
           ${it?.type === 'video' ? '' : sep}${ib('front', 'front', 'Lägg längst fram')}${ib('back', 'back', 'Lägg längst bak')}${ib('center', 'middleon', 'Centrera på slajden')}${ib('lock', 'lock', 'Lås, så att det inte följer med när ni drar i annat')}${ib('rm', 'trash', 'Ta bort (Delete)')}`
       : `${colorPop({ key: 'bg', label: 'Slajdens bakgrund', of: { ...s, bg: s.bg || DEFAULT_BG }, open: pop === 'c-bg', stop, colors, face: ic('fill') })}${ib('bgimg', 'bgimg', s.bgImage ? 'Byt bakgrundsbild' : 'Bakgrundsbild')}${s.bgImage ? ib('bgoff', 'bgoff', 'Ta bort bakgrundsbilden') : ''}`}
@@ -381,6 +394,8 @@ export async function presenterView(app, quiz, user) {
       if (it?.type === 'text') h += `<section><h3>Ruta bakom texten</h3>${colorPop({ key: 'fill', label: it.fill ? 'Byt färg' : 'Lägg till', of: it, fallback: '#1a0d10', open: pop === 'c-fill', stop, none: it.fill ? 'Ta bort rutan' : '', colors })}</section>`
       if (it && it.type !== 'video') h += `<section><h3>${line ? 'Linjen' : 'Kant'}</h3><div class="ro">${widthRow(it.borderW, line)}${colorPop({ key: 'border', label: 'Färg', of: it.borderW ? it : {}, open: pop === 'c-border', colors })}</div></section>`
       h += `<section><h3>Effekter</h3>${it && !line ? slider('rot', 'Rotation', -180, 180, 1, Math.round(a.rot || 0), '°') : ''}${slider('op', 'Synlighet', 5, 100, 5, op, '%')}<label class="chk"><input type="checkbox" data-fx="shadow" ${a.shadow ? 'checked' : ''}> Skugga</label></section>`
+      // När det markerade är animerat och tidslinjen är öppen kommer animationens reglage överst
+      if (tl.layer()) h = h.replace('</h2>', `</h2>${tl.panel()}`); else h += tl.panel()
     }
     el.innerHTML = h
     grow(el.querySelector('[data-tx]'))
@@ -395,14 +410,24 @@ export async function presenterView(app, quiz, user) {
     m.style.left = `${Math.max(8, Math.min(beside ? r.left - w - 8 : r.left, document.documentElement.clientWidth - w - 8))}px`
     m.style.top = `${below ? r.bottom + 6 : Math.max(8, Math.min(innerHeight - h - 8, beside ? r.top : r.top - h - 6))}px`
   }
-  function drawTools() { drawBar(); drawItem(); placePop() }
+  function drawTools() { drawBar(); drawItem(); placePop(); tl.draw() }
   window.addEventListener('scroll', () => { if (pop) placePop() }, true)
   window.addEventListener('resize', () => { if (pop) placePop() })
   // Handtagen runt det markerade räknas i pixlar, så de ritas om när slajden byter storlek
   new ResizeObserver(() => { if (slide() && !drag) drawSel() }).observe($('stage'))
   // Klick bredvid slajden avmarkerar
   app.querySelector('.eshow').addEventListener('pointerdown', e => { if (sels.length && e.target.matches('.fit, .eshow')) desel() })
-  function desel() { sels = []; cropping = null; pop = null; drawSel(); drawTools() }
+  function desel() { sels = []; cropping = null; pop = null; tl.pose(); drawSel(); drawTools() }
+
+  // ---------- Tidslinjen (src/timeline.js) ----------
+  const tl = createTimeline({
+    root: $('tl'), grip: $('tlsize'), list: $('alist'), slide, toast, snap, changed,
+    ids: () => picks().filter(x => !x.lock).map(x => x.id),
+    select: ids => { pick(ids.map(id => slide().items.findIndex(x => x.id === id)).filter(i => i >= 0)); pop = null },
+    stage: () => $('stage').querySelector('.stage'), blocked: () => editing || !!cropping,
+    refresh: () => { drawStage(); drawTools(); drawThumb(cur) }, drawSel: () => drawSel(),
+    openMenu: () => { pop = 'ani'; drawTools() }, closeMenu: () => { pop = null }
+  })
 
   // Panelen till höger när inget är markerat: vad slajden är, och frågan med facit.
   // Förklaringarna ligger bakom små frågetecken. help är de som är framme.
@@ -694,6 +719,7 @@ export async function presenterView(app, quiz, user) {
       if (i !== cur || multi.size) goTo(i)
       return
     }
+    if (a.startsWith('t-')) { if (s) { if (a === 't-ani' && pop === 'ani') { pop = null; drawTools() } else tl.act(a.slice(2), b.dataset.v, b) } return }
     if (a === 'undo' || a === 'redo') return undo(a === 'redo')
     if (a === 'gloff') return edit(() => { delete deck.gradeAfter })
     if (a === 'ready') return showReady()
@@ -1036,6 +1062,9 @@ export async function presenterView(app, quiz, user) {
     if (e.key === 'Enter' && e.target.matches('input')) e.target.blur()
     if (e.key === 'Escape' && pop) { e.stopPropagation(); pop = null; drawTools() }
   })
+  // Animationens reglage i panelen
+  $('ipanel').addEventListener('input', e => { if (e.target.dataset.av) tl.slideTo(e.target) })
+  $('ipanel').addEventListener('change', e => { if (e.target.dataset.av) { e.target.blur(); tl.slideEnd() } })
   // Texten i panelen är samma text som på slajden
   let txSnap = false
   $('ipanel').addEventListener('focusin', e => { if (e.target.matches('[data-tx]')) txSnap = false })
@@ -1048,7 +1077,7 @@ export async function presenterView(app, quiz, user) {
     if (had !== !!it.text) drawBar()   // en form som fått text får textverktygen
   })
 
-  function removePicked() { if (free().length) edit(() => { const its = free(); slide().items = slide().items.filter(x => !its.includes(x)); sels = []; cropping = null }, 'stage') }
+  function removePicked() { if (free().length) edit(() => { const its = free(); slide().items = slide().items.filter(x => !its.includes(x)); sels = []; cropping = null; prune(slide()) }, 'stage') }
   function toggleLock() {
     const its = picks(); if (!its.length) return
     const on = !its.every(x => x.lock)
@@ -1060,9 +1089,10 @@ export async function presenterView(app, quiz, user) {
   // Lägg in kopior av något, en bit bredvid om platsen är upptagen
   function addCopies(list) {
     edit(() => {
-      const s = slide(), gs = new Map(), made = list.map(x => { const c = structuredClone(x); delete c.bind; delete c.id; delete c.lock; if (c.group) { if (!gs.has(c.group)) gs.set(c.group, uid()); c.group = gs.get(c.group) } return c })
+      const s = slide(), gs = new Map(), map = new Map(), made = list.map(x => { const c = structuredClone(x); delete c.bind; c.id = uid(); if (x.id && s.items.some(i => i.id === x.id)) map.set(x.id, c.id); delete c.lock; if (c.group) { if (!gs.has(c.group)) gs.set(c.group, uid()); c.group = gs.get(c.group) } return c })
       while (made.some(c => s.items.some(i => i.x === c.x && i.y === c.y))) for (const c of made) { c.x = round(c.x + 3); c.y = round(c.y + 3) }
       sels = made.map((_, k) => s.items.length + k); s.items.push(...made)
+      if (s.anim) copyLayers(s.anim, s.anim, map)   // en kopia av något animerat rör sig likadant
     }, 'stage')
   }
 
@@ -1071,11 +1101,11 @@ export async function presenterView(app, quiz, user) {
     const it = item(); if (it?.type !== 'image' || it.lock || !url0(it.src)) return
     const ratio = ratioOf(sels[0]); if (!ratio) { toast('Vänta tills bilden har laddat klart'); return }
     pop = null
-    const go = () => { cropping = { id: it.id, ratio } }
+    const go = () => { tl.halt(); cropping = { id: it.id, ratio }; if (tl.layerOf(it.id)) drawStage() }
     if (it.crop) { go(); drawSel(); drawTools() } else edit(() => { toCrop(it); go() }, 'stage')
   }
   const url0 = u => /^https:/.test(u || '')
-  function endCrop() { if (!cropping) return; cropping = null; pop = null; drawSel(); drawTools() }
+  function endCrop() { if (!cropping) return; cropping = null; pop = null; tl.pose(); drawSel(); drawTools() }
 
   // ---------- Bilder, ljud och video ----------
   // at: var på slajden bilden ska hamna (procent), annars i mitten
@@ -1295,14 +1325,16 @@ export async function presenterView(app, quiz, user) {
   const NEAR = 7   // så många skärmpixlar bort snäpper det mot en hjälplinje. Håll ner Alt för att slippa.
   stage.addEventListener('pointerdown', e => {
     if (editing || drag || e.button !== 0 || !slide()) return   // högerklick sköts av menyn
+    if (tl.press(e)) return   // animationen spelas: trycket pausar eller fortsätter
     const its = slide().items, h = e.target.dataset?.h, add = e.ctrlKey || e.metaKey || e.shiftKey
     const el = e.target.closest('.si'), i = el ? +el.dataset.i : -1, one = item()
     const start = (mode, more = {}) => {
       const r = stage.querySelector('.stage').getBoundingClientRect(), k = SW / r.width
       const others = its.filter((x, n) => !sels.includes(n))
-      drag = { mode, id: e.pointerId, sx: e.clientX, sy: e.clientY, k, r, targets: snapTargets(others), moved: false, ...more }
+      drag = { mode, id: e.pointerId, sx: e.clientX, sy: e.clientY, k, r, targets: snapTargets(others.map(tl.at)), moved: false, ...more }
       if (mode !== 'marquee') e.preventDefault()
     }
+    if (h?.startsWith('t-')) { const key = tl.grab(h.slice(2)); return key && start('key', { key }) }
     if (h && one) {
       if (h === 'rot') { const b = bounds([one]); return start('rot', { it: one, from: structuredClone(one), c: [b.x + b.w / 2, b.y + b.h / 2] }) }
       if (h[0] === 'l') return start('line', { it: one, end: +h[1], ends: lineEnds(one) })
@@ -1326,7 +1358,12 @@ export async function presenterView(app, quiz, user) {
     else if (!had) pick(group)
     drawSel(); drawTools()
     if (add && had) return
-    const list = free()
+    const list = free(), key = tl.grab('pos')
+    if (key) {   // animerat: det man drar blir en keyframe. Lagets egen plats är också en hjälplinje.
+      start('move', { key, b: bounds(list.map(tl.at)), only: had && !add ? group : null })
+      const home = bounds(list); drag.targets.xs.push(home.x, home.x + home.w / 2); drag.targets.ys.push(home.y, home.y + home.h / 2)
+      return
+    }
     start('move', { list: list.map(x => ({ it: x, x: x.x, y: x.y })), b: bounds(list), only: had && !add ? group : null })
   })
   window.addEventListener('pointermove', e => {
@@ -1341,7 +1378,7 @@ export async function presenterView(app, quiz, user) {
     if (d.mode === 'marquee') {
       const x = (d.sx - d.r.left) * d.k, y = (d.sy - d.r.top) * d.k
       marquee = { x: Math.min(x, x + dx), y: Math.min(y, y + dy), w: Math.abs(dx), h: Math.abs(dy) }
-      const m = marquee, hit = slide().items.flatMap((it, i) => { const b = bounds([it]); return !it.lock && b.x < m.x + m.w && b.x + b.w > m.x && b.y < m.y + m.h && b.y + b.h > m.y ? members(i) : [] })
+      const m = marquee, hit = slide().items.flatMap((it, i) => { const b = bounds([tl.at(it)]); return !it.lock && b.x < m.x + m.w && b.x + b.w > m.x && b.y < m.y + m.h && b.y + b.h > m.y ? members(i) : [] })
       pick([...d.keep, ...hit].filter(i => !slide().items[i]?.lock && !members(i).some(n => lockedBy(slide().items[n]))))
       drawSel(); return
     }
@@ -1349,12 +1386,18 @@ export async function presenterView(app, quiz, user) {
       let mx = dx, my = dy
       const b = d.b
       if (e.shiftKey) { if (Math.abs(mx) > Math.abs(my)) my = 0; else mx = 0 }   // Skift: rakt i sidled eller höjdled
-      mx = clamp(mx, 48 - b.w - b.x, SW - 48 - b.x); my = clamp(my, 48 - b.h - b.y, SH - 48 - b.y)
+      if (!d.key) mx = clamp(mx, 48 - b.w - b.x, SW - 48 - b.x)
+      if (!d.key) my = clamp(my, 48 - b.h - b.y, SH - 48 - b.y)
       const vx = m => [b.x + m, b.x + b.w / 2 + m, b.x + b.w + m], vy = m => [b.y + m, b.y + b.h / 2 + m, b.y + b.h + m]
       if (!(e.shiftKey && !mx)) mx += nearest(vx(mx), T.xs, near)
       if (!(e.shiftKey && !my)) my += nearest(vy(my), T.ys, near)
       guides = near ? { xs: onLines(vx(mx), T.xs), ys: onLines(vy(my), T.ys) } : null
+      if (d.key) { tl.pull(d.key, [mx / SW * 100, my / SH * 100]); drawSel(); live(); return }
       for (const q of d.list) { q.it.x = round(q.x + mx / SW * 100); q.it.y = round(q.y + my / SH * 100) }
+    }
+    if (d.mode === 'key') {
+      const p = (x, y) => [(x - d.r.left) / d.r.width * 100, (y - d.r.top) / d.r.height * 100]
+      tl.pull(d.key, [p(d.sx, d.sy), p(e.clientX, e.clientY)]); drawSel(); live(); return
     }
     if (d.mode === 'size') {
       let mx = dx, my = dy; guides = null
@@ -1438,10 +1481,12 @@ export async function presenterView(app, quiz, user) {
   let ed = null
   const edItem = () => deck.slides.find(x => x.id === ed.sid)?.items.find(x => x.id === ed.iid)
   function writeIn(i) {
-    const el = elOf(i), it = slide().items[i], s = slide(), tx = el?.querySelector('.tx')
-    if (!it || !tx) return
+    const it = slide().items[i], s = slide()
+    if (!it || !elOf(i)?.querySelector('.tx')) return
     if (locked(s) && (it.bind === 'label' || it.bind === 'title')) { toast('Quizet har börjat, frågan är låst'); return }
-    editing = true; snap(); drawSel()
+    tl.halt(); editing = true; snap()
+    if (tl.layerOf(it.id)) drawStage(); else drawSel()   // en animerad text skrivs på sin vanliga plats
+    const el = elOf(i), tx = el.querySelector('.tx')
     ed = { sid: s.id, iid: it.id, el, tx, a: 0, b: 0, hist: [], redo: [], at: 0, text: it.text, sig: '' }
     el.classList.add('writing')
     tx.innerHTML = it.bind === 'label' && !s.q?.label ? '' : textBody(it, true)
@@ -1567,6 +1612,7 @@ export async function presenterView(app, quiz, user) {
     if (e.key === 'Escape' && pop) { pop = null; drawTools(); return }
     if (e.target.closest('input, textarea, [contenteditable]')) return
     const mod = e.ctrlKey || e.metaKey
+    if (!mod && !cropping && tl.key(e)) return
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(e.shiftKey); return }
     if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); undo(true); return }
     const k = e.key.toLowerCase(), it = sels.length > 0
@@ -1580,6 +1626,7 @@ export async function presenterView(app, quiz, user) {
       e.preventDefault()
       const st = e.shiftKey ? 5 : 0.5
       const mx = { ArrowLeft: -st, ArrowRight: st }[e.key] || 0, my = { ArrowUp: -st, ArrowDown: st }[e.key] || 0
+      if (tl.nudge(mx, my)) return
       edit(() => { for (const x of free()) { x.x = round(x.x + mx); x.y = round(x.y + my) } }, 'stage')
       return
     }

@@ -62,7 +62,30 @@ const PATHS = {
   more: '<path d="M5 12v.01M12 12v.01M19 12v.01" stroke-width="3.5"/>',
   play: '<path d="M7 4l13 8-13 8z"/>',
   note: '<path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5"/>',
-  border: '<rect x="4" y="4" width="16" height="16" rx="2" stroke-width="3"/>'
+  border: '<rect x="4" y="4" width="16" height="16" rx="2" stroke-width="3"/>',
+  // Animationerna och tidslinjen (e_ = hur rörelsen går till nästa keyframe)
+  ani: '<path d="M14 5l7 7-7 7-7-7z"/><path d="M7 7l-5 5 5 5" />',
+  keyf: '<path d="M12 4l8 8-8 8-8-8zM12 9v6M9 12h6"/>',
+  flag: '<path d="M6 21V4h12l-3 4 3 4H6"/>',
+  home: '<path d="M6 5v14M19 5l-9 7 9 7z"/>',
+  pause: '<path d="M8 5v14M16 5v14" stroke-width="4"/>',
+  minus: '<path d="M5 12h14"/>',
+  next: '<path d="M9 5l7 7-7 7"/>',
+  down1: '<path d="M5 9l7 7 7-7"/>',
+  arr: '<path d="M4 12h16M14 6l6 6-6 6"/>',
+  arl: '<path d="M20 12H4M10 6l-6 6 6 6"/>',
+  e_mjuk: '<path d="M3 20C12 20 12 4 21 4"/>',
+  e_jamn: '<path d="M3 20L21 4"/>',
+  e_studs: '<path d="M3 20C8 20 9 1 14 3s3 4 7 3"/>',
+  e_direkt: '<path d="M3 20h12V4h6"/>',
+  tona: '<circle cx="8" cy="12" r="5" stroke-dasharray="1.500 3"/><circle cx="15" cy="12" r="6"/>',
+  glid: '<path d="M2 8h5M2 12h7M2 16h5"/><rect x="12" y="6" width="10" height="12" rx="2"/>',
+  poppa: '<circle cx="12" cy="12" r="4.500"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
+  snurrain: '<path d="M20 12a8 8 0 11-3-6.200M20 3v5h-5"/><circle cx="12" cy="12" r="2"/>',
+  puls: '<path d="M2 12h5l3-7 4 14 3-7h5"/>',
+  skaka: '<path d="M8 6h8v12H8zM4 8l-2 4 2 4M20 8l2 4-2 4"/>',
+  varv: '<path d="M4 12a8 8 0 0114-5.300L20 9M20 4v5h-5M20 12a8 8 0 01-14 5.300L4 15M4 20v-5h5"/>',
+  ut: '<circle cx="9" cy="12" r="6"/><circle cx="16" cy="12" r="5" stroke-dasharray="1.500 3"/>'
 }
 export const ic = (name, style = '') => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"${style ? ` style="${style}"` : ''}>${PATHS[name]}</svg>`
 
