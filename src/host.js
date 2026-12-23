@@ -882,8 +882,8 @@ async function hostView(app, quizCode, user, device = null) {
   function ico(n) { return `<svg class="ki" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>` }
   // Mörkt från början, eftersom lokalen är mörk. Valet sparas på enheten.
   const dark = () => (localStorage.getItem('kor-tema') || 'dark') === 'dark'
-  const setTheme = t => { localStorage.setItem('kor-tema', t); document.documentElement.style.colorScheme = t }
-  document.documentElement.style.colorScheme = dark() ? 'dark' : 'light'
+  const setTheme = t => { localStorage.setItem('kor-tema', t); document.documentElement.dataset.theme = t }
+  document.documentElement.dataset.theme = dark() ? 'dark' : 'light'
   let qrUrl = ''
   QRCode.toDataURL(`${location.origin}/?quiz=${quiz.join_code}`, { margin: 1, width: 280 }).then(u => { qrUrl = u; if (S.ready) render() }, () => {})
 
