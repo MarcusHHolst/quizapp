@@ -486,7 +486,7 @@ export async function presenterView(app, quiz, user) {
           <div class="segcols">${q.cols.map((c, j) => `<span class="frow"><input data-f="scol" data-k="${j}" value="${esc(c)}" placeholder="Kolumnens namn" aria-label="Kolumn ${j + 1}" ${dis}>${q.cols.length > 1 && !dis ? `${xb('scoldel', j, 'Ta bort kolumnen')}` : ''}</span>`).join('')}
             ${q.cols.length < SEG_MAX_COLS && !dis ? '<button class="link" data-a="scoladd">+ Kolumn</button>' : ''}</div>
           <div class="segopts"><label>Rader <input type="number" min="1" max="${SEG_MAX_ROWS}" data-f="srows" value="${q.rows}" ${dis}></label>
-            <label class="chk"><input type="checkbox" data-f="sany" ${q.any ? 'checked' : ''} ${dis}> Valfri ordning</label></div>
+            <label class="chk"><input type="checkbox" data-f="sany" ${q.any ? 'checked' : ''} ${dis}> Raderna får stå i valfri ordning</label></div>
           <p class="mut">1 p per ruta, totalt ${q.rows * q.cols.length} p.</p>
           <h3>Rätt svar</h3>
           <table class="segtab"><thead><tr><th></th>${q.cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>
