@@ -30,7 +30,8 @@ export function nextStep(c) {
   const closedQs = qs.filter(q => q.r.status === 'closed'), ended = rounds.length > 0 && rounds.every(r => r.status === 'closed')
   const allShown = ended && qs.every(q => q.done)
   const close = r => ({ label: `Stäng ${thing(r)}`, sub: c.over ? 'Tiden är ute' : c.live?.none && !c.live.sent ? 'Bara poäng, ingen fråga' : !c.ready?.of ? 'Lagens svar låses' : c.ready.n >= c.ready.of ? 'Alla lag är klara' : `${c.ready.n} av ${c.ready.of} lag är klara`, act: 'close', d: { r: r.id, now: 1 } })
-  const scores = { label: 'Visa ställningen', sub: 'Alla frågor är avslöjade', act: 'display', d: { m: 'scores' } }
+  // Rakt till prispallen efter sista facit, så att ställningen inte avslöjar vinnaren. Den visas med knappen Ställning.
+  const podium = { label: 'Visa prispallen', sub: 'Alla frågor är avslöjade', act: 'display', d: { m: 'podium' } }
   const grade = () => { const q = closedQs.find(q => !q.done); return { label: qs.some(q => q.shown) ? 'Fortsätt rätta' : 'Börja rätta', sub: q ? `Fråga ${q.nr} av ${qs.length}` : '', act: 'view', d: { v: 'ratt' } } }
 
   // ---------- Rättningen ----------
@@ -48,7 +49,7 @@ export function nextStep(c) {
       label: q.left ? 'Godkänn och avslöja' : 'Avslöja',
       sub: q.left && c.doubts ? `Kolla ${c.doubts} ${c.doubts === 1 ? 'tveksamt' : 'tveksamma'} först` : 'Visas på storbilden direkt', act: 'reveal', d: { q: q.id } }
     const n = qs.slice(qs.indexOf(q) + 1).find(q => !q.done) || qs.find(q => !q.done)
-    return n ? go(n) : scores
+    return n ? go(n) : mode === 'podium' ? back('Prispallen visas') : podium
   }
 
   // ---------- En slajd är vald i slajdlistan ----------
@@ -64,7 +65,7 @@ export function nextStep(c) {
   if (mode !== 'slide') {
     if (mode === 'camera') return { label: 'Stäng kameran', sub: `Tillbaka till ${c.back}`, act: 'camback', d: {} }
     if (mode === 'podium') return { label: 'Kvällen är klar', sub: 'Tack för ikväll!' }
-    if (allShown) return mode === 'scores' ? { label: 'Visa prispallen', sub: 'Dags för vinnarna', act: 'display', d: { m: 'podium' } } : scores
+    if (allShown) return podium
     if (ended && ['grading', 'reveal'].includes(mode)) return grade()
     if (slides.length) return mode === 'lobby' && rounds.every(r => r.status === 'draft') && i === 0
       ? { label: 'Starta kvällen', sub: 'Visar första slajden', act: 'display', d: { m: 'slide' } }
@@ -99,7 +100,7 @@ export function nextStep(c) {
   if (n) return n.kind === 'question'
     ? { label: `Visa fråga ${n.q?.nr ?? ''}`.trim(), sub: n.type, act: 'slide', d: { n: i + 1 } }
     : { label: 'Nästa slajd', sub: n.kind === 'round' ? `Rundstart: ${n.name}` : n.name, act: 'slide', d: { n: i + 1 } }
-  if (allShown) return scores
+  if (allShown) return podium
   if (ended) return grade()
   // Sista slajden, men någon fråga har aldrig visats
   const k = slides.findIndex(x => x.kind === 'question' && x.r?.status === 'draft')
