@@ -66,8 +66,7 @@ body.kor .mvolume input{width:110px;flex:none;accent-color:var(--ink);padding:0;
 .kside .mixer{margin:0;background:var(--soft);border-radius:12px;padding:12px}
 .kside .mixer .aplay{background:var(--card);color:var(--ink)}
 .kside .mixer .aclip.playing{border-color:var(--ink)}
-.kside .campanel{margin:0;border:0;background:var(--soft);border-radius:12px;padding:12px;grid-template-columns:110px minmax(0,1fr)}
-.kside .campanel .camqr{width:110px;height:110px}
+.kside .campanel{margin:0;background:var(--soft)}
 .kque{list-style:none;margin:0 0 6px;padding:0;display:grid;gap:4px}
 .kque li{display:flex;gap:10px;align-items:center;padding:9px 10px;border-radius:10px;background:var(--soft)}
 .kque li>b{flex:1;overflow-wrap:anywhere}.kque li>b span{font-weight:400}.kque .turn{background:var(--ink);color:var(--bg)}
@@ -102,6 +101,7 @@ body.kor .kgive{min-height:68px;font-size:20px;font-weight:800;background:var(--
 .kgive small{display:block;font-size:14px;font-weight:500}
 
 /* Storbilden i litet format när den inte visar en slajd */
+.kcamv,.kcamv .camfit{position:absolute;inset:0}
 .kpv{position:absolute;inset:0;padding:4cqw;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:1.8cqw}
 body.kor .kpv h2{font-size:5.4cqw;line-height:1.1;font-weight:800;text-wrap:balance;max-height:3.4em;overflow:hidden}
 .kpv p{font-size:2.8cqw}.kpv .k{color:var(--yel);font-weight:700}
