@@ -12,7 +12,7 @@ import { fetchTimers, timerState, secsLeft, fmtSecs } from './timer.js'
 import { reactionBar } from './reactions.js'
 import { installCard, installLink } from './install.js'
 import './lag.css'
-import { cardHTML, isIdle, optsHTML, ordHTML, sldHTML, pinHTML, sldSnap, MEMBER_COLORS, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML, leverHTML, queueHTML } from './qcards.js'
+import { cardHTML, isIdle, pinEdge, PIN_EDGES, optsHTML, ordHTML, sldHTML, pinHTML, sldSnap, MEMBER_COLORS, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML, leverHTML, queueHTML } from './qcards.js'
 
 // Telefonen kommer ihåg vilket lag den är med i, så att man hamnar rätt även om fliken stängs,
 // sidan laddas om eller man öppnar Quizahoy från hemskärmen.
@@ -48,6 +48,11 @@ export async function teamApp(app, quizCode, teamCode) {
   createView(app, quizCode)
 }
 
+// Färgen på telefonens kant när hela skärmen har en färg (lagradens färg i lag.css)
+const EDGE = { right: '#10633d', half: '#794a05', wrong: '#870f22', gold: '#ffe07a' }
+// En liten QR-kod som ikon
+const QRICON = '<svg class="qri" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M1 1h7v7H1zM3 3v3h3V3zM12 1h7v7h-7zM14 3v3h3V3zM1 12h7v7H1zM3 14v3h3v-3zM11 11h3v3h-3zM16 11h3v3h-3zM14 14h2v2h-2zM11 16h3v3h-3zM16 16h3v3h-3z"/></svg>'
+
 // ---------- Skapa lag ----------
 function createView(app, quizCode) {
   app.innerHTML = `
@@ -68,7 +73,34 @@ function createView(app, quizCode) {
     app.insertAdjacentHTML('afterbegin', `<div class="card backcard"><p><b>Var du med i ${esc(old.name || 'ett lag')}?</b></p>
       <a class="pri btn" href="?lag=${encodeURIComponent(old.lag)}">Tillbaka till laget</a></div>`)
   }
+  teamPicker(app, quizCode)
   form(app, () => call('create_team', { p_quiz_code: quizCode, p_team_name: val('team'), p_member_name: val('name') }))
+}
+
+// Den som skannar storbilden i stället för kaptenens mobil ska inte råka skapa laget en gång till.
+// Därför visas lagen som redan finns överst, och listan fylls på medan sidan är öppen.
+async function teamPicker(app, quizCode) {
+  const h1 = app.querySelector('h1'), kick = app.querySelector('.kick'), box = document.createElement('div')
+  kick.after(box)
+  let shown = '', timer
+  const draw = async () => {
+    if (!box.isConnected) return clearInterval(timer)
+    if (document.hidden) return
+    const { data: z } = await sb.from('quizzes').select('id').eq('join_code', quizCode).maybeSingle()
+    if (!z) return
+    const { data: teams } = await sb.from('teams').select('id, name, join_code, flag').eq('quiz_id', z.id).order('created_at')
+    if (!teams?.length) return
+    const { data: mem } = await sb.from('members').select('team_id').in('team_id', teams.map(t => t.id))
+    if (!mem || !box.isConnected) return
+    const n = t => mem.filter(m => m.team_id === t.id).length
+    const h = `<h1>Är ditt lag redan här?</h1><p class="mut">Tryck på laget för att gå med.</p>
+      <div class="teamlist">${teams.map(t => `<a href="?lag=${encodeURIComponent(t.join_code)}">${flagSVG(t.flag, t.name, 'fsmall')}<span>${esc(t.name)}</span><small>${n(t) >= 5 ? 'Fullt' : `${n(t)} av 5`}</small></a>`).join('')}</div>`
+    if (h === shown) return
+    shown = h; box.innerHTML = h
+    h1.textContent = 'Annars: skapa ett nytt lag'; h1.classList.add('second')
+  }
+  timer = setInterval(() => draw().catch(() => {}), 5000)
+  await draw().catch(() => {})
 }
 
 // ---------- Gå med via lagets QR ----------
@@ -145,19 +177,19 @@ function teamView(app, me, user) {
     <div id="crew"><div class="crewin">
       <p class="kick" id="kick"></p>
       <h1 class="tnamerow"><span id="tflag"></span><span id="tname"></span></h1>
+      <details id="qrbox" class="qrd"><summary id="qrsum">${QRICON}<span id="qrsumt"></span></summary>
+      <p id="qrhead" class="qrhead" hidden>📣 Visa den här för ditt lag</p>
+      <div class="qr"><img id="qr" alt="Lagets QR-kod"><p id="qrtext"></p></div></details>
       <ul class="members" id="mem"></ul>
       <div id="ship"></div>
       <div id="crewx"></div>
-      <button class="pri" id="crewclose">Stäng</button></div></div>
+      <button class="sec" id="crewclose">Stäng</button></div></div>
     <div id="flagbox"></div>
     <div id="ashore"></div>
     <div id="slide"></div>
     <button id="newq" hidden></button>
     <div id="play"></div>
-    <div id="tail"><details id="qrbox" class="qrd"><summary id="qrsum">Visa lagets QR-kod</summary>
-      <p id="qrhead" class="qrhead" hidden>📣 Visa den här för ditt lag</p>
-      <div class="qr"><img id="qr" alt="Lagets QR-kod"><p id="qrtext"></p></div></details>
-    <button class="link" id="instlink" hidden>📲 Lägg Quizahoy på hemskärmen</button>
+    <div id="tail"><button class="link" id="instlink" hidden>📲 Lägg Quizahoy på hemskärmen</button>
     <button class="link" id="reset" hidden>🧪 Börja om på den här telefonen</button></div>`
   const $ = id => document.getElementById(id)
   // Skriv bara om innehållet när det har ändrats, så att en knapp inte byts ut mitt under ett tryck
@@ -168,23 +200,31 @@ function teamView(app, me, user) {
   // Innan quizet börjar ligger allt framme. Under quizet ryms laget på en rad, och panelen öppnas med ett tryck.
   function crewOpen(on) {
     $('crew').classList.toggle('open', on)
-    if (on) { $('crew').setAttribute('role', 'dialog'); $('crew').setAttribute('aria-label', 'Laget'); $('crewclose').focus() }
+    if (on) { $('qrbox').open = true; $('crew').setAttribute('role', 'dialog'); $('crew').setAttribute('aria-label', 'Laget'); $('crewclose').focus({ preventScroll: true }); $('crew').querySelector('.crewin').scrollTop = 0 }
     else { $('crew').removeAttribute('role'); $('crew').removeAttribute('aria-label') }
   }
   function setGame(on) {
     if (document.body.classList.contains('game') === on) return
-    document.body.classList.toggle('game', on); crewOpen(false)
+    document.body.classList.toggle('game', on); crewOpen(false); edge()
     const to = $(on ? 'crewx' : 'tail')
-    ;['qrbox', 'instlink', 'reset'].forEach(id => to.append($(id)))
+    ;['instlink', 'reset'].forEach(id => to.append($(id)))
   }
+  edge()
   $('bar').onclick = () => crewOpen(true)
   $('crewclose').onclick = () => { crewOpen(false); $('bar').focus() }
   $('crew').addEventListener('click', e => { if (e.target === $('crew')) crewOpen(false) })
   addEventListener('keydown', e => { if (e.key === 'Escape') $('crew')?.classList.contains('open') && crewOpen(false) })
+  // Telefonens rad högst upp (klockan, batteriet) får samma färg som sidan
+  function edge(reset) {
+    const m = document.querySelector('meta[name=theme-color]'); if (!m) return
+    const b = document.body.classList, k = Object.keys(EDGE).find(k => b.contains(`f-${k}`))
+    const c = reset ? '#b0122e' : k ? EDGE[k] : matchMedia('(prefers-color-scheme: dark)').matches ? (b.contains('game') ? '#1d1115' : '#120a0c') : '#ffffff'
+    if (m.content !== c) m.content = c
+  }
   // Hela skärmen i en färg: right, half, wrong, gold eller '' (ingen)
-  const flood = c => { for (const k of ['right', 'half', 'wrong', 'gold']) document.body.classList.toggle(`f-${k}`, c === k); document.body.classList.toggle('flood', !!c) }
+  const flood = c => { for (const k of ['right', 'half', 'wrong', 'gold']) document.body.classList.toggle(`f-${k}`, c === k); document.body.classList.toggle('flood', !!c); edge() }
   // Sidan lämnas (flyttad till ett annat lag eller en annan telefon): ta bort spelläget
-  const leaveView = () => { flood(''); document.body.classList.remove('team', 'game'); S.rx?.set(false) }
+  const leaveView = () => { flood(''); document.body.classList.remove('team', 'game'); edge(true); S.rx?.set(false) }
 
   // --- Hämta data ---
   async function loadTeam() {
@@ -324,7 +364,10 @@ function teamView(app, me, user) {
     const capNow = cap === me.member_id
     $('qrbox').classList.toggle('capqr', capNow)
     $('qrhead').hidden = !capNow
-    $('qrsum').textContent = capNow ? 'Lagets QR-kod (visa för ditt lag)' : 'Visa lagets QR-kod'
+    $('qrsumt').textContent = 'Lagets QR-kod'
+    // Finns det plats i laget ligger koden framme. När laget är fullt fälls den ihop, men går att öppna.
+    const full = S.members.length >= 5
+    if (S.full !== full) { S.full = full; $('qrbox').open = !full }
     $('qrtext').textContent = capNow
       ? `Lagkamraterna skannar den här koden med mobilkameran, inte storbilden. ${S.members.length} av 5 i laget.`
       : `Lagkamrater scannar den här koden för att gå med. ${S.members.length} av 5 i laget.`
@@ -351,7 +394,7 @@ function teamView(app, me, user) {
     if (!S.team || !$('bar')) return
     const q = current()?.status === 'open' ? focusQ() : null, done = q && !isIdle(q) ? doneIds(q) : []
     put($('bar'), `${flagSVG(S.team.flag, S.team.name, 'fsmall')}<span class="bn"><b>${esc(S.team.name)}</b>${captainId() === me.member_id ? '<small>Du är kapten</small>' : ''}</span>
-      <span class="dots">${S.members.map(m => `<i class="${done.includes(m.id) ? 'ok' : ''}${isOn(m) ? '' : ' off'}" title="${esc(m.name)}">${done.includes(m.id) ? '✓' : esc([...m.name.trim()][0]?.toUpperCase() || '?')}</i>`).join('')}</span>`)
+      <span class="dots">${S.members.map(m => `<i class="${done.includes(m.id) ? 'ok' : ''}${isOn(m) ? '' : ' off'}" title="${esc(m.name)}">${done.includes(m.id) ? '✓' : esc([...m.name.trim()][0]?.toUpperCase() || '?')}</i>`).join('')}</span>${S.members.length < 5 ? `<span class="inv" title="Visa lagets QR-kod">${QRICON}</span>` : ''}`)
   }
   // Vilka som är klara med en fråga: har godkänt, eller har röstat
   const doneIds = q => q.kind === 'mc' || isSld(q) || isPin(q) ? S.votes.filter(v => v.question_id === q.id).map(v => v.member_id) : S.answers[q.id]?.approved_by || []
@@ -480,10 +523,8 @@ function teamView(app, me, user) {
       if (!r) {
         $('kick').textContent = 'Ni är med!'
         $('play').innerHTML = `<p class="mut">Väntar på att värdarna öppnar första rundan.</p>`
-        $('qrbox').open = true
       } else if (r.status === 'open') {
         $('kick').textContent = `${r.name || r.title} är öppen`
-        $('qrbox').open = false
         S.focus = null; S.want = null
         $('play').innerHTML = S.questions.map(buildCard).join('') + '<div id="more"></div>'
         setFocus((slideQ() || S.questions.find(q => !S.answers[q.id]?.locked_at) || S.questions[0])?.id)
@@ -915,7 +956,7 @@ function teamView(app, me, user) {
     sldPending[q.id] = v
     const el = document.querySelector(`#o-${q.id} .mine`)
     if (sldDrag === q.id && el) {   // under dragningen flyttas bara markören, så fingret behåller greppet
-      if (isPin(q)) { el.style.left = `${v[0]}%`; el.style.top = `${v[1]}%` }
+      if (isPin(q)) { el.style.left = `${v[0]}%`; el.style.top = `${v[1]}%`; PIN_EDGES.forEach(c => el.classList.toggle(c, pinEdge(q.layout.pin.ar, ...v).includes(c))) }
       else { const sl = q.layout.slider; el.style.left = `${(v[0] - sl.min) / (sl.max - sl.min) * 100}%`; el.querySelector('.sldv').textContent = sldFmt(q.layout, v[0]) }
     } else updateCard(q)
     if (!sldTimers[q.id]) sldTimers[q.id] = setTimeout(sldSend, 250, q)

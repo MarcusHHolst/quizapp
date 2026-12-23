@@ -36,7 +36,7 @@ Markera några ord medan du skriver i en text, så gäller storlek, färg, typsn
 
 ## Lagets mobilvy
 
-Mobilen visar en sak i taget. Laget ligger på en rad överst (tryck på den för medlemmar, QR-kod och Lämna skutan), frågan i fokus under och knappen för nästa steg längst ner. Har rundan flera frågor följer mobilen storbilden, men aldrig medan någon skriver. Reaktionerna syns bara när de inte är i vägen. Avslöjandet, ställningen och prispallen tar hela skärmen. Koden finns i `src/team.js`, utseendet i `src/lag.css` och ångra-knappen för veto i `supabase/migrations/037_angra_veto.sql`.
+Mobilen visar en sak i taget. Laget ligger på en rad överst (tryck på den för medlemmar, QR-kod och Lämna skutan), frågan i fokus under och knappen för nästa steg längst ner. Har rundan flera frågor följer mobilen storbilden, men aldrig medan någon skriver. Reaktionerna syns bara när de inte är i vägen. Avslöjandet, ställningen och prispallen tar hela skärmen. Lagets QR-kod ligger överst innan quizet börjar, och bakom den gula QR-ikonen i lagraden under quizet. Den som skannar storbilden ser först lagen som redan finns, så att ingen skapar samma lag två gånger. Koden finns i `src/team.js`, utseendet i `src/lag.css` och ångra-knappen för veto i `supabase/migrations/037_angra_veto.sql`.
 
 ## Mina quiz
 

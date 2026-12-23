@@ -153,14 +153,18 @@ function propList(q, props, o, what) {
       ${o.isCap ? `<button class="veto small" data-act="spick" data-q="${q.id}" data-m="${p.member_id}">Välj</button>` : ''}</li>` }).join('')}</ul>`
 }
 
+// Nålar nära bildens kant: etiketten flyttas in, annars klipps den av (bara i mobilen, se lag.css)
+export const PIN_EDGES = ['etop', 'eleft', 'eright']
+export const pinEdge = (ar, x, y) => [Number(y) * ar < 18 && 'etop', Number(x) < 14 && 'eleft', Number(x) > 86 && 'eright'].filter(Boolean)
+
 // Fäst svar: bilden med allas nålar. Samma lås och röster som reglaget.
 export function pinHTML(q, props, o) {
   const { img, ar } = q.layout.pin, done = o.final != null
-  const pin = p => `<div class="pinmark${p.locked_at ? '' : ' draft'}${p.member_id === o.me ? ' mine' : ''}" style="left:${p.vals[0]}%;top:${p.vals[1]}%;--c:${o.colorOf(p.member_id)}">
+  const pin = p => `<div class="pinmark${p.locked_at ? '' : ' draft'}${p.member_id === o.me ? ' mine' : ''} ${pinEdge(ar, ...p.vals).join(' ')}" style="left:${p.vals[0]}%;top:${p.vals[1]}%;--c:${o.colorOf(p.member_id)}">
       <span class="pinl">${p.locked_at ? '🔒 ' : ''}${esc(p.member_id === o.me ? 'Du' : o.nameOf(p.member_id))}</span></div>`
   return `<div class="pinbox${props.some(p => p.member_id === o.me && !p.locked_at) && !done ? ' grab' : ''}" data-q="${q.id}" style="aspect-ratio:1/${ar}">
       <img src="${esc(img)}" alt="" draggable="false">
-      ${done ? `<div class="pinmark final" style="left:${o.final[0]}%;top:${o.final[1]}%"><span class="pinl">✓ Lagets svar</span></div>` : props.map(pin).join('')}</div>
+      ${done ? `<div class="pinmark final ${pinEdge(ar, ...o.final).join(' ')}" style="left:${o.final[0]}%;top:${o.final[1]}%"><span class="pinl">✓ Lagets svar</span></div>` : props.map(pin).join('')}</div>
     ${propList(q, props, o, () => '📍 ')}`
 }
 export const EMPTY_PIN = 'Tryck på ➕ Lägg ett förslag och dra din nål på bilden. Lås den när du är nöjd, sedan röstar laget.'
@@ -173,5 +177,5 @@ export function pinBoardHTML(layout, facit, marks) {
   const ring = (r, c) => `<div class="pinring ${c}" style="left:${fx}%;top:${fy}%;width:${2 * r}%"></div>`
   return `<div class="pinbox board" style="aspect-ratio:1/${ar};--ar:${ar}"><img src="${esc(img)}" alt="" draggable="false">
     ${Number.isFinite(fx) ? ring(y, 'y') + ring(g, 'g') + `<div class="pinfacit" style="left:${fx}%;top:${fy}%"></div>` : ''}
-    ${marks.filter(m => Number.isFinite(Number(m.x))).map(m => `<div class="pinmark team ${m.cls || ''}" style="left:${m.x}%;top:${m.y}%;${m.delay != null ? `animation-delay:${m.delay}s` : ''}"><span class="pinl">${esc(m.label)}</span></div>`).join('')}</div>`
+    ${marks.filter(m => Number.isFinite(Number(m.x))).map(m => `<div class="pinmark team ${m.cls || ''} ${pinEdge(ar, m.x, m.y).join(' ')}" style="left:${m.x}%;top:${m.y}%;${m.delay != null ? `animation-delay:${m.delay}s` : ''}"><span class="pinl">${esc(m.label)}</span></div>`).join('')}</div>`
 }
