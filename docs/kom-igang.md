@@ -103,7 +103,7 @@ I redigeraren lägger du till ljudfiler (mp3, m4a, wav m.fl., högst 25 MB) med 
 
 ## Video (bit 12)
 
-`supabase/migrations/014_video.sql` ska köras. **+ Video** i redigeraren låter dig välja en egen videofil (mp4, webm eller mov, högst 50 MB) eller klistra in en länk från YouTube eller Vimeo. Du kan också dra in en videofil eller klistra in en länk direkt på slajden. Videon blir en ruta som du flyttar och ändrar storlek på som en bild, och "▶ Starta av sig själv" gör att den spelar när slajden visas.
+`supabase/migrations/014_video.sql` ska köras. **+ Video** i redigeraren låter dig välja en egen videofil (mp4, webm eller mov, högst 50 MB) eller klistra in en länk från YouTube eller Vimeo. Du kan också dra in en videofil eller klistra in en länk direkt på slajden. Videon blir en ruta som du flyttar och ändrar storlek på som en bild, och "▶ Starta av sig själv" gör att den spelar när slajden visas. **Spela om och om igen** i panelen till höger loopar videon med ljud tills ni byter slajd eller pausar, till exempel för en pausvideo.
 
 Videon spelas bara på storbilden. Överallt annars, även i mobilerna, syns en stillbild. Egna videor laddas ner till storbildsfönstret i förväg. I Kör quiz finns Spela, Paus och Från början under "Visas nu". Klicka en gång i storbildsfönstret innan kvällen, annars får webbläsaren inte spela video med ljud. YouTube kan visa reklam, egna filer gör aldrig det. Mätaren under + Video visar hur mycket av gratisutrymmet på 1 GB som används.
 

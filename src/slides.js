@@ -394,12 +394,13 @@ export function activateVideos(stage, slide, cache = new Map(), start = false, v
     const it = slide.items[+el.dataset.i]; if (!it) return
     // En spelare från YouTube eller Vimeo går inte att beskära inifrån. Med "Fyll rutan" görs den större än rutan och kanterna klipps.
     const fit = it.fit === 'cover' ? 'cover' : 'contain', player = f => fit === 'cover' ? `<div class="v169 cover">${f}</div>` : f, auto = it.autoplay && (typeof start === 'function' ? start(+el.dataset.i) : start) ? 1 : 0
+    // Spela om och om igen (it.loop). YouTube loopar bara om videon också anges som spellista.
     if (it.embed?.p === 'youtube' && /^[\w-]{6,20}$/.test(it.embed.id))
-      el.innerHTML = player(`<iframe src="https://www.youtube-nocookie.com/embed/${it.embed.id}?enablejsapi=1&controls=0&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&autoplay=${auto}&origin=${encodeURIComponent(location.origin)}" allow="autoplay; encrypted-media; fullscreen" title="Video"></iframe>`)
+      el.innerHTML = player(`<iframe src="https://www.youtube-nocookie.com/embed/${it.embed.id}?enablejsapi=1&controls=0&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&autoplay=${auto}${it.loop ? `&loop=1&playlist=${it.embed.id}` : ''}&origin=${encodeURIComponent(location.origin)}" allow="autoplay; encrypted-media; fullscreen" title="Video"></iframe>`)
     else if (it.embed?.p === 'vimeo' && /^\d+$/.test(it.embed.id))
-      el.innerHTML = player(`<iframe src="https://player.vimeo.com/video/${it.embed.id}?controls=0&dnt=1&title=0&byline=0&portrait=0&autoplay=${auto}" allow="autoplay; fullscreen" title="Video"></iframe>`)
+      el.innerHTML = player(`<iframe src="https://player.vimeo.com/video/${it.embed.id}?controls=0&dnt=1&title=0&byline=0&portrait=0&autoplay=${auto}${it.loop ? '&loop=1' : ''}" allow="autoplay; fullscreen" title="Video"></iframe>`)
     else if (url(it.src)) {
-      el.innerHTML = `<video playsinline preload="auto" style="object-fit:${fit}" ${url(it.poster) ? `poster="${esc(it.poster)}"` : ''}></video>`
+      el.innerHTML = `<video playsinline preload="auto" ${it.loop ? 'loop' : ''} style="object-fit:${fit}" ${url(it.poster) ? `poster="${esc(it.poster)}"` : ''}></video>`
       const v = el.querySelector('video'); v.src = cache.get(it.src) || it.src
       v.volume = vol
       if (auto) v.play().catch(() => {})
