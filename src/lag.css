@@ -100,9 +100,15 @@ body.team .revans{width:100%;text-align:left}
 body.team .revans .rl{margin:10px 0 0;font-size:15px}
 body.team .revans .rl:first-child{display:none}
 body.team .revans .fp{font-size:18px;padding:10px 12px}
-body.flood .revans .fp{background:#0003;border-color:transparent;color:#fff}
-body.flood .revans .fp.miss{opacity:.8}
-body.flood .revans .pm{background:#fff;color:#1a0d10}
+/* Varje ruta i sin egen färg, även när hela skärmen är grön, orange eller röd */
+body.flood .fp{background:#0003;border-color:#ffffff40;color:#fff}
+body.flood .fp.ok{background:#0b5a35}
+body.flood .fp.halv{background:#f5a03c;color:#1a0d10;--ink:#1a0d10;--mut:#1a0d10}
+body.flood .fp.no{background:#b3132f}
+body.flood.f-wrong .fp.no{background:#6b0a1b}
+body.flood .fp.miss{background:#4d4447}
+body.flood .fp :is(.fpt small,.fpr){color:inherit}
+body.flood .pm{background:#fff;color:#1a0d10}
 body.f-right{--bg:#14794a}body.f-half{--bg:#935a06}body.f-wrong{--bg:#a5102a}
 body.flood:not(.f-gold){--ink:#fff;--mut:#ffffffd9;--card:#0003;--line:#ffffff52;--soft:#0003;--grn:#fff}
 body.f-gold{--bg:#ffcf33;--ink:#1a0d10;--mut:#3d2a10;--card:#ffffff70;--line:#1a0d1040}
@@ -121,7 +127,6 @@ body.team .fold{margin:8px 0}
 body.team .fold summary{cursor:pointer;min-height:48px;display:flex;align-items:center;justify-content:center;font-weight:500;text-decoration:underline;color:var(--mut)}
 body.flood:not(.f-gold) .fold .card{color:#fff;background:#0003;border-color:#ffffff52}
 body.f-gold .fold .card{background:#fff9;color:#1a0d10}
-body.flood .fold .fp{background:#0002;border-color:transparent;color:inherit}
 
 /* Redigerarens mobilvy */
 .phone .qtop{min-height:0;font-size:13px}
