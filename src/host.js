@@ -18,7 +18,7 @@ import { createDownloads } from './offline.js'
 import { openBigScreen, bigScreenOpen, keepAwake } from './screen.js'
 import { canCast, createCaster } from './cast.js'
 import { createControl, createRemoteMixer, devicePanel, layoutNow, followPointer, coarse, savedRemote, forgetRemote } from './control.js'
-import { cameraWatch, cameraUrl } from './camera.js'
+import { cameraWatch, cameraUrl, camToken, setCamToken } from './camera.js'
 import { nextStep } from './nextstep.js'
 import './kor.css'
 import { fetchTimers, timerState, secsLeft, fmtSecs } from './timer.js'
@@ -166,8 +166,10 @@ async function hostView(app, quizCode, user, device = null) {
   // Rummet där enheterna hittar varandra, och panelen där en platta kopplas
   const ctl = createControl({
     me: { kind: device || coarse() ? 'fjarr' : 'dator', device: device?.id || null, big: false },
-    onPeers: () => { showDevices(); if (S.ready) { loadAudio(); render() } },
+    onPeers: () => { shareCam(); showDevices(); if (S.ready) { loadAudio(); render() } },
     onMsg: m => {
+      if (m.type === 'ask') shareCam(m.from)
+      if (m.type === 'cam' && m.token && (device || coarse()) && m.token !== camToken(quiz.id)) { setCamToken(quiz.id, m.token); cam.restart() }
       if (m.type === 'ask') { if (!device && !coarse()) shareAudio(); if (S.ready && quiz.display?.mode !== 'slide') ctl.send({ type: 'prep', to: m.from, id: sessionStorage.getItem(slideKey) }) }
       if (m.type === 'state' && m.from === ctl.player()?.tab) { remote.setState(m.audio); mediaChanged() }
       if (m.type === 'audio' && !device) local.command(m)
@@ -179,6 +181,13 @@ async function hostView(app, quizCode, user, device = null) {
       if (m.type === 'graded' && S.ready) soon()   // en annan värd har rättat, hämta poängen
     }
   })
+  // Datorn med storbilden delar kamerans kod, så att QR-koden och livebilden fungerar från plattan också
+  let camLead = false
+  function shareCam(to) {
+    const lead = !device && !coarse() && ctl.player()?.tab === ctl.tab
+    if (lead && (to || !camLead)) ctl.send({ type: 'cam', token: camToken(quiz.id), ...(to ? { to } : {}) })
+    camLead = lead
+  }
   // Storbilden på en tv. Då hörs även ljudfilerna ur tv:n i stället för ur datorn.
   const bigUrl = `/?storbild${quizCode !== 'test' ? '&quiz=' + encodeURIComponent(quizCode) : ''}`
   let castErr = null   // visas i menyn, eftersom ett litet meddelande skulle hamna bakom den
@@ -737,7 +746,7 @@ async function hostView(app, quizCode, user, device = null) {
       return `<div class="kpv"><p class="k">${q.nr}. ${esc(stripNo(q.label))}</p><h2>${esc(facitText(q, facit, ' · '))}</h2><ul>${S.teams.map(t => { const g = grade(t, q), p = g?.graded ? Number(g.points) : null
         return row(t, p == null ? '' : p >= full ? 'r' : p > 0 ? 'h' : 'w', p == null ? '' : `${fx(p)} p`) }).join('')}</ul></div>`
     }
-    if (mode === 'camera') return text('Kameran', 'Livebilden syns på storbilden')
+    if (mode === 'camera') return cam.live ? '<div class="kcamv" id="kcamv"></div>' : text('Kameran', cam.connected ? 'Livebilden syns på storbilden' : 'Väntar på telefonen')
     return text('Värdarna rättar', 'Snart avslöjas svaren')
   }
   const ranked = () => [...S.teams].sort((a, b) => total(b) - total(a))
@@ -997,6 +1006,7 @@ async function hostView(app, quizCode, user, device = null) {
     liveFacits()
     const pv = preview()
     put('klv', ratt ? '' : pv); put('klv2', ratt ? pv : '')
+    slot('kcamv', cam.view)
     // Den lilla bilden rör sig som storbilden
     for (const id of ['klv', 'klv2']) { const st = live && S.deck.slides[slideIdx()] && document.querySelector(`#${id} .stage`); if (st) mini[id].show(st, shownSlide(S.deck.slides[slideIdx()]), stepNow()); else mini[id].reset() }
     put('kmodes', [['slide', 'Presentation'], ['lobby', 'QR och lag'], ['status', 'Rundstatus'], ['scores', 'Ställning']].map(([m, l]) =>
@@ -1014,7 +1024,7 @@ async function hostView(app, quizCode, user, device = null) {
     const shown = live ? S.deck.slides[slideIdx()] : null
     local.setSlide(shown ? quiz.display.slide : null, shown); local.setMedia(quiz.display?.media)
     remote.setSlide(shown ? quiz.display.slide : null, shown, quiz.display?.media)
-    slot('kdown', downloads.panel); slot('kaud', mixer().panel); slot('kvol', mixer().volPanel); slot('kcam', cam.panel); cam.update()
+    slot('kdown', downloads.panel); slot('kaud', mixer().panel); slot('kvol', mixer().volPanel); slot('kcam', cam.panel); cam.update(); if (sheet?.type !== 'menu') cam.pick()
     put('kdock', dock()); drawList()
     tickTimers()
     if (focus >= 0) document.querySelector(`#kdock .${where || 'x'}, #ktop .${where || 'x'}`)?.querySelectorAll('button')[focus]?.focus()
@@ -1051,34 +1061,52 @@ async function hostView(app, quizCode, user, device = null) {
     }
   }
 
-  // Kameran: QR-kod som en telefon skannar, och knappar för att växla storbilden dit och tillbaka.
-  // Panelen byggs en gång och flyttas in vid varje omritning, så QR-koden inte ritas om.
+  // Kameran: QR-kod som en telefon skannar, livebilden innan den visas, och knappar för att växla storbilden.
+  // Panelen byggs en gång och flyttas in vid varje omritning, så att QR-koden och bilden inte ritas om.
   function cameraPanel() {
     const panel = document.createElement('div'); panel.className = 'campanel'; panel.hidden = true
-    let connected = false, watching = false
-    panel.innerHTML = `<img class="camqr" alt="QR-kod för kameran">
-      <div><p><b>Skanna med telefonen</b> (Android eller iPhone) och tryck på Starta. Bilden går direkt till storbildsfönstret, utan ljud.</p>
-        <p class="camstatus mut">Ingen telefon ansluten än</p>
-        <div class="row camact"></div>
-        <p class="mut small">Storbildsfönstret måste vara öppet i den här webbläsaren.</p></div>`
-    const status = () => {
-      const el = panel.querySelector('.camstatus')
-      el.textContent = connected ? 'Telefon ansluten ✓' : 'Ingen telefon ansluten än'
-      el.classList.toggle('ok', connected); el.classList.toggle('mut', !connected)
+    const view = document.createElement('div'); view.className = 'camfit'
+    const big = view.appendChild(document.createElement('video'))
+    panel.innerHTML = `<div class="camfit"><video playsinline muted autoplay></video></div>
+      <p class="camstatus" aria-live="polite"></p>
+      <div class="camwarn"><p></p><button class="sec" data-act="bigscreen">Öppna storbilden</button><div class="campick"></div></div>
+      <div class="row camact"></div>
+      <details class="camqrs"><summary>Anslut en telefon</summary><div class="camjoin"><img class="camqr" alt="QR-kod för kameran">
+        <p><b>Skanna med telefonen</b> (Android eller iPhone) och tryck på Starta. Inget ljud skickas.</p></div></details>`
+    const $ = q => panel.querySelector(q), video = $('video')
+    for (const v of [video, big]) { v.muted = true; v.autoplay = true; v.playsInline = true }
+    let now = { live: false, phone: false, screen: null }, watch = null, acts = ''
+    // Bilden i den stora förhandsvisningen är samma ström som i panelen
+    const same = () => { if (big.srcObject !== video.srcObject) big.srcObject = video.srcObject; big.dataset.turn = video.dataset.turn || 0; if (big.isConnected && big.paused && big.srcObject) big.play().catch(() => {}); if (video.isConnected && video.paused && video.srcObject) video.play().catch(() => {}) }
+    new MutationObserver(same).observe(video, { attributes: true, attributeFilter: ['data-turn'] })
+    const start = () => {
+      QRCode.toDataURL(cameraUrl(quiz.id, quiz.join_code), { margin: 1, width: 280 }).then(u => { $('.camqr').src = u })
+      watch = cameraWatch(quiz.id, video, n => { if (n.phone !== now.phone) $('.camqrs').open = !n.phone; now = n; if (S.ready) render() })
     }
     const update = () => {
       const on = quiz.display?.mode === 'camera'
       if (on) panel.hidden = false
-      panel.querySelector('.camact').innerHTML = on
-        ? `<span class="ok">Kameran visas på storbilden</span>`
-        : `<button class="sec" data-act="camshow">Visa kameran på storbilden</button><button class="link" data-act="camera">Stäng rutan</button>`
-      if (!panel.hidden && !watching) {
-        watching = true
-        QRCode.toDataURL(cameraUrl(quiz.id, quiz.join_code), { margin: 1, width: 280 }).then(u => { panel.querySelector('.camqr').src = u })
-        cameraWatch(quiz.id, c => { connected = c; status() })
-      }
+      if (!panel.hidden && !watch) { $('.camqrs').open = true; start() }
+      $('.camfit').hidden = !now.live || on
+      $('.camstatus').textContent = on && now.phone && now.screen ? 'Kameran visas på storbilden' : now.live && !on ? 'Livebilden från telefonen. Den syns inte på storbilden än.' : now.phone ? 'Telefonen är ansluten' : 'Ingen telefon ansluten än'
+      $('.camstatus').classList.toggle('ok', now.phone)
+      $('.camwarn').hidden = now.screen !== false
+      $('.camwarn p').textContent = caster.on ? 'Kameran kan inte visas på tv:n när du castar. Den syns bara i ett storbildsfönster på datorn.'
+        : device || coarse() ? 'Storbilden är inte öppen på datorn, så publiken kan inte se kameran. Öppna den från Kör quiz på datorn.'
+        : 'Storbilden är inte öppen i den här webbläsaren, så publiken kan inte se kameran. Har du den öppen i en annan webbläsare eller på en annan dator? Öppna den härifrån i stället.'
+      $('.camwarn button').hidden = caster.on || !!device || coarse()
+      const html = on ? '' : `<button class="sec" data-act="camshow">Visa kameran på storbilden</button><button class="link" data-act="camera">Stäng rutan</button>`
+      if (html !== acts) { acts = html; $('.camact').innerHTML = html }
+      same()
     }
-    return { panel, update, get connected() { return connected }, toggle() { panel.hidden = !panel.hidden; update() } }
+    return {
+      panel, view, update,
+      get connected() { return now.phone }, get live() { return now.live },
+      // Valet av skärm visas här när menyn är stängd
+      pick() { const el = $('.campick'); if (pickEl.parentNode !== el) el.append(pickEl) },
+      restart() { if (!watch) return; watch.close(); now = { live: false, phone: false, screen: null }; start(); if (S.ready) render() },
+      toggle() { panel.hidden = !panel.hidden; update() }
+    }
   }
 
   // Godkänn appens poängförslag för de svar på en fråga som inte är rättade än

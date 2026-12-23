@@ -124,7 +124,7 @@ export async function bigScreen(app, quizCode) {
   const tf = (name, cls = 'frow') => flagSVG(flags[name], name, cls)
 
   // Kamerabilden från telefonen. Ligger utanför resten så att anslutningen överlever omritningar.
-  const camView = document.createElement('div'); camView.id = 'camview'
+  const camView = document.createElement('div'); camView.id = 'camview'; camView.className = 'camfit'
   camView.innerHTML = '<video playsinline muted autoplay></video><p class="camwait">Väntar på kameran… Skanna QR-koden under Kamera i Kör quiz.</p>'
   document.body.append(camView)
   const camVideo = camView.querySelector('video')

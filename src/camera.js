@@ -1,6 +1,7 @@
 // Kameran: en telefon (Android eller iPhone) skannar en QR-kod och skickar sin kamerabild
 // direkt till storbildsfönstret med WebRTC, samma teknik som i videosamtal. Inget ljud.
-// Supabase Realtime används bara för att telefonen och storbilden ska hitta varandra.
+// Kör quiz tar emot en egen, mindre kopia, så att värdarna ser livebilden innan den visas på storbilden.
+// Supabase Realtime används bara för att telefonen och mottagarna ska hitta varandra.
 // Koden i QR:en (token) finns bara hos värddatorn, så ingen annan kan skicka bild till storbilden.
 import { sb } from './supabase.js'
 import { keepAwake } from './screen.js'
@@ -15,6 +16,8 @@ export function camToken(quizId) {
   if (!t) { t = rid() + rid(); localStorage.setItem(k, t) }
   return t
 }
+// En kopplad platta får koden från datorn, så att båda talar med samma telefon och storbild
+export const setCamToken = (quizId, t) => localStorage.setItem(`kamera-${quizId}`, t)
 
 function signal(quizId, token, onMsg) {
   const ch = sb.channel(`kamera-${quizId}`, { config: { broadcast: { self: false } } })
@@ -25,44 +28,112 @@ function signal(quizId, token, onMsg) {
   return { send, close: () => { try { sb.removeChannel?.(ch) } catch {} } }
 }
 
-// ---------- Storbilden tar emot ----------
-export function cameraReceiver(quizId, video, onStatus = () => {}) {
-  const token = camToken(quizId)
-  let pc = null, phone = null, pending = []
-  const status = () => sig.send({ type: 'status', connected: pc?.connectionState === 'connected', from: 'screen' })
-  const sig = signal(quizId, token, async m => {
-    if (m.type === '_joined') { sig.send({ type: 'ready-all' }); return }
-    if (m.type === 'ask') return status()
-    if (m.type === 'hello') { sig.send({ type: 'ready', to: m.from }); return }
-    if (m.type === 'offer') {
-      // En ny telefon tar över från den förra
-      try { pc?.close() } catch {}
-      phone = m.from; pending = []
-      pc = new RTCPeerConnection(ICE)
-      pc.ontrack = e => { video.srcObject = e.streams[0] || new MediaStream([e.track]); video.play().catch(() => {}) }
-      pc.onicecandidate = e => e.candidate && sig.send({ type: 'ice', to: phone, cand: e.candidate.toJSON() })
-      pc.onconnectionstatechange = () => { onStatus(pc.connectionState); status() }
-      await pc.setRemoteDescription(m.sdp)
-      const ans = await pc.createAnswer(); await pc.setLocalDescription(ans)
-      sig.send({ type: 'answer', to: phone, sdp: pc.localDescription.toJSON() })
-      for (const c of pending.splice(0)) await pc.addIceCandidate(c).catch(() => {})
-      return
-    }
-    if (m.type === 'ice' && m.from === phone && m.to === 'screen') {
-      if (pc?.remoteDescription) await pc.addIceCandidate(m.cand).catch(() => {}); else pending.push(m.cand)
-    }
-    if (m.type === 'bye' && m.from === phone) { try { pc?.close() } catch {}; pc = null; video.srcObject = null; onStatus('closed'); status() }
-  })
-  return { get connected() { return pc?.connectionState === 'connected' } }
+// ---------- Hur hålls telefonen? ----------
+// Webbläsaren vrider kamerabilden efter hur skärmen står. Är skärmen låst i stående läge (appen på
+// hemskärmen eller telefonens egen spärr) kommer bilden på sidan när man håller telefonen vågrätt.
+// Därför läser telefonen av lutningen själv och talar om för storbilden hur bilden ska vridas.
+const screenAngle = () => screen.orientation?.angle ?? ((window.orientation || 0) + 360) % 360
+
+// Hur telefonen hålls: 0 stående, 90 vriden åt vänster, 180 upp och ner, 270 vriden åt höger. null = går inte att avgöra
+export function posture(beta, gamma) {
+  if (beta == null || gamma == null) return null
+  const b = beta * Math.PI / 180, g = gamma * Math.PI / 180
+  const x = -Math.cos(b) * Math.sin(g), y = Math.sin(b)   // var "uppåt" finns, sett från telefonen
+  const ax = Math.abs(x), ay = Math.abs(y)
+  if (Math.max(ax, ay) < 0.5 || Math.max(ax, ay) < 1.5 * Math.min(ax, ay)) return null   // ligger platt eller snett
+  return ax > ay ? (x > 0 ? 90 : 270) : (y > 0 ? 0 : 180)
 }
 
-// ---------- Värdvyn: är en telefon ansluten? ----------
-export function cameraWatch(quizId, onStatus) {
-  const sig = signal(quizId, camToken(quizId), m => {
-    if (m.type === '_joined') sig.send({ type: 'ask' })
-    if (m.type === 'status' && m.from === 'screen') onStatus(!!m.connected)
+// Grader medurs som storbilden ska vrida bilden. Selfiekameran är spegelvänd och vrids därför åt andra hållet.
+export function turnFor(held, angle, front) {
+  const d = (held - angle + 360) % 360
+  return front ? d : (360 - d) % 360
+}
+
+function watchTurn(isFront, onTurn) {
+  let held = screenAngle(), turn = 0, was = held, timer = null
+  const now = () => turnFor(held, screenAngle(), isFront())
+  // Vänta lite, så att telefonen hinner vrida skärmen själv om den inte är låst
+  const done = () => { timer = null; if (now() !== turn || held !== was) { turn = now(); was = held; onTurn() } }
+  let key = ''
+  const check = () => {
+    const k = `${held} ${now()}`
+    if (k === key) return
+    key = k; clearTimeout(timer); timer = setTimeout(done, 700)
+  }
+  addEventListener('deviceorientation', e => { const p = posture(e.beta, e.gamma); if (p != null) held = p; check() })
+  const turned = () => { held = screenAngle(); check() }
+  if (screen.orientation?.addEventListener) screen.orientation.addEventListener('change', turned)
+  else addEventListener('orientationchange', turned)
+  return { get turn() { return turn }, get sideways() { return held % 180 === 90 }, check }
+}
+
+// ---------- Mottagarna: storbilden ('screen') och Kör quiz ('host') ----------
+export function cameraReceiver(quizId, video, onStatus = () => {}, { role = 'screen', onMsg = () => {} } = {}) {
+  const id = rid()
+  let pc = null, phone = null, pending = []
+  const connected = () => pc?.connectionState === 'connected'
+  const setTurn = t => { video.dataset.turn = [90, 180, 270].includes(t) ? t : 0 }
+  const say = (type, more) => sig.send({ type, from: id, role, ...more })
+  const status = () => say('status', { connected: connected() })
+  const drop = () => { try { pc?.close() } catch {}; pc = null; phone = null; pending = []; video.srcObject = null; onStatus('closed'); status() }
+  const sig = signal(quizId, camToken(quizId), async m => {
+    if (m.type === '_joined') { say('ready-all'); status() }
+    if (m.type === 'ask') return status()
+    if (m.type === 'hello' && (!m.to || m.to === id)) return say('ready', { to: m.from })
+    if (m.type === 'offer' && m.to === id) {
+      // En ny telefon tar över från den förra
+      if (phone && phone !== m.from) say('taken', { to: phone })
+      try { pc?.close() } catch {}
+      phone = m.from; pending = []; setTurn(m.turn)
+      const mine = pc = new RTCPeerConnection(ICE)
+      mine.ontrack = e => { video.srcObject = e.streams[0] || new MediaStream([e.track]); video.play().catch(() => {}) }
+      mine.onicecandidate = e => e.candidate && say('ice', { to: m.from, cand: e.candidate.toJSON() })
+      mine.onconnectionstatechange = () => { if (mine === pc) { onStatus(mine.connectionState); status() } }
+      await mine.setRemoteDescription(m.sdp)
+      const ans = await mine.createAnswer(); await mine.setLocalDescription(ans)
+      if (mine !== pc) return
+      say('answer', { to: m.from, sdp: mine.localDescription.toJSON() })
+      for (const c of pending.splice(0)) await mine.addIceCandidate(c).catch(() => {})
+      return
+    }
+    if (m.type === 'ice' && m.from === phone && m.to === id) {
+      if (pc?.remoteDescription) await pc.addIceCandidate(m.cand).catch(() => {}); else pending.push(m.cand)
+    }
+    if (m.type === 'turn' && m.from === phone) return setTurn(m.turn)
+    if (m.type === 'bye' && m.from === phone) drop()
+    onMsg(m)
   })
-  return sig
+  const bye = () => say('gone')
+  addEventListener('pagehide', bye)
+  return { get connected() { return connected() }, send: sig.send, close() { removeEventListener('pagehide', bye); bye(); try { pc?.close() } catch {}; pc = null; video.srcObject = null; setTimeout(sig.close, 300) } }
+}
+
+// ---------- Kör quiz: livebilden, och är storbilden öppen? ----------
+// screen: true/false, eller null innan vi vet. phone: telefonen är ansluten hit eller till storbilden.
+export function cameraWatch(quizId, video, onChange) {
+  const now = { live: false, phone: false, screen: null }
+  let heard = 0, onScreen = false, last = ''
+  const started = Date.now()
+  const update = () => {
+    now.screen = heard && Date.now() - heard < 12000 ? true : Date.now() - started < 4000 ? null : false
+    now.phone = now.live || (now.screen && onScreen)
+    const k = JSON.stringify(now)
+    if (k !== last) { last = k; onChange({ ...now }) }
+  }
+  const rec = cameraReceiver(quizId, video, s => { now.live = s === 'connected'; update() }, {
+    role: 'host',
+    onMsg: m => {
+      if (m.type === '_joined') rec.send({ type: 'ask' })
+      if (m.role !== 'screen') return
+      if (m.type === 'gone') { heard = 0; onScreen = false } else heard = Date.now()
+      if (m.type === 'status') onScreen = !!m.connected
+      update()
+    }
+  })
+  const timer = setInterval(() => { rec.send({ type: 'ask' }); update() }, 5000)
+  setTimeout(update, 4100)
+  return { close() { clearInterval(timer); rec.close() } }
 }
 export const cameraUrl = (quizId, code) => `${location.origin}/?kamera=${camToken(quizId)}${code && code !== 'test' ? '&quiz=' + encodeURIComponent(code) : ''}`
 
@@ -73,12 +144,13 @@ export async function cameraPage(app, quizCode, token) {
   const { data } = await sb.rpc('public_display', { p_quiz_code: quizCode })
   if (!data?.quiz_id) { app.innerHTML = '<h1>Hittar inte quizet</h1><p>Skanna QR-koden i Kör quiz igen.</p>'; return }
   const quizId = data.quiz_id, me = rid()
-  let facing = 'environment', stream = null, pc = null, sender = null, pending = [], live = false
+  let facing = 'environment', stream = null, live = false, since = 0
+  const peers = new Map()   // mottagarna: id -> { pc, role, pending, sender, at }
   app.innerHTML = `<div class="camwrap">
       <video id="pv" playsinline muted autoplay></video>
       <div class="camui"><p id="cst" class="camst">Tryck på Starta så visas kameran på storbilden</p>
         <div class="row"><button class="pri" id="go">▶ Starta</button><button class="sec" id="flip">🔄 Byt kamera</button></div>
-        <p class="mut">Inget ljud skickas. Håll skärmen tänd medan du filmar.</p></div></div>`
+        <p class="mut">Inget ljud skickas. Håll telefonen vågrätt så fyller bilden storbilden. Håll skärmen tänd medan du filmar.</p></div></div>`
   const $ = id => document.getElementById(id), st = t => { $('cst').innerHTML = t }
   // Många Android-telefoner kan inte ha två kameror öppna samtidigt. Därför stängs den gamla
   // kameran först, och sedan provas den nya på flera sätt: exakt riktning, sedan nästa kamera i listan.
@@ -107,42 +179,64 @@ export async function cameraPage(app, quizCode, token) {
     const fm = s.getVideoTracks()[0].getSettings().facingMode
     if (fm) facing = fm === 'user' ? 'user' : 'environment'
     $('pv').style.transform = facing === 'user' ? 'scaleX(-1)' : ''   // selfie visas spegelvänd bara på telefonen
-    if (sender) await sender.replaceTrack(s.getVideoTracks()[0])
+    for (const p of peers.values()) await p.sender.replaceTrack(s.getVideoTracks()[0])
     return !oldId || idOf(s) !== oldId
   }
+  const linked = role => [...peers.values()].some(p => (!role || p.role === role) && p.pc.connectionState === 'connected')
+  function show() {
+    if (!live) return
+    const how = tilt.sideways ? 'vågrätt' : 'stående'
+    st(linked('screen') ? `<b>✓ Skickar till storbilden, ${how}</b>`
+      : linked() ? `<b>✓ Syns i Kör quiz, ${how}.</b> Storbilden är inte öppen än.`
+      : Date.now() - since > 8000 ? 'Hittar inte storbilden än. Är Kör quiz och storbilden öppna på värddatorn?' : 'Letar efter storbilden…')
+  }
+  const tilt = watchTurn(() => facing === 'user', () => { if (live) { sig.send({ type: 'turn', from: me, turn: tilt.turn }); show() } })
+  const drop = id => { const p = peers.get(id); if (p) { peers.delete(id); try { p.pc.close() } catch {} } }
+  const stop = txt => { live = false; for (const id of [...peers.keys()]) drop(id); $('go').textContent = '▶ Starta'; st(txt) }
   const sig = signal(quizId, token, async m => {
-    // Storbilden har (om)startat: den gamla anslutningen är död, koppla upp på nytt direkt
-    if (m.type === 'ready-all' && live) offer()
-    if (m.type === '_joined' && live && pc?.connectionState !== 'connected') sig.send({ type: 'hello', from: me })
-    if (m.type === 'ready' && m.to === me && live) offer()
-    if (m.type === 'answer' && m.to === me && pc) {
-      await pc.setRemoteDescription(m.sdp)
-      for (const c of pending.splice(0)) await pc.addIceCandidate(c).catch(() => {})
+    if (m.type === '_joined') { if (live) sig.send({ type: 'hello', from: me }); return }
+    if (!live) return
+    // En mottagare har (om)startat, eller svarar på vårt hej
+    if (m.type === 'ready-all') return offer(m.from, m.role)
+    if (m.type === 'gone') { drop(m.from); return show() }
+    if (m.to !== me) return
+    if (m.type === 'taken') return stop('En annan telefon har tagit över. Tryck på Starta om du vill filma härifrån igen.')
+    const p = peers.get(m.from)
+    if (m.type === 'ready' && (!p || (p.pc.connectionState !== 'connected' && Date.now() - p.at > 8000))) return offer(m.from, m.role)
+    if (!p) return
+    if (m.type === 'answer' && p.pc.signalingState === 'have-local-offer') {
+      await p.pc.setRemoteDescription(m.sdp)
+      for (const c of p.pending.splice(0)) await p.pc.addIceCandidate(c).catch(() => {})
     }
-    if (m.type === 'ice' && m.to === me && pc) { if (pc.remoteDescription) await pc.addIceCandidate(m.cand).catch(() => {}); else pending.push(m.cand) }
+    if (m.type === 'ice') { if (p.pc.remoteDescription) await p.pc.addIceCandidate(m.cand).catch(() => {}); else p.pending.push(m.cand) }
   })
-  async function offer() {
-    try { pc?.close() } catch {}
-    pending = []
-    pc = new RTCPeerConnection(ICE)
-    sender = pc.addTrack(stream.getVideoTracks()[0], stream)
-    pc.onicecandidate = e => e.candidate && sig.send({ type: 'ice', from: me, to: 'screen', cand: e.candidate.toJSON() })
+  async function offer(id, role) {
+    drop(id)
+    const pc = new RTCPeerConnection(ICE), p = { pc, role, pending: [], at: Date.now() }
+    peers.set(id, p)
+    // Kör quiz får en mindre bild, så att storbilden alltid har företräde på nätet
+    p.sender = pc.addTransceiver(stream.getVideoTracks()[0], { direction: 'sendonly', streams: [stream],
+      sendEncodings: [role === 'host' ? { scaleResolutionDownBy: 2, maxBitrate: 500000 } : {}] }).sender
+    pc.onicecandidate = e => e.candidate && sig.send({ type: 'ice', from: me, to: id, cand: e.candidate.toJSON() })
     pc.onconnectionstatechange = () => {
+      if (peers.get(id) !== p) return
       const s = pc.connectionState
-      if (s === 'connected') st('<b>✓ Skickar till storbilden</b>')
-      else if (s === 'failed' || s === 'disconnected') { st('Tappade kontakten, försöker igen…'); setTimeout(() => live && sig.send({ type: 'hello', from: me }), 2000) }
-      else st('Ansluter till storbilden…')
+      if (s === 'failed') drop(id)
+      if (s === 'disconnected') setTimeout(() => { if (peers.get(id) === p && pc.connectionState !== 'connected') { drop(id); if (live) sig.send({ type: 'hello', from: me, to: id }); show() } }, 2000)
+      show()
     }
     const o = await pc.createOffer(); await pc.setLocalDescription(o)
-    sig.send({ type: 'offer', from: me, sdp: pc.localDescription.toJSON() })
+    if (peers.get(id) === p) sig.send({ type: 'offer', from: me, to: id, turn: tilt.turn, sdp: pc.localDescription.toJSON() })
   }
+  // Saknas storbilden: hälsa igen då och då tills den svarar
+  setInterval(() => { if (live && !linked('screen')) { sig.send({ type: 'hello', from: me }); show() } }, 5000)
   $('go').onclick = async () => {
-    if (live) { live = false; sig.send({ type: 'bye', from: me }); try { pc?.close() } catch {}; pc = null; sender = null; $('go').textContent = '▶ Starta'; st('Stoppad'); return }
+    if (live) { sig.send({ type: 'bye', from: me }); stop('Stoppad'); return }
+    // iPhone frågar först om sidan får känna av hur telefonen hålls. Ett nej gör inget, då gäller skärmens läge.
+    try { await window.DeviceOrientationEvent?.requestPermission?.() } catch {}
     try { await getCam() } catch { st('<span class="err">Fick inte använda kameran. Tillåt kameran för den här sidan i webbläsarens inställningar.</span>'); return }
-    live = true; $('go').textContent = '■ Stoppa'; st('Letar efter storbilden…'); keepAwake()
+    live = true; since = Date.now(); $('go').textContent = '■ Stoppa'; show(); keepAwake()
     sig.send({ type: 'hello', from: me })
-    // Svarar inte storbilden: visa varför
-    setTimeout(() => { if (live && pc?.connectionState !== 'connected') st('Hittar inte storbilden än. Är storbildsfönstret öppet på värddatorn?') }, 8000)
   }
   $('flip').onclick = async () => {
     facing = facing === 'environment' ? 'user' : 'environment'
@@ -150,7 +244,7 @@ export async function cameraPage(app, quizCode, token) {
     const b = $('flip'); b.disabled = true
     try { if (!(await getCam(true))) st('Hittade ingen annan kamera på telefonen') }
     catch { st('<span class="err">Kunde inte byta kamera. Tryck på Stoppa och sedan Starta.</span>') }
-    b.disabled = false
+    tilt.check(); b.disabled = false
   }
   addEventListener('pagehide', () => live && sig.send({ type: 'bye', from: me }))
 }
