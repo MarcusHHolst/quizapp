@@ -10,7 +10,7 @@ import { livePanel, liveAsk, liveFacit, liveMissing, liveOptions } from './live.
 import { flagSVG } from './flag.js'
 import { listQuizzes } from './editor.js'
 import { slideHTML, audioClips, videoItems, imageUrls, gifUrls, preload, quizFromDeck, applyBinds, liveSlide, uid } from './slides.js'
-import { snapshot, diffOps } from './deckops.js'
+import { snapshot, diffOps, lineAt } from './deckops.js'
 import { numberQuestions, slideNumbers, stripNo } from './numbers.js'
 import { createMixer } from './audio.js'
 import { createDownloads } from './offline.js'
@@ -265,6 +265,10 @@ async function hostView(app, quizCode, user, device = null) {
     preload(imageUrls(S.deck))
     loadAudio()
   }
+  // Linjen där rättningen börjar. Allt är avslöjat = ni är klara med rättningen och kan visa avslutningen.
+  const isEnded = () => S.rounds.length > 0 && S.rounds.every(r => r.status === 'closed')
+  const allDone = () => isEnded() && S.questions.every(done)
+  const stopHere = i => i === lineAt(S.deck) && isEnded() && !allDone()   // pilarna och klickern går inte förbi linjen av misstag
   const slideKey = `bild-${quiz.id}`
   const slideIdx = () => quiz.display?.mode === 'slide' ? S.deck.slides.findIndex(s => s.id === quiz.display.slide) : -1
   // Förberedelsen: slajden som visas när du trycker på Presentation. Medan storbilden visar
@@ -725,7 +729,7 @@ async function hostView(app, quizCode, user, device = null) {
       live: d ? { sent: !!q.live.sent, none: liveAsk(d) === 'none', missing: liveMissing(d) } : null, media: mixer().unplayed(),
       buzz: B && { open: B.open, turn: B.turn, right: B.right, all: S.teams.length > 0 && B.queue.length >= S.teams.length && !B.turn },
       ready: a && !isBuzz(a) && !isIdle(a) ? { n: S.teams.filter(t => progress(t, a).ok).length, of: S.teams.length } : null,
-      over: q && timerState(timerOf(q.id)) === 'done', back: MODE_TXT[quiz.display?.back?.mode] || 'QR-koden'
+      over: q && timerState(timerOf(q.id)) === 'done', line: lineAt(S.deck), back: MODE_TXT[quiz.display?.back?.mode] || 'QR-koden'
     }
   }
   const names = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} och ${a.at(-1)}`
@@ -767,7 +771,7 @@ async function hostView(app, quizCode, user, device = null) {
     const ds = d => Object.entries(d || {}).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('')
     const G = ratt ? gradeNow() : null, n = S.deck.slides.length, live = quiz.display?.mode === 'slide'
     const arrow = (d, label) => { const to = ratt ? G.list[G.i + d] : S.deck.slides[c.i + d]
-      return `<button class="karr ${d < 0 ? 'kl' : 'kr'}" data-act="${ratt ? 'gsel' : live ? 'slide' : 'prep'}" ${ratt ? `data-q="${to?.id || ''}" data-v="${d}"` : `data-n="${c.i + d}"`} aria-label="${label} ${ratt ? 'frågan' : 'slajden'}" ${to && (ratt || quiz.display?.mode !== 'camera') ? '' : 'disabled'}>${ico(d < 0 ? 'l' : 'r')}</button>` }
+      return `<button class="karr ${d < 0 ? 'kl' : 'kr'}" data-act="${ratt ? 'gsel' : live ? 'slide' : 'prep'}" ${ratt ? `data-q="${to?.id || ''}" data-v="${d}"` : `data-n="${c.i + d}"`} aria-label="${label} ${ratt ? 'frågan' : 'slajden'}" ${to && (ratt || (quiz.display?.mode !== 'camera' && !(live && d > 0 && stopHere(c.i)))) ? '' : 'disabled'}>${ico(d < 0 ? 'l' : 'r')}</button>` }
     // Timern för frågan som syns, annars den som går
     const run = S.timers.filter(t => ['run', 'pause'].includes(timerState(t))), t = run.find(t => t.q === q?.id) || run[0]
     const tq = t && S.questions.find(x => x.id === t.q), on = t && timerState(t) === 'run', open = q && qRound(q).status === 'open'
@@ -791,10 +795,11 @@ async function hostView(app, quizCode, user, device = null) {
     const el = document.getElementById('klist'), on = listOpen()
     el.hidden = !on
     if (!on) { put('klist', ''); listAt = null; return }
+    const line = lineAt(S.deck)
     put('klist', S.deck.slides.map((s, i) => {
       const q = questionOf(s), r = roundOf(s), st = { open: 'Öppen', closed: 'Stängd' }[r?.status] || ''
       const name = q ? `Fråga ${q.nr}` : s.kind === 'round' ? r?.name || 'Rundstart' : nameOfSlide(s)
-      return `<div class="kth"><div class="kscreen">${slideHTML(shownSlide(s))}</div><button data-act="pick" data-n="${i}" aria-label="Välj slajd ${i + 1}${name ? `, ${esc(name)}` : ''}${st ? `, ${st.toLowerCase()}` : ''}"><b>${i + 1}</b><span>${esc(name)}</span>${st ? `<small>${st}</small>` : ''}</button></div>`
+      return `<div class="kth${i === line ? ' kline-after' : ''}"><div class="kscreen">${slideHTML(shownSlide(s))}</div><button data-act="pick" data-n="${i}" aria-label="Välj slajd ${i + 1}${name ? `, ${esc(name)}` : ''}${st ? `, ${st.toLowerCase()}` : ''}"><b>${i + 1}</b><span>${esc(name)}</span>${i === line ? '<small class="kgl">Sedan rättning</small>' : st ? `<small>${st}</small>` : ''}</button></div>`
     }).join(''))
     const now = liveOrPrep(), p = pickIdx(), live = quiz.display?.mode === 'slide'
     ;[...el.children].forEach((x, i) => {
@@ -943,7 +948,7 @@ async function hostView(app, quizCode, user, device = null) {
     put('kwarn', `${S.offline ? '<p class="kconn">Ingen kontakt just nu. Försöker igen…</p>' : ''}${quiz.test_mode ? '<p class="ktest"><b>Testläge</b> Lagens mobiler kan börja om. Stängs av när du nollställer.</p>' : ''}`)
     const todo = S.questions.filter(q => qRound(q).status === 'closed' && leftOf(q)).length, cq = questionOf(S.deck.slides[liveOrPrep()]) || S.questions.filter(q => qRound(q).status !== 'draft').pop()
     const ended = S.rounds.length > 0 && S.rounds.every(r => r.status === 'closed'), begun = live || S.rounds.some(r => r.status !== 'draft')
-    const at = mode === 'podium' ? 3 : ratt || (ended && !live && mode !== 'lobby') ? 2 : begun ? 1 : 0
+    const line = lineAt(S.deck), at = mode === 'podium' ? 3 : live && !ratt && line >= 0 && slideIdx() > line && allDone() ? 4 : ratt || (ended && !live && mode !== 'lobby') ? 2 : begun ? 1 : 0
     const others = ctl.peers().filter(p => p.tab !== ctl.tab).length, on = [caster.on ? 'Castar till tv' : bigScreenOpen() || ctl.peers().some(p => p.big) ? 'Storbilden är öppen' : '', others ? `${others} ${others === 1 ? 'enhet till styr' : 'enheter till styr'}` : ''].filter(Boolean).join(', ')
     put('ktop', `${device ? '' : '<a class="khome" href="/?vard" aria-label="Till Mina quiz"><img src="/favicon.svg" alt="" width="26" height="26"></a>'}<h1>${esc(quiz.title)}</h1>
       <div class="kseg kview" role="group" aria-label="Flik"><button data-act="view" data-v="scen" aria-pressed="${!ratt}">Scenen</button><button data-act="view" data-v="ratt" aria-pressed="${ratt}">Rättning${todo ? `<span class="kn" aria-label="${todo} frågor kvar">${todo}</span>` : ''}</button></div>
@@ -959,7 +964,7 @@ async function hostView(app, quizCode, user, device = null) {
       + (ended ? `<button data-act="display" data-m="podium" aria-pressed="${mode === 'podium'}">Prispall</button>` : ''))
     const i = liveOrPrep(), s = S.deck.slides[i], next = live ? S.deck.slides[i + 1] : s, bq = activeQ()
     put('kbuzz', bq && isBuzz(bq) ? buzzPanel(bq) : '')
-    put('knext', !n ? '<p class="mut">Quizet har ingen presentation än. Bygg den under Meny.</p>' : next ? `<h3>${live ? 'Härnäst' : `Förberedd: slajd ${i + 1} av ${n}, syns inte än`}</h3><div class="kscreen${live ? '' : ' pre'}" ${live ? '' : 'data-swipe'}>${slideHTML(shownSlide(next))}</div>` : '<h3>Det här är sista slajden</h3>')
+    put('knext', !n ? '<p class="mut">Quizet har ingen presentation än. Bygg den under Meny.</p>' : next ? `<h3>${live ? i === line ? 'Efter prispallen' : 'Härnäst' : `Förberedd: slajd ${i + 1} av ${n}, syns inte än`}</h3><div class="kscreen${live ? '' : ' pre'}" ${live ? '' : 'data-swipe'}>${slideHTML(shownSlide(next))}</div>` : '<h3>Det här är sista slajden</h3>')
     put('knotes', s?.notes?.trim() ? `<h3>Dina anteckningar</h3><p class="knote">${esc(s.notes)}</p>` : '')
     if (ratt) put('kgrade', gradeView())
     put('ktab', `${S.teams.length ? `<h3>Ställning just nu</h3><ol class="kscore">${ranked().map(t => `<li>${flagSVG(t.flag, t.name, 'fchip')}<span>${esc(t.name)}</span><b>${fx(total(t))} p</b>${bonusBtn(t)}</li>`).join('')}</ol>` : ''}${S.grades.some(g => g.graded) ? '' : `<p class="mut">${ended ? 'När du avslöjar visas facit och lagens svar här och i mobilerna.' : 'Du kan rätta det som är stängt utan att något syns för lagen.'}</p>`}`)
@@ -1247,6 +1252,9 @@ async function hostView(app, quizCode, user, device = null) {
           if (['scores', 'podium'].includes(b.dataset.m)) setView('scen')
           const open = S.rounds.find(r => r.status === 'open') || [...S.rounds].reverse().find(r => r.status !== 'draft')
           await call('set_display', { p_quiz: quiz.id, p_display: { mode: b.dataset.m, round: open?.id } })
+          // Efter prispallen väntar avslutningen, så den ligger förberedd
+          const line = lineAt(S.deck), k = S.deck.slides.findIndex((s, k) => k > line && (s.kind || 'slide') === 'slide')
+          if (b.dataset.m === 'podium' && line >= 0 && k >= 0 && prepIdx() < k && allDone()) setPrep(k)
         }
         if (act === 'accept') toast(`${await approveQuestion(b.dataset.q)} svar godkända`)
       } catch {}
@@ -1396,6 +1404,7 @@ async function hostView(app, quizCode, user, device = null) {
     if (quiz.display?.mode === 'camera') return
     const live = quiz.display?.mode === 'slide', i = (live ? slideIdx() : prepIdx()) + dir
     if (i < 0 || i >= S.deck.slides.length) return
+    if (live && dir > 0 && stopHere(i - 1)) { toast('Här börjar rättningen. Avslutningen kommer efter prispallen.'); return }
     if (live) showSlide(i).catch(() => {}); else setPrep(i)
   }
   // Nedräkningen i timerraden, och en koll mot databasen när en timer når noll

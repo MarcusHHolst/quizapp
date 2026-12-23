@@ -5,7 +5,7 @@
 // Frågorna sparas automatiskt in i quizet, så rättning och ställning fungerar som förut.
 import './lag.css'
 import { esc, toast, call, nice } from './ui.js'
-import { snapshot, diffOps, applyOps, mergeSlide } from './deckops.js'
+import { snapshot, diffOps, applyOps, mergeSlide, lineAt, pastLine, putLine } from './deckops.js'
 import { createCollab } from './collab.js'
 import { issues, check, clean } from './editor.js'
 import { toSave } from './quizformat.js'
@@ -176,10 +176,16 @@ export async function presenterView(app, quiz, user) {
   const marked = () => { const m = deck.slides.filter(x => multi.has(x.id)); return m.length > 1 ? m : slide() ? [slide()] : [] }
 
   const thumbIn = (s, i) => `<span class="thn">${i + 1}<span class="thx">${extras(s)}</span></span><span class="tw">${kindBadge(s)}${slideHTML(s)}</span>`
+  // Linjen där rättningen börjar. Den går att dra, och säger till om någon fråga ligger efter den.
+  function lineHTML() {
+    const n = pastLine(deck).length
+    return `<div class="gline${n ? ' bad' : ''}" draggable="true" title="Dra linjen dit rättningen ska börja"><span>Rättningen börjar${n ? `<small>${n === 1 ? 'En fråga ligger' : `${n} frågor ligger`} efter linjen</small>` : ''}</span>${ib('gloff', 'x', 'Ta bort linjen')}</div>`
+  }
   let shown = null   // slajden som var vald när listan ritades senast
   function drawThumbs() {
     const m = marked(), many = m.length > 1
-    $('thumbs').innerHTML = deck.slides.map((s, i) => `<div class="th${i === cur ? ' on' : ''}${many && multi.has(s.id) ? ' pick' : ''}${kindOf(s) === 'question' && s.ref?.g ? ' in' : ''}" data-a="go" data-n="${i}" data-id="${esc(s.id)}" id="th-${i}" draggable="true">${thumbIn(s, i)}</div>`).join('')
+    const line = lineAt(deck)
+    $('thumbs').innerHTML = deck.slides.map((s, i) => `<div class="th${i === cur ? ' on' : ''}${many && multi.has(s.id) ? ' pick' : ''}${kindOf(s) === 'question' && s.ref?.g ? ' in' : ''}" data-a="go" data-n="${i}" data-id="${esc(s.id)}" id="th-${i}" draggable="true">${thumbIn(s, i)}</div>${i === line ? lineHTML() : ''}`).join('')
     const lk = m.some(locked), no = !m.length, a = deck.slides.indexOf(m[0]), z = deck.slides.indexOf(m.at(-1)), of = many ? 'slajdarna' : 'slajden'
     $('slacts').innerHTML = `<div class="many">${many ? `<b>${m.length} slajdar markerade</b>` : ''}
         ${ib('up', 'up', `Flytta ${of} upp`, { off: no || lk || !a })}${ib('down', 'down', `Flytta ${of} ner`, { off: no || lk || z === deck.slides.length - 1 })}
@@ -573,7 +579,8 @@ export async function presenterView(app, quiz, user) {
   let todo = []
   function findTodo() {
     if (started || (!deck.quizInSlides && oldCount)) return []
-    return issues(quizFromDeck(deck)).map(e => ({ ...e, id: deck.slides.find(x => e.n ? kindOf(x) === 'question' && x.ref?.n === e.n : e.r && kindOf(x) === 'round' && x.ref?.r === e.r)?.id }))
+    const late = pastLine(deck).map(s => ({ id: s.id, late: true, msg: 'ligger efter linjen där rättningen börjar' }))
+    return [...issues(quizFromDeck(deck)).map(e => ({ ...e, id: deck.slides.find(x => e.n ? kindOf(x) === 'question' && x.ref?.n === e.n : e.r && kindOf(x) === 'round' && x.ref?.r === e.r)?.id })), ...late]
   }
   // Slajder där något saknas får ett utropstecken i listan
   function markNeed() { const ids = new Set(todo.map(e => e.id)); $('thumbs').querySelectorAll('.th').forEach(t => t.classList.toggle('need', ids.has(t.dataset.id))) }
@@ -591,7 +598,7 @@ export async function presenterView(app, quiz, user) {
     const n = deck.slides.filter(x => kindOf(x) === 'question').length, by = id => deck.slides.find(x => x.id === id), whole = s => kindOf(s) === 'question' ? `Fråga ${s.ref?.n}. ${s.q?.label || 'Utan text'}` : s.title || 'Runda'
     const body = started ? '<p>Quizet har redan börjat, så frågorna är låsta.</p>'
       : !deck.quizInSlides && oldCount ? `<p>Quizets ${oldCount} frågor ligger än så länge i frågeredigeraren. Hämta in dem som slajdar om ni vill visa dem från presentationen.</p><button class="pri" data-a="import">Hämta in quizets ${oldCount} frågor</button>`
-      : todo.length ? `<div class="iss">${todo.map(e => { const s = by(e.id); return s ? `<button data-a="fix" data-v="${esc(s.id)}">${slideHTML(s)}<span><b>${esc(e.msg.charAt(0).toUpperCase() + e.msg.slice(1))}</b><small>${esc(whole(s))}</small></span></button>` : `<p>${esc(e.text)}.</p>` }).join('')}</div><p class="mut">Frågorna sparas i quizet när allt är ifyllt.</p>`
+      : todo.length ? `<div class="iss">${todo.map(e => { const s = by(e.id); return s ? `<button data-a="fix" data-v="${esc(s.id)}">${slideHTML(s)}<span><b>${esc(e.msg.charAt(0).toUpperCase() + e.msg.slice(1))}</b><small>${esc(whole(s))}</small></span></button>` : `<p>${esc(e.text)}.</p>` }).join('')}</div>${todo.some(e => !e.late) ? '<p class="mut">Frågorna sparas i quizet när allt är ifyllt.</p>' : ''}`
       : `<p>${n === 1 ? 'Frågan har' : `Alla ${n} frågor har`} text och facit. Det är bara att köra.</p>`
     const d = $('edlg')
     d.innerHTML = `<div class="ro"><h2>${todo.length ? `${todo.length === 1 ? 'En sak' : `${todo.length} saker`} kvar` : 'Redo för kvällen'}</h2><span class="grow"></span>${ib('shut', 'x', 'Stäng')}</div>${body}`
@@ -608,27 +615,39 @@ export async function presenterView(app, quiz, user) {
   function goTo(i) { cur = i; sels = []; pop = null; askImport = null; multi.clear(); anchor = deck.slides[i]?.id; drawAll() }
   // Frågor som flyttas eller kopieras hamnar i samma runda som slajden före. Följer deras rundstart med behåller de sin runda.
   function resettle(block) { let own = false; for (const s of block) { if (kindOf(s) === 'round') own = true; else if (!own) settle(deck, deck.slides.indexOf(s)) } }
-  // Flytta slajdar så att de hamnar före den som nu ligger på plats to
-  function moveSlides(list, to) {
+  // Flytta slajdar så att de hamnar före den som nu ligger på plats to.
+  // Linjen där rättningen börjar ligger kvar mellan de andra slajderna. Hamnar slajdarna precis intill den säger below på vilken sida.
+  function moveSlides(list, to, below = false) {
     const set = new Set(list), rest = deck.slides.filter(x => !set.has(x)), at = deck.slides.slice(0, to).filter(x => !set.has(x)).length
     const block = deck.slides.filter(x => set.has(x)), moved = [...rest.slice(0, at), ...block, ...rest.slice(at)]
-    if (moved.every((x, i) => x === deck.slides[i])) return
+    const line = lineAt(deck), over = deck.slides.slice(0, line + 1).filter(x => !set.has(x)).length
+    const next = { slides: moved }; if (line >= 0) putLine(next, over + (at < over || (at === over && !below) ? block.length : 0))
+    if (moved.every((x, i) => x === deck.slides[i]) && (line < 0 || next.gradeAfter === deck.gradeAfter)) return
     // När quizet har börjat får rundor och frågor inte byta plats
     const was = JSON.stringify(quizFromDeck(deck)), now = started && JSON.stringify(quizFromDeck({ slides: structuredClone(moved) }))
     if (started && now !== was) { toast('Quizet har börjat, så frågorna och rundorna kan inte flyttas'); return }
     const here = slide()
-    edit(() => { deck.slides = moved; cur = moved.indexOf(here); sels = []; resettle(block) })
+    edit(() => { deck.slides = moved; if (line >= 0) deck.gradeAfter = next.gradeAfter; cur = moved.indexOf(here); sels = []; resettle(block) })
   }
   function copySlides(list) {
     edit(() => {
       const made = list.map(x => ({ ...structuredClone(x), id: uid() })), at = deck.slides.indexOf(list.at(-1)) + 1
+      if (lineAt(deck) === at - 1) deck.gradeAfter = made.at(-1).id   // en kopia hamnar på samma sida om linjen
       deck.slides.splice(at, 0, ...made); cur = at; sels = []; multi = new Set(made.length > 1 ? made.map(x => x.id) : []); resettle(made)
     })
+  }
+  // En ny slajd efter den man är på. Precis vid linjen hamnar frågor och rundstarter före den, och vanliga slajder efter.
+  function addSlide(v) {
+    const n = blankSlide(), at = deck.slides.length ? cur + 1 : 0
+    if (v !== 'slide' && at && lineAt(deck) === at - 1) deck.gradeAfter = n.id
+    deck.slides.splice(at, 0, n); cur = at; sels = []
+    if (v !== 'slide') makeKind(v, n)
   }
   function removeSlides(list) {
     if (!list.length || list.some(locked)) return
     const at = deck.slides.indexOf(list[0]), set = new Set(list)
-    edit(() => { deck.slides = deck.slides.filter(x => !set.has(x)); cur = clamp(at, 0, Math.max(0, deck.slides.length - 1)); sels = []; multi.clear() })
+    const line = lineAt(deck), over = deck.slides.slice(0, line + 1).filter(x => !set.has(x)).length
+    edit(() => { deck.slides = deck.slides.filter(x => !set.has(x)); if (line >= 0) putLine(deck, over); cur = clamp(at, 0, Math.max(0, deck.slides.length - 1)); sels = []; multi.clear() })
     toast(`${list.length > 1 ? `${list.length} slajdar är borttagna` : 'Slajden är borttagen'}. Ångra med pilen högst upp eller Ctrl+Z.`)
   }
 
@@ -676,6 +695,7 @@ export async function presenterView(app, quiz, user) {
       return
     }
     if (a === 'undo' || a === 'redo') return undo(a === 'redo')
+    if (a === 'gloff') return edit(() => { delete deck.gradeAfter })
     if (a === 'ready') return showReady()
     if (a === 'shut') return $('edlg').close()
     if (a === 'fix') return fix(b.dataset.v)
@@ -683,12 +703,12 @@ export async function presenterView(app, quiz, user) {
     if (a === 'desel') return desel()
     if (a === 'import') { $('edlg').close(); return importOld() }
     if (a === 'noask') { askImport = null; drawPanel(); return }
-    if (a === 'replace') { const v = askImport; askImport = null; return edit(() => { if (v.add) { deck.slides.splice(cur + 1, 0, blankSlide()); cur = deck.slides.length === 1 ? 0 : cur + 1 } makeKind(v.kind) }) }
+    if (a === 'replace') { const v = askImport; askImport = null; return edit(() => { if (v.add) addSlide(v.kind); else makeKind(v.kind) }) }
     if (a === 'add') {
       const v = b.dataset.v || 'slide'
       if (needAsk(v)) { if (!s) return importOld(); askImport = { kind: v, add: true }; drawPanel(); desel(); return }
       multi.clear()
-      return edit(() => { const n = blankSlide(); deck.slides.splice(cur + 1, 0, n); cur = deck.slides.length === 1 ? 0 : cur + 1; sels = []; if (v !== 'slide') makeKind(v, n) })
+      return edit(() => addSlide(v))
     }
     if (a === 'pop') { pop = pop === b.dataset.v ? null : b.dataset.v; stop = 0; drawTools(); return }
     if (LIB[a]) return openLib(a)
@@ -700,8 +720,8 @@ export async function presenterView(app, quiz, user) {
       if (needAsk(v)) { askImport = { kind: v }; drawPanel(); return }
       return edit(() => { if (v === 'slide') s.kind = 'slide'; else makeKind(v) })
     }
-    if (a === 'up') { const m = marked(); return moveSlides(m, deck.slides.indexOf(m[0]) - 1) }
-    if (a === 'down') { const m = marked(); return moveSlides(m, deck.slides.indexOf(m.at(-1)) + 2) }
+    if (a === 'up') { const m = marked(); const i = deck.slides.indexOf(m[0]), l = lineAt(deck); return l >= 0 && i === l + 1 ? moveSlides(m, i) : moveSlides(m, i - 1, true) }   // först förbi linjen, sedan förbi nästa slajd
+    if (a === 'down') { const m = marked(); const i = deck.slides.indexOf(m.at(-1)); return i === lineAt(deck) && i >= m.length ? moveSlides(m, i + 1, true) : moveSlides(m, i + 2) }
     if (a === 'dup') return copySlides(marked())
     if (a === 'del') return removeSlides(marked())
     // Frågan i panelen
@@ -764,30 +784,44 @@ export async function presenterView(app, quiz, user) {
   })
 
   // Dra och släpp slajdarna i listan till vänster
-  let dragFrom = null
+  let dragFrom = null, dragLine = false, spot = null   // spot: var det som dras hamnar, { to, below }
   const thumbs = $('thumbs')
   const clearDrop = () => thumbs.querySelectorAll('.dropbefore, .dropafter, .dragging').forEach(el => el.classList.remove('dropbefore', 'dropafter', 'dragging'))
   thumbs.addEventListener('dragstart', e => {
+    const gl = e.target.closest('.gline')
+    if (gl) { dragLine = true; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'linje'); gl.classList.add('dragging'); return }
     const th = e.target.closest('.th'); if (!th) return
     dragFrom = +th.dataset.n
     e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(dragFrom))
     th.classList.add('dragging')
   })
   thumbs.addEventListener('dragover', e => {
-    const th = e.target.closest('.th'); if (dragFrom == null || !th) return
+    const el = e.target.closest('.th, .gline'); if ((dragFrom == null && !dragLine) || !el) return
     e.preventDefault()
-    const r = th.getBoundingClientRect(), before = e.clientY < r.top + r.height / 2
+    const r = el.getBoundingClientRect(), gl = el.classList.contains('gline')
+    let before = e.clientY < r.top + r.height / 2, th = el, last = false
+    // På själva linjen: övre halvan är slajden före, nedre halvan slajden efter
+    if (gl) { last = !before && !el.nextElementSibling; th = before || last ? el.previousElementSibling : el.nextElementSibling; before = !before && !last }
+    spot = { to: +th.dataset.n + (before ? 0 : 1), below: before || last }
     thumbs.querySelectorAll('.dropbefore, .dropafter').forEach(el => el.classList.remove('dropbefore', 'dropafter'))
     th.classList.add(before ? 'dropbefore' : 'dropafter')
   })
-  thumbs.addEventListener('dragend', () => { dragFrom = null; clearDrop() })
+  thumbs.addEventListener('dragend', () => { dragFrom = null; dragLine = false; spot = null; clearDrop() })
   thumbs.addEventListener('drop', e => {
-    const th = e.target.closest('.th'); if (dragFrom == null || !th) return
+    if ((dragFrom == null && !dragLine) || !spot || !e.target.closest('.th, .gline')) return
     e.preventDefault()
-    const to = +th.dataset.n + (th.classList.contains('dropbefore') ? 0 : 1), s = deck.slides[dragFrom], m = marked()
-    dragFrom = null; clearDrop()
-    if (m.includes(s)) moveSlides(m, to)
-    else { multi.clear(); cur = deck.slides.indexOf(s); sels = []; moveSlides([s], to); drawAll() }
+    const { to, below } = spot, s = deck.slides[dragFrom], m = marked(), line = dragLine
+    dragFrom = null; dragLine = false; spot = null; clearDrop()
+    if (line) { const id = deck.slides[Math.max(1, to) - 1]?.id; if (id && id !== deck.gradeAfter) edit(() => { deck.gradeAfter = id }); return }
+    if (m.includes(s)) moveSlides(m, to, below)
+    else { multi.clear(); cur = deck.slides.indexOf(s); sels = []; moveSlides([s], to, below); drawAll() }
+  })
+  // Högerklick på en slajd i listan: här bestämmer man var rättningen börjar
+  thumbs.addEventListener('contextmenu', e => {
+    const th = e.target.closest('.th, .gline'); if (!th) return
+    e.preventDefault(); closeCtx()
+    const id = th.dataset.id, here = !id || id === deck.gradeAfter
+    openCtx(e, here ? '<button data-a="gloff" role="menuitem">Ta bort linjen där rättningen börjar</button>' : `<button data-a="gline" data-v="${esc(id)}" role="menuitem">Rättningen börjar efter den här</button>`)
   })
 
   // Skriva i panelen: uppdatera frågan utan att rita om panelen, så markören stannar kvar
@@ -1203,6 +1237,14 @@ export async function presenterView(app, quiz, user) {
 
   // ---------- Högerklicksmenyn ----------
   function closeCtx() { $('ctx')?.remove() }
+  function openCtx(e, html) {
+    document.body.insertAdjacentHTML('beforeend', `<div id="ctx" class="ctx" role="menu" style="left:${e.clientX}px;top:${e.clientY}px">${html}</div>`)
+    // Håll menyn innanför fönstret
+    const m = $('ctx'), r = m.getBoundingClientRect()
+    if (r.right > innerWidth) m.style.left = `${innerWidth - r.width - 8}px`
+    if (r.bottom > innerHeight) m.style.top = `${innerHeight - r.height - 8}px`
+    m.querySelector('button:not(:disabled)')?.focus()
+  }
   $('stage').addEventListener('contextmenu', e => {
     if (!slide() || editing) return
     e.preventDefault()
@@ -1212,7 +1254,7 @@ export async function presenterView(app, quiz, user) {
     if (el) { if (!sels.includes(+el.dataset.i)) pick(members(+el.dataset.i)); drawSel(); drawTools() } else if (sels.length) { sels = []; drawSel(); drawTools() }
     const has = !!localStorage.getItem('quiz-urklipp'), its = picks(), it = its[0], lk = its.length && its.every(x => x.lock)
     closeCtx()
-    document.body.insertAdjacentHTML('beforeend', `<div id="ctx" class="ctx" role="menu" style="left:${e.clientX}px;top:${e.clientY}px">
+    openCtx(e, `
       ${it ? `${lk ? '' : '<button data-a="cut" role="menuitem">Klipp ut<kbd>Ctrl+X</kbd></button>'}<button data-a="copy" role="menuitem">Kopiera<kbd>Ctrl+C</kbd></button>` : ''}
       <button data-a="paste" role="menuitem" ${has ? '' : 'disabled'}>Klistra in<kbd>Ctrl+V</kbd></button>
       ${lk ? '<hr><button data-a="lock" role="menuitem">🔓 Lås upp</button>' : it ? `<button data-a="dupitem" role="menuitem">Duplicera<kbd>Ctrl+D</kbd></button><hr>
@@ -1222,18 +1264,15 @@ export async function presenterView(app, quiz, user) {
         <button data-a="front" role="menuitem">Lägg längst fram</button>${its.length === 1 ? `<button data-a="forward" role="menuitem">Flytta framåt</button>
         <button data-a="backward" role="menuitem">Flytta bakåt</button>` : ''}<button data-a="back" role="menuitem">Lägg längst bak</button><hr>
         <button data-a="rm" role="menuitem" class="danger">Ta bort<kbd>Delete</kbd></button>`
-      : '<hr><button data-a="text" role="menuitem">Ny text här</button>'}</div>`)
-    // Håll menyn innanför fönstret
-    const m = $('ctx'), r = m.getBoundingClientRect()
-    if (r.right > innerWidth) m.style.left = `${innerWidth - r.width - 8}px`
-    if (r.bottom > innerHeight) m.style.top = `${innerHeight - r.height - 8}px`
-    m.querySelector('button:not(:disabled)')?.focus()
+      : '<hr><button data-a="text" role="menuitem">Ny text här</button>'}`)
   })
   document.addEventListener('click', e => {
     const b = e.target.closest('#ctx [data-a]')
     if (!b) { if (!e.target.closest('#ctx')) closeCtx(); return }
     const a = b.dataset.a, s = slide(), it = item()
     closeCtx()
+    if (a === 'gline') return edit(() => { deck.gradeAfter = b.dataset.v })
+    if (a === 'gloff') return edit(() => { delete deck.gradeAfter })
     if (a === 'copy') { copyItem(false); toast('Kopierat') }
     if (a === 'cut') copyItem(true)
     if (a === 'paste') pasteItem()
@@ -1613,6 +1652,7 @@ export async function presenterView(app, quiz, user) {
       const old = o.op === 'slide' && h.slides.find(x => x.id === o.slide.id), prev = old && (o.prev || before.get(o.slide.id))
       if (prev) mergeSlide(old, prev, o.slide, mineIds); else applyOps(h, structuredClone([o]))
     }
+    if (ops.some(o => o.op === 'meta')) for (const h of [...history, ...future]) if (deck.gradeAfter) h.gradeAfter = deck.gradeAfter; else delete h.gradeAfter
     for (const sh of [shadow, bshadow]) {
       for (const o of ops) {
         if (sh === shadow && o.op === 'slide' && unsaved.has(o.slide.id)) continue

@@ -53,6 +53,14 @@ export function applyOps(deck, ops) {
   return touched
 }
 
+// ---------- Linjen där rättningen börjar ----------
+// deck.gradeAfter är id:t på slajden som linjen ligger efter. Finns ingen linje (eller slajden) blir svaret -1.
+export const lineAt = deck => deck?.gradeAfter ? deck.slides.findIndex(s => s.id === deck.gradeAfter) : -1
+// Frågor som ligger efter linjen. De hör hemma före den, annars hinner lagen inte svara innan ni rättar.
+export const pastLine = deck => { const i = lineAt(deck); return i < 0 ? [] : deck.slides.slice(i + 1).filter(s => s.kind === 'question') }
+// Lägg linjen efter de n första slajderna. Den ligger alltid efter minst en slajd.
+export function putLine(deck, n) { const s = deck.slides[Math.max(1, n) - 1]; if (s) deck.gradeAfter = s.id; else delete deck.gradeAfter }
+
 // Slå ihop ett värde: mine är hur det ser ut här, prev är det den andra värden utgick från och next det den gjorde om det till.
 // Bara det som den andra faktiskt har ändrat läggs in. Har båda ändrat samma sak gäller den andras om win är sant.
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)

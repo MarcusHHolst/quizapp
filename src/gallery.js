@@ -5,6 +5,7 @@ import { sb } from './supabase.js'
 import { esc, call, toast, nice } from './ui.js'
 import { slideHTML, quizFromDeck } from './slides.js'
 import { issues } from './editor.js'
+import { pastLine } from './deckops.js'
 import { ic, ib, tooltips } from './icons.js'
 import { tint, folderTree, createMenu, row, colorRow, moveRows } from './folders.js'
 import './redigera.css'
@@ -80,7 +81,7 @@ export async function galleryView(app, user) {
       const deck = await rpc('get_presentation', { p_quiz: z.id }), slides = deck?.slides || []
       slides.forEach(s => { s.kind ||= 'slide'; s.items ||= [] })
       // Utan frågor bland slajderna kan de ligga kvar i den gamla frågeredigeraren, och då går det inte att säga något här
-      ready = { id: z.id, left: slides.length && !deck.quizInSlides ? null : issues(quizFromDeck({ ...deck, slides })).length }
+      ready = { id: z.id, left: slides.length && !deck.quizInSlides ? null : issues(quizFromDeck({ ...deck, slides })).length + pastLine({ ...deck, slides }).length }
     } catch { ready = null }
     const el = $('gready'); if (el && el.dataset.id === z.id) el.innerHTML = readyHTML(z)
   }

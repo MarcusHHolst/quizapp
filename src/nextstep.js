@@ -17,6 +17,7 @@
 //   nofacit frågan som är vald i rättningen har inget facit än (bara livefrågor)
 //   ready   { n, of } hur många lag som är klara
 //   over    tiden är ute på frågan som syns
+//   line    slajden som linjen "Rättningen börjar" ligger efter, eller -1. Slajderna efter den är avslutningen
 //
 // Svaret: { label, sub, act, d } där act och d blir knappens data-act och data-*. Utan act går den inte att trycka på.
 // { judge: true } betyder att knappen delas i Rätt och Fel.
@@ -24,7 +25,7 @@ const thing = r => r.solo ? 'frågan' : 'rundan'
 const ref = r => r.solo ? r.name.toLowerCase() : r.name
 
 export function nextStep(c) {
-  const { slides, rounds, qs, i, mode } = c
+  const { slides, rounds, qs, i, mode, line = -1 } = c
   const qsOf = r => qs.filter(q => q.r === r)
   const open = rounds.find(r => r.status === 'open')
   const closedQs = qs.filter(q => q.r.status === 'closed'), ended = rounds.length > 0 && rounds.every(r => r.status === 'closed')
@@ -32,6 +33,10 @@ export function nextStep(c) {
   const close = r => ({ label: `Stäng ${thing(r)}`, sub: c.over ? 'Tiden är ute' : c.live?.none && !c.live.sent ? 'Bara poäng, ingen fråga' : !c.ready?.of ? 'Lagens svar låses' : c.ready.n >= c.ready.of ? 'Alla lag är klara' : `${c.ready.n} av ${c.ready.of} lag är klara`, act: 'close', d: { r: r.id, now: 1 } })
   // Rakt till prispallen efter sista facit, så att ställningen inte avslöjar vinnaren. Den visas med knappen Ställning.
   const podium = { label: 'Visa prispallen', sub: 'Alla frågor är avslöjade', act: 'display', d: { m: 'podium' } }
+  const finished = { label: 'Kvällen är klar', sub: 'Tack för ikväll!' }
+  const first = line < 0 ? -1 : slides.findIndex((x, k) => k > line && x.kind === 'slide')   // avslutningens första slajd
+  const unseen = () => { const k = slides.findIndex(x => x.kind === 'question' && x.r?.status === 'draft')
+    return k < 0 ? null : { label: `Visa fråga ${slides[k].q?.nr ?? ''}`.trim(), sub: 'Den har inte visats än', act: 'slide', d: { n: k } } }
   const grade = () => { const q = closedQs.find(q => !q.done); return { label: qs.some(q => q.shown) ? 'Fortsätt rätta' : 'Börja rätta', sub: q ? `Fråga ${q.nr} av ${qs.length}` : '', act: 'view', d: { v: 'ratt' } } }
 
   // ---------- Rättningen ----------
@@ -64,7 +69,11 @@ export function nextStep(c) {
   const s = slides[i], later = r => slides.some((x, k) => k > i && x.kind === 'question' && x.r === r)
   if (mode !== 'slide') {
     if (mode === 'camera') return { label: 'Stäng kameran', sub: `Tillbaka till ${c.back}`, act: 'camback', d: {} }
-    if (mode === 'podium') return { label: 'Kvällen är klar', sub: 'Tack för ikväll!' }
+    if (mode === 'podium') {
+      if (first < 0) return finished
+      const n = Math.max(first, i)
+      return { label: 'Visa avslutningen', sub: slides[n].name || `Slajd ${n + 1}`, act: 'slide', d: { n } }
+    }
     if (allShown) return podium
     if (ended && ['grading', 'reveal'].includes(mode)) return grade()
     if (slides.length) return mode === 'lobby' && rounds.every(r => r.status === 'draft') && i === 0
@@ -96,14 +105,19 @@ export function nextStep(c) {
         : { label: 'Skicka frågan', sub: s.q.draft, act: 'lsend', d: { q: s.q.id } }
   }
   if (open && !later(open)) return close(open)
+  // Vid linjen börjar rättningen. En fråga som aldrig har visats går före, så att den inte missas.
+  if (line >= 0 && i >= line) {
+    if (ended && !allShown) return grade()
+    if (i === line && allShown) return podium
+    const q = i === line && !ended && unseen()
+    if (q) return q
+  }
   const n = slides[i + 1]
   if (n) return n.kind === 'question'
     ? { label: `Visa fråga ${n.q?.nr ?? ''}`.trim(), sub: n.type, act: 'slide', d: { n: i + 1 } }
     : { label: 'Nästa slajd', sub: n.kind === 'round' ? `Rundstart: ${n.name}` : n.name, act: 'slide', d: { n: i + 1 } }
-  if (allShown) return podium
+  if (allShown) return line >= 0 ? finished : podium
   if (ended) return grade()
   // Sista slajden, men någon fråga har aldrig visats
-  const k = slides.findIndex(x => x.kind === 'question' && x.r?.status === 'draft')
-  if (k >= 0) return { label: `Visa fråga ${slides[k].q?.nr ?? ''}`.trim(), sub: 'Den har inte visats än', act: 'slide', d: { n: k } }
-  return { label: 'Sista slajden', sub: '' }
+  return unseen() || { label: 'Sista slajden', sub: '' }
 }

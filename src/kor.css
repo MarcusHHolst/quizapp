@@ -150,6 +150,7 @@ body.kor .kmain .yes{background:#17744b;color:#fff}body.kor .kmain .no{backgroun
 body.kor .kth button{display:flex;gap:6px;align-items:baseline;width:100%;min-height:0!important;padding:7px 2px 2px;background:none!important;box-shadow:none!important;transform:none!important;filter:none!important;color:var(--mut);font-size:14px;text-align:left}
 .kth button::after{content:'';position:absolute;inset:0;border-radius:8px}
 .kth button b{color:var(--ink)}.kth button span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kth button small{font-size:13px}
+.kth.kline-after::before{content:'';position:absolute;top:0;bottom:4px;right:-8px;width:4px;border-radius:2px;background:var(--yel)}body.kor .kth .kgl{color:var(--ink);font-weight:700}
 .kth.now .kscreen{outline:3px solid var(--ink);outline-offset:2px}
 .kth.pick .kscreen{outline:3px solid var(--yel);outline-offset:2px}
 
