@@ -992,3 +992,49 @@ body.big .bonus .bto{font-size:4.6vw;font-weight:800;line-height:1.15;max-width:
 @keyframes bonusin{from{transform:scale(.5) translateY(6vh);opacity:0}to{transform:none;opacity:1}}
 @keyframes bonusbg{0%{opacity:0}5%,92%{opacity:1}100%{opacity:0}}
 @media(prefers-reduced-motion:reduce){.livemic,.bonus>*,.card.livenew{animation:none}}
+
+/* ---------- Flerval med bilder och flera rätta (src/mc.js) ---------- */
+/* Bokstaven i hörnet, likadan i mobilen, på slajden och i avslöjandet */
+.oimg b,.mcimg b,.mcth b{position:absolute;left:.35em;top:.35em;min-width:1.5em;height:1.5em;padding:0 .3em;border-radius:.4em;display:grid;place-items:center;background:#1a0d10;color:#fff;font-weight:800;line-height:1;font-style:normal}
+/* I mobilen */
+.opts.pics .opt.pic{padding:6px;gap:4px;align-items:stretch;justify-content:flex-start;text-align:center}
+.opts.pics:has(.opt:nth-child(7)){grid-template-columns:repeat(3,minmax(0,1fr))}
+.opt em{font-style:normal;overflow-wrap:anywhere}
+.oimg{position:relative;display:block;aspect-ratio:4/3;background:#fff;border-radius:8px;overflow:hidden;font-size:15px}
+.oimg img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
+.opts.pics .otxt{font-size:16px;line-height:1.2}
+.opts.pics .opt.pic>span{line-height:1.2}
+.opts:is(.pics,.multi) .opt{position:relative}
+.opts:is(.pics,.multi) .opt.sel::after{content:'✓';position:absolute;right:8px;top:8px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--grn);color:#fff;font-size:17px;font-weight:800;border:2px solid #fff}
+.opts.multi:not(.pics) .opt{padding-right:44px}
+/* Små bilder i facit och rättning */
+.mcth{position:relative;display:inline-block;width:64px;height:48px;flex:none;border-radius:7px;overflow:hidden;background:#fff;font-size:11px;vertical-align:middle}
+.mcth img{width:100%;height:100%;object-fit:contain;display:block}
+.mcchips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.mcchip{display:inline-flex;align-items:center;gap:7px;padding:4px 9px 4px 4px;border:2px solid var(--line);border-radius:10px;font-size:16px;font-weight:600}
+.mcchip>span:not(.mcth):first-child{padding-left:5px}
+.mcchip i{font-style:normal;font-weight:800}
+.mcchip.ok{border-color:#14894f}.mcchip.ok i{color:var(--grn)}
+.mcchip.no{border-color:#d3213f}.mcchip.no i{color:light-dark(#b0122e,#ff8a9d)}
+/* På slajden: storleken följer slajden (cqw) och textrutan den ligger i */
+.mcgrid{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:1.4cqw;width:100%;height:100%;text-align:center}
+.mccell{display:flex;flex-direction:column;min-height:0;min-width:0}
+.mcimg{position:relative;flex:1;min-height:0;border-radius:.9cqw;overflow:hidden;background:#fff;color:#1a0d10;font-size:2.1cqw}
+.mcimg img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.mcimg span{position:absolute;inset:0;display:grid;place-items:center;padding:1em .5em .3em;font-size:1.2em;font-weight:700;line-height:1.1;overflow-wrap:anywhere}
+.mcgrid p{margin:.25em 0 0;font-size:.62em;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Avslöjandet på storbilden */
+body.big .mcrev{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:1vw;margin:1vw 0 1.6vw;text-align:center}
+body.big .mcrev .mcimg{flex:none;aspect-ratio:4/3;max-height:24vh;border-radius:.8vw;font-size:1.6vw;border:.35vw solid transparent}
+body.big .mcrev p{margin:.4vw 0 0;font-size:1.5vw;line-height:1.15;color:#fff;overflow-wrap:anywhere}
+body.big .mcrev .mcimg i{position:absolute;right:.35vw;top:.35vw;width:2.6vw;height:2.6vw;border-radius:50%;display:grid;place-items:center;background:#14894f;color:#fff;font-style:normal;font-weight:800;font-size:1.7vw}
+body.big .mcrev .no{opacity:.4}
+body.big .mcrev .ok .mcimg{border-color:#22b573;box-shadow:0 0 1.6vw #22b57399}
+body.big .mcwho{min-height:2vw;margin-top:.5vw;font-size:1.7vw;display:flex;flex-wrap:wrap;justify-content:center;gap:.4vw}
+body.big .mcwho .flag{height:1.2em;width:auto;margin:0}
+body.big .mcrows .ra{padding:.5vw 1.5vw;margin:.5vw 0}
+body.big .anim .mcrev .no{animation:mcdim .6s .7s both}
+body.big .anim .mcrev .ok .mcimg{animation:mclit .6s .7s both}
+body.big .anim .mcrev .mcimg i,body.big .anim .mcwho{animation:pop .5s .9s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes mcdim{from{opacity:1}to{opacity:.4}}
+@keyframes mclit{from{border-color:transparent;box-shadow:none}to{border-color:#22b573;box-shadow:0 0 1.6vw #22b57399}}

@@ -3,6 +3,7 @@ import QRCode from 'qrcode'
 import { sb } from './supabase.js'
 import { esc, nice, toast, call } from './ui.js'
 import { suggest, fx, show, close, linesTxt, norm, lev, segMatch, isSeg, isOrd, isSld, isPin, isBrain, isBuzz, maxPoints, sldFmt } from './grade.js'
+import { isMulti, hasPics, chipsHTML, listTxt } from './mc.js'
 import { fullPoints, hasParts, isAllOrd, marksOf, marksPoints, nextMark, markCls, markSign, markWord, brainMissing } from './facit.js'
 import { fetchBuzz, listenBuzz, buzzInfo, fmtMs, buzzSuggest, buzzTextOk, SOUND_NAMES } from './buzz.js'
 import { pinBoardHTML, isIdle } from './qcards.js'
@@ -483,16 +484,16 @@ async function hostView(app, quizCode, user, device = null) {
   // En fråga med facit och alla lagens svar, de tveksamma först.
   function gradeBody(r, q) {
     const facit = S.facit[r.id]?.[q.id]
-    const mx = isBrain(q) ? maxPoints(q, facit) : q.kind === 'text' && !isPin(q) ? q.fields.length : 1, steps = []
+    const mx = isBrain(q) || isMulti(q) ? maxPoints(q, facit) : q.kind === 'text' && !isPin(q) ? q.fields.length : 1, steps = []
     for (let x = 0; x <= mx; x += 0.5) steps.push(x)   // en knapp per halvpoäng, bara vid högst 2 poäng. Fler tar all bredd från lagets svar, så då visas −½ och +½
     const nf = noFacit(q), locked = done(q) && !unlocked[q.id], big = layoutNow() !== 'desk'   // big = platta eller mobil: större knappar
-    const facitTxt = facit == null ? '?' : q.kind === 'mc' ? facit : isPin(q) ? `punkten på bilden (gröna ringen ${fx2(facit[2])} %, gula ${fx2(facit[3])} % av bredden)` : isSld(q) ? `${sldFmt(q.layout, facit[0])} (±${sldFmt(q.layout, facit[1], true)} hel poäng, ±${sldFmt(q.layout, facit[2], true)} halv)` : q.layout ? linesTxt(q.layout, facit, big ? '\n' : '  ') : facit.join(' · ')
+    const facitTxt = facit == null ? '?' : q.kind === 'mc' ? listTxt(facit) : isPin(q) ? `punkten på bilden (gröna ringen ${fx2(facit[2])} %, gula ${fx2(facit[3])} % av bredden)` : isSld(q) ? `${sldFmt(q.layout, facit[0])} (±${sldFmt(q.layout, facit[1], true)} hel poäng, ±${sldFmt(q.layout, facit[2], true)} halv)` : q.layout ? linesTxt(q.layout, facit, big ? '\n' : '  ') : facit.join(' · ')
     const why = S.teams.map(t => doubt(q, t, facit)), pick = (rows, on) => rows.filter((_, i) => !!why[i] === on)
     const groups = rows => { const a = pick(rows, true), b = pick(rows, false)
       return `${a.length ? `<h3 class="gh">Behöver dina ögon</h3>${a.map((x, i) => x.replace('class="gr', `data-why="${why.filter(Boolean)[i]}" class="gr hot`)).join('')}` : ''}
         ${b.length ? `<h3 class="gh">${nf ? 'Lagens svar' : a.length ? 'De här är självklara, redan ifyllda' : 'Allt är självklart och redan ifyllt'}</h3>${b.join('')}` : ''}` }
     const body = `
-      ${q.live && !locked ? liveFacitEdit(q) : `<p${big && facitTxt.includes('\n') ? ' class="flines"' : ''}>Facit: <b>${esc(facitTxt) || 'inget'}</b></p>`}
+      ${q.live && !locked ? liveFacitEdit(q) : hasPics(q) && facit ? `<div>Facit:${chipsHTML(q, [facit].flat())}</div>` : `<p${big && facitTxt.includes('\n') ? ' class="flines"' : ''}>Facit: <b>${esc(facitTxt) || 'inget'}</b></p>`}
       ${isPin(q) && facit ? `<div class="pingrade">${pinBoardHTML(q.layout, facit, S.teams.map(t => { const f = grade(t, q)?.final; return { label: t.name, x: f?.[0], y: f?.[1] } }))}</div>` : ''}
       ${groups(S.teams.map(t => {
         const g = grade(t, q), s = sugg(q, t, g, facit)
@@ -501,7 +502,7 @@ async function hostView(app, quizCode, user, device = null) {
         if (isSeg(q)) return segGrade(q, t, g, s, cur, mx, locked)
         if (isBrain(q)) return brainGrade(q, t, g, s, cur, mx, locked, facit || [])
         const parts = hasParts(q) && !isAllOrd(q) && g?.final?.some(x => String(x).trim())
-        return `<div class="gr"><div><b>${esc(t.name)}</b>${parts ? partGrade(q, t, g, facit, locked) : `<div>${esc(show(q, g?.final ?? null))}</div>`}
+        return `<div class="gr"><div><b>${esc(t.name)}</b>${parts ? partGrade(q, t, g, facit, locked) : q.layout?.mc && g?.final && facit ? chipsHTML(q, [g.final].flat(), facit) : `<div>${esc(show(q, g?.final ?? null))}</div>`}
             <small>${g?.graded ? 'Rättat' : nf ? 'Väntar på facit' : `Förslag: ${fx(s.points)} p`}${!nf && s.note && s.note !== 'Blankt' ? ' · ' + esc(s.note) : ''}</small></div>
           ${mx > 2 ? halfBtns(q, t, g, cur ?? s.points, mx, locked, true) : `<div class="pts">${steps.map(x => `<button class="${x === cur ? 'on' : ''}${!g?.graded && !nf && x === s.points ? ' sug' : ''}" data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${x}" aria-label="${fx(x)} poäng" ${locked ? 'disabled' : ''}>${fx(x)}</button>`).join('')}</div>`}</div>`
       }))}`
@@ -750,7 +751,7 @@ async function hostView(app, quizCode, user, device = null) {
     return text('Värdarna rättar', 'Snart avslöjas svaren')
   }
   const ranked = () => [...S.teams].sort((a, b) => total(b) - total(a))
-  const facitText = (q, facit, sep) => facit == null ? '' : q.kind === 'mc' ? facit : isPin(q) ? 'Punkten på bilden' : isSld(q) ? sldFmt(q.layout, facit[0]) : q.layout ? linesTxt(q.layout, facit, sep) : facit.join(sep)
+  const facitText = (q, facit, sep) => facit == null ? '' : q.kind === 'mc' ? listTxt(facit) : isPin(q) ? 'Punkten på bilden' : isSld(q) ? sldFmt(q.layout, facit[0]) : q.layout ? linesTxt(q.layout, facit, sep) : facit.join(sep)
 
   // ---------- Den gula knappen ----------
   const typeName = q => q.live ? 'Livefråga' : isBuzz(q) ? 'Snabbhetsfråga' : isBrain(q) ? 'Kasta in' : isSeg(q) ? 'Segment' : isOrd(q) ? 'Ordning' : isSld(q) ? 'Reglage' : isPin(q) ? 'Fäst svar' : q.kind === 'mc' ? 'Flerval' : 'Skriv svaret'

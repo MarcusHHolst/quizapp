@@ -3,6 +3,7 @@ import { sb } from './supabase.js'
 import { esc, toast, call } from './ui.js'
 import { parse, toSave } from './quizformat.js'
 import { stripNo as strip, isSolo } from './numbers.js'
+import { MC_MAX, listTxt } from './mc.js'
 
 const blankText = () => ({ kind: 'text', label: '', fields: ['Svar'], facit: [''], options: [] })
 const blankMc = () => ({ kind: 'mc', label: '', fields: [], facit: '', options: ['', '', ''] })
@@ -62,7 +63,11 @@ export function issues(rounds) {
         const opts = q.options.map(o => o.trim()).filter(Boolean)
         if (opts.length < 2) bad(`minst 2 alternativ`)
         if (new Set(opts.map(o => o.toLowerCase())).size !== opts.length) bad(`två alternativ är likadana`)
-        if (!q.facit || !opts.includes(q.facit.trim())) bad(`välj vilket alternativ som är rätt`)
+        const m = q.layout?.mc
+        if (m?.multi) {
+          if (!q.facit.length) bad(`markera vilka alternativ som är rätt`)
+          else if (m.all && m.pick && m.pick < q.facit.length) bad(`laget får bara välja ${m.pick}, men ${q.facit.length} är rätt och allt måste vara rätt`)
+        } else if (!q.facit || !opts.includes(q.facit.trim())) bad(`välj vilket alternativ som är rätt`)
       }
     })
   })
@@ -73,7 +78,7 @@ export const check = rounds => issues(rounds).map(e => e.text)
 // Rensa tomma flervalsalternativ innan det sparas
 export const clean = rounds => rounds.map(r => ({
   title: r.title.trim(),
-  questions: r.questions.map(q => q.kind === 'mc'
+  questions: r.questions.map(q => q.kind === 'mc' && q.layout?.mc ? { ...q, label: q.label.trim() } : q.kind === 'mc'
     ? { ...q, label: q.label.trim(), options: q.options.map(o => o.trim()).filter(Boolean), facit: q.facit.trim() }
     : { ...q, label: q.label.trim(), fields: q.fields.map(f => f.trim()), facit: q.layout?.slider || q.layout?.pin ? [...q.facit] : q.facit.map(f => f.trim()) })
 }))
@@ -85,7 +90,7 @@ export async function editorView(app, quiz) {
   const draftKey = `quiz-utkast2-${quiz.id}`
   const fromDb = src.map(r => ({ title: r.title, questions: r.questions.map(q => ({
     kind: q.kind, label: strip(q.label), fields: [...q.fields], options: [...q.options],
-    facit: q.kind === 'mc' ? q.facit : [...q.facit], ...(q.layout ? { layout: q.layout } : {}), ...(q.live ? { live: q.live } : {}) })) }))
+    facit: q.kind === 'mc' && !Array.isArray(q.facit) ? q.facit : [...q.facit], ...(q.layout ? { layout: q.layout } : {}), ...(q.live ? { live: q.live } : {}) })) }))
   const savedJson = JSON.stringify(fromDb)
   let rounds
   try { rounds = JSON.parse(localStorage.getItem(draftKey)) } catch {}
@@ -145,12 +150,13 @@ export async function editorView(app, quiz) {
             <input class="facit" ${at} data-f="facit" data-k="${k}" value="${esc(q.facit[k])}" placeholder="Rätt svar${q.fields.length > 1 && f ? ` (${esc(f)})` : ''}" aria-label="Rätt svar" ${dis}>
             ${q.fields.length > 1 && !started ? `<button class="ico" data-a="fdel" ${at} data-k="${k}" aria-label="Ta bort fältet">✕</button>` : ''}</div>`).join('')}</div>
           ${q.fields.length < 4 && !started ? `<button class="link" data-a="fadd" ${at}>+ Ett svarsfält till${q.fields.length === 1 ? ' (t.ex. låt och artist)' : ''}</button>` : ''}`
+      : q.layout?.mc ? `<p class="mut">${q.options.map(esc).join(', ')}. Rätt: <b>${esc(listTxt(q.facit))}</b>. Frågan har bilder eller flera rätta svar och ändras i presentationen.</p>`
       : `<div class="flist">${q.options.map((o, k) => `<div class="frow">
             <input type="radio" name="right-${i}-${j}" ${at} data-f="right" data-k="${k}" ${o.trim() && o.trim() === q.facit.trim() ? 'checked' : ''} aria-label="Rätt svar" ${dis}>
             <input ${at} data-f="opt" data-k="${k}" value="${esc(o)}" placeholder="Alternativ ${k + 1}" aria-label="Alternativ ${k + 1}" ${dis}>
             ${q.options.length > 2 && !started ? `<button class="ico" data-a="odel" ${at} data-k="${k}" aria-label="Ta bort alternativet">✕</button>` : ''}</div>`).join('')}</div>
           <p class="mut hint">Klicka i rundeln framför det rätta svaret.</p>
-          ${q.options.length < 6 && !started ? `<button class="link" data-a="oadd" ${at}>+ Ett alternativ till</button>` : ''}`
+          ${q.options.length < MC_MAX && !started ? `<button class="link" data-a="oadd" ${at}>+ Ett alternativ till</button>` : ''}`
     return `<div class="eq">
       <div class="eqhead"><b>Fråga ${rounds.slice(0, i).reduce((s, r) => s + r.questions.length, 0) + j + 1}</b>
         <div class="seg">${started ? `<span class="mut">${q.kind === 'mc' ? 'Flerval' : 'Fritext'}</span>` : `

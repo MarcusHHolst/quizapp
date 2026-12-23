@@ -4,6 +4,7 @@ import { sb, ensurePlayer } from './supabase.js'
 import { esc, nice, toast, call, qlabel, vibb } from './ui.js'
 import { numberQuestions, revealedQuestion, findRevealed, stripNo } from './numbers.js'
 import { fx, linesTxt, isOrd, isSld, isPin, isBrain, isBuzz, brainBonus, norm, sldFmt } from './grade.js'
+import { isMulti, ballot, multiTally, listTxt, chipsHTML, hasPics } from './mc.js'
 import { answerHTML, fullPoints } from './facit.js'
 import { fetchBuzz, listenBuzz, buzzInfo, fmtMs } from './buzz.js'
 import { showSlideIn, liveSlide, slideExtra } from './slides.js'
@@ -13,7 +14,7 @@ import { fetchTimers, timerState, secsLeft, fmtSecs } from './timer.js'
 import { reactionBar } from './reactions.js'
 import { installCard, installLink } from './install.js'
 import './lag.css'
-import { cardHTML, isIdle, pinEdge, PIN_EDGES, optsHTML, ordHTML, sldHTML, pinHTML, sldSnap, MEMBER_COLORS, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML, leverHTML, queueHTML } from './qcards.js'
+import { cardHTML, isIdle, pinEdge, PIN_EDGES, drawOpts, ordHTML, sldHTML, pinHTML, sldSnap, MEMBER_COLORS, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML, leverHTML, queueHTML } from './qcards.js'
 
 // Telefonen kommer ihåg vilket lag den är med i, så att man hamnar rätt även om fliken stängs,
 // sidan laddas om eller man öppnar Quizahoy från hemskärmen.
@@ -636,9 +637,36 @@ function teamView(app, me, user) {
     if (!isIdle(q)) { $(`c-${q.id}`).classList.add('livenew'); vibb(); if (S.focus !== q.id) S.want = q.id }
   }
 
+  // När flera kan vara rätt trycker man ofta flera gånger på raken. Den egna markeringen här gäller därför tills
+  // databasen har kommit ikapp, annars kan ett gammalt svar som kommer fram sent ta bort det senaste trycket.
+  const ballots = {}   // fråga -> { want: [val], busy, t }
+  const mineOn = q => ballots[q.id]?.want
+  function votesOf(q) {
+    const vs = S.votes.filter(v => v.question_id === q.id), own = mineOn(q)
+    if (!own) return vs
+    const was = vs.find(v => v.member_id === me.member_id), rest = vs.filter(v => v !== was)
+    return own.length ? [...rest, { question_id: q.id, member_id: me.member_id, choice: JSON.stringify(own), voted_at: was?.voted_at || new Date().toISOString() }] : rest
+  }
+  const myPicks = q => mineOn(q) || ballot(S.votes.find(v => v.question_id === q.id && v.member_id === me.member_id)?.choice ?? '[]')
+  async function toggleVote(q, o) {
+    const now = myPicks(q), max = q.layout.mc.pick, on = now.includes(o)
+    if (!on && max > 1 && now.length >= max) return toast(`Välj ${max}. Ta bort ett val först.`)
+    const want = on ? now.filter(x => x !== o) : max === 1 ? [o] : [...now, o], b = ballots[q.id] ??= {}
+    b.want = want; clearTimeout(b.t); updateAll()
+    if (b.busy) return   // den som skickar tar med det senaste
+    b.busy = true
+    try {
+      for (let sent; sent !== b.want;) { sent = b.want; await call('cast_votes', { p_question: q.id, p_choices: sent }) }
+      b.busy = false
+      const done = b.want
+      b.t = setTimeout(async () => { await loadPlay().catch(() => {}); if (!b.busy && b.want === done) delete ballots[q.id]; updateAll() }, 2500)
+    } catch { delete ballots[q.id]; await loadPlay(); updateAll() }
+  }
+
   // Räkna ut lagets flervalssvar på samma sätt som databasen gör när rundan stängs
   function mcResult(q) {
-    const vs = S.votes.filter(v => v.question_id === q.id)
+    const vs = votesOf(q)
+    if (isMulti(q)) { const x = multiTally(q, vs, captainId(), active()[1]?.id); return { ...x, ans: x.ans.length ? x.ans : null, vs } }
     const c = {}
     vs.forEach(v => { c[v.choice] ??= { n: 0, first: v.voted_at }; c[v.choice].n++; if (v.voted_at < c[v.choice].first) c[v.choice].first = v.voted_at })
     const max = Math.max(0, ...Object.values(c).map(x => x.n))
@@ -746,7 +774,7 @@ function teamView(app, me, user) {
       const q = findRevealed(S.questions, d), row = (d.rows || []).find(x => x.team === S.team.name)
       const max = fullPoints(d), pts = row?.points == null ? null : Number(row.points)
       if (q && pts != null) {
-        revealed[q.id] = { points: pts, max, final: row.final, marks: row.marks, d: { kind: d.kind, fields: d.fields, layout: d.layout, facit: d.facit } }
+        revealed[q.id] = { points: pts, max, final: row.final, marks: row.marks, d: { kind: d.kind, fields: d.fields, layout: d.layout, facit: d.facit, options: d.options } }
         try { localStorage.setItem(`avslojat-${me.team_id}`, JSON.stringify(revealed)) } catch {}
       }
       color = pts == null ? '' : pts >= max ? 'right' : pts > 0 ? 'half' : 'wrong'
@@ -780,17 +808,17 @@ function teamView(app, me, user) {
   app.addEventListener('toggle', e => { const n = e.target.dataset?.n; if (n) (S.folds ??= {})[n] = e.target.open }, true)
 
   function closedAnswer(q) {
-    let txt = 'Blankt'
+    let txt = 'Blankt', pics = ''
     if (isBuzz(q) && q.layout.buzz.mode !== 'write') {
       const B = buzzInfo(S.buzz, q.id), m = B.queue.find(x => x.team_id === me.team_id), i = B.queue.indexOf(m) + 1
       txt = m ? `⚡ Drog som ${nth(i)} (${fmtMs(m.ms)})${m.result === 'right' ? ' · Rätt!' : m.result === 'wrong' ? ' · Fel' : ''}` : 'Drog inte i spaken'
     }
     else if (isSld(q) || isPin(q)) { const v = sldFinal(q); if (v != null) txt = isPin(q) ? '📍 Nålen är satt' : sldFmt(q.layout, v[0]) }
     else if (q.kind === 'text') { const v = S.answers[q.id]?.vals || []; if (v.some(x => x.trim())) txt = q.layout ? linesTxt(q.layout, v, ' · ') : q.fields.map((f, k) => `${f}: ${v[k] || '–'}`).join(' · ') }
-    else { const res = mcResult(q); if (res.ans) txt = res.ans }
+    else { const res = mcResult(q), a = S.answers[q.id], v = a?.locked_at ? isMulti(q) ? a.vals : a.vals?.[0] : res.ans; if (v?.length) { txt = listTxt(v); if (hasPics(q)) pics = chipsHTML(q, [v].flat()) } }
     const rv = revealed[q.id]
     const cls = !rv ? '' : rv.points >= rv.max ? ' c-right' : rv.points > 0 ? ' c-half' : ' c-wrong'
-    return `<div class="card${cls}"><div class="ql">${esc(qlabel(q))}</div>${rv?.d ? answerHTML(rv.d, rv.final, rv.points, rv.marks, true) : `<div>${esc(txt)}</div>`}${rv ? `<div class="cpts">${fx(rv.points)} p</div>` : ''}</div>`
+    return `<div class="card${cls}"><div class="ql">${esc(qlabel(q))}</div>${rv?.d ? answerHTML(rv.d, rv.final, rv.points, rv.marks, true) : pics || `<div>${esc(txt)}</div>`}${rv ? `<div class="cpts">${fx(rv.points)} p</div>` : ''}</div>`
   }
 
   // Kaptenens veto låser direkt, men går att ångra i några sekunder
@@ -876,17 +904,23 @@ function teamView(app, me, user) {
     }
     // Flerval
     if (a.locked_at) {   // tiden tog slut och lagets svar låstes
-      $(`o-${q.id}`).innerHTML = optsHTML(q, S.votes.filter(v => v.question_id === q.id), a.vals?.[0], nameOf)
+      drawOpts($(`o-${q.id}`), q, S.votes.filter(v => v.question_id === q.id), isMulti(q) ? a.vals || [] : a.vals?.[0], nameOf)
       $(`o-${q.id}`).classList.add('locked')
-      put(st, `<span class="lockd">✓ Låst: ${a.vals?.[0] ? esc(a.vals[0]) : 'blankt'} (${esc(a.locked_reason)})</span>`); put(bt, ''); return
+      put(st, `<span class="lockd">✓ Låst: ${a.vals?.[0] ? esc(listTxt(a.vals)) : 'blankt'} (${esc(a.locked_reason)})</span>`); put(bt, ''); return
     }
     $(`o-${q.id}`).classList.remove('locked')
     const res = mcResult(q)
-    const mine = res.vs.find(v => v.member_id === me.member_id)?.choice
-    $(`o-${q.id}`).innerHTML = optsHTML(q, res.vs, mine, nameOf)
+    const mine = isMulti(q) ? myPicks(q) : res.vs.find(v => v.member_id === me.member_id)?.choice
+    drawOpts($(`o-${q.id}`), q, res.vs, mine, nameOf)
     const cap = esc(nameOf(captainId()))
     if (!res.ans) { put(st, EMPTY_MC); put(bt, ''); return }
     const w = waitText(res.vs.map(v => v.member_id), 'röstat')
+    if (isMulti(q)) {
+      // Lika många för som emot: kaptenens markering gäller, så där behövs ingen extra knapp
+      const who = res.lead === me.member_id ? 'dina markeringar' : `${esc(nameOf(res.lead))}s markeringar`
+      const tie = res.split ? `Ni är oense, så just nu gäller ${who}. ` : res.ties.length ? `Det står lika om ${res.ties.map(esc).join(' och ')}, så där gäller ${who}. ` : ''
+      put(st, `<span class="lockd">Lagets svar just nu: ${esc(listTxt(res.ans))}</span>${tie}${w}`); put(bt, ''); return
+    }
     if (!res.tied) { put(st, `<span class="lockd">Lagets svar just nu: ${esc(res.ans)}</span>${w}`); put(bt, ''); return }
     put(st, res.open
       ? `<b>Ni står lika mellan ${res.tied.map(esc).join(' och ')}.</b> ${isCap ? 'Du är kapten och avgör:' : `Kaptenen ${cap} avgör.`}`
@@ -1165,6 +1199,8 @@ function teamView(app, me, user) {
     if (b.dataset.act === 'bdel') { brainRemove(q, b.dataset.t); return }
     if (b.dataset.act === 'pull') { pull(q); return }   // tangentbordet (fingret tas av pointerdown ovan)
     if (b.dataset.act === 'up' || b.dataset.act === 'down') { const i = +b.dataset.i; ordSet(q, move(ordCur(q), i, i + (b.dataset.act === 'up' ? -1 : 1))); return }
+    // Flera kan vara rätt: går att trycka hur snabbt som helst, så knappen låses inte medan rösten sparas
+    if (b.dataset.act === 'vote' && isMulti(q)) { toggleVote(q, q.options[+b.dataset.i]); return }
     b.disabled = true
     try {
       // Ordning som ingen har rört än: spara listan som den står innan den godkänns

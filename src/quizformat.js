@@ -12,6 +12,7 @@
 // Tomma rader och rader som börjar med // hoppas över.
 
 import { stripNo, isSolo, soloTitle } from './numbers.js'
+import { MC_MAX } from './mc.js'
 
 export const EXAMPLE = `# Runda 1: Musikintro
 Låt och artist? = [Låt] Dancing Queen | [Artist] ABBA
@@ -46,7 +47,7 @@ export function parse(text) {
       const right = opts.filter(o => o.startsWith('*'))
       const options = opts.map(o => o.replace(/^\*\s*/, ''))
       if (right.length !== 1) { errors.push({ line: ln, msg: 'Flerval: markera exakt ett rätt alternativ med *' }); return }
-      if (options.length < 2 || options.length > 6) { errors.push({ line: ln, msg: 'Flerval behöver 2–6 alternativ' }); return }
+      if (options.length < 2 || options.length > MC_MAX) { errors.push({ line: ln, msg: `Flerval behöver 2–${MC_MAX} alternativ` }); return }
       if (new Set(options.map(o => o.toLowerCase())).size !== options.length) { errors.push({ line: ln, msg: 'Två alternativ är likadana' }); return }
       cur.questions.push({ kind: 'mc', label, fields: [], options, facit: right[0].replace(/^\*\s*/, ''), line: ln })
       return
@@ -73,7 +74,7 @@ export function parse(text) {
 export function toText(rounds) {
   return rounds.map(r => `# ${r.title}\n` + r.questions.map(q => {
     const label = stripNo(q.label)
-    if (q.kind === 'mc') return `${label} = ${q.options.map(o => (o === q.facit ? '*' : '') + o).join(' / ')}`
+    if (q.kind === 'mc') return `${label} = ${q.options.map(o => ([q.facit].flat().includes(o) ? '*' : '') + o).join(' / ')}`
     const one = q.fields.length === 1 && q.fields[0] === 'Svar'
     return `${label} = ${q.fields.map((f, k) => one ? q.facit[k] : `[${f}] ${q.facit[k]}`).join(' | ')}`
   }).join('\n')).join('\n\n') + '\n'

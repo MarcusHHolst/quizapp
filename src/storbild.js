@@ -5,6 +5,8 @@ import { sb } from './supabase.js'
 import { esc } from './ui.js'
 import { fx, lines, sldFmt, brainMatch, brainBonus } from './grade.js'
 import { pinBoardHTML } from './qcards.js'
+import { fullPoints } from './facit.js'
+import { isMulti, revealRow } from './mc.js'
 import { flagSVG } from './flag.js'
 import { showSlideIn, activateVideos, controlVideo, setVideoVolume, liveSlide } from './slides.js'
 import { createPlayer, stepOf } from './anim.js'
@@ -179,6 +181,14 @@ export async function bigScreen(app, quizCode) {
       ${d.rows.map(r => `<div class="brow"><span>${tf(r.team, 'fstat wave')}${esc(r.team)}</span><span class="dots">${(r.states || []).map(s => `<i class="${s}"></i>`).join('')}</span></div>`).join('')}`
     if (d.mode === 'grading') return `<div class="bl"><div><h1>Värdarna rättar</h1><p class="sub">Snart avslöjas svaren</p></div></div>`
     if (d.mode === 'reveal') {
+      // Flerval med bilder eller flera rätta: alla alternativ på rad, de rätta tänds och flaggorna visar vilka lag som valde vad
+      if (d.layout?.mc && d.options) {
+        const pts = r => r.points == null ? null : Number(r.points), full = fullPoints(d), multi = isMulti(d), chose = r => [r.final ?? []].flat()
+        const cls = p => p == null ? '' : p >= full ? 'right' : p > 0 ? 'half' : 'wrong'
+        return `<p class="sub">${esc(qtitle(d))}</p>${revealRow(d, o => d.rows.filter(r => chose(r).includes(o)).map(r => tf(r.team, 'fchip')).join(''))}
+          <div class="mcrows">${d.rows.map((r, i) => { const p = pts(r), a = chose(r)
+            return `<div class="ra ${cls(p)}" style="animation-delay:${1.6 + i * 0.6}s"><b>${tf(r.team)}${esc(r.team)}</b><span>${!a.length ? 'Blankt' : multi ? `${a.filter(o => d.facit.includes(o)).length} av ${d.facit.length} rätt` : esc(a[0])}</span><b>${p == null ? '' : (p >= full ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}</div>`
+      }
       const max = d.kind === 'mc' ? 1 : (d.fields || []).length || 1
       // Fäst svar: bilden med ringarna och lagens nålar
       if (d.layout?.pin) {

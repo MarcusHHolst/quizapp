@@ -42,6 +42,10 @@ Var rättningen börjar väljer ni i redigeraren: högerklicka på en slajd i li
 
 Hur många som får vara med i varje lag väljer ni per quiz under Meny i Kör quiz (1 till 10, från början 5). Sänks gränsen får alla som redan är med vara kvar. Databasen håller gränsen, se `supabase/migrations/038_max_per_lag.sql`.
 
+## Flervalsfrågor med bilder och flera rätta
+
+Ett alternativ kan vara text, en bild eller båda, upp till åtta per fråga. Släpp bilder direkt på raderna i redigeraren eller välj ur biblioteket. **Flera kan vara rätt** ger 1 poäng per rätt val och aldrig minus. Ni väljer själva hur många laget får markera, och med **Allt måste vara rätt för att ge poäng** blir det full pott eller noll. Ett alternativ räknas som lagets svar när mer än hälften har markerat det, och står det lika avgör kaptenen. En bild utan text heter Bild A, Bild B och så vidare, så att varken namnet eller filen avslöjar svaret. Koden som delas av alla vyer finns i `src/mc.js` och databasdelen i `supabase/migrations/039_bildsvar_och_flera_ratt.sql`. Den måste köras innan koden publiceras.
+
 ## Mina quiz
 
 Startsidan för värdarna (`/?vard`). Överst ligger nästa quiz, och resten går att sortera i mappar och undermappar. En kväll räknas till klockan sex morgonen efter, sedan tonas quizet ner. Allt i högerklicksmenyn finns också under de tre prickarna, så att det fungerar på platta. Sidan finns i `src/gallery.js`, mapparna och menyn som delas med mediebiblioteket i `src/folders.js` och databasdelen i `supabase/migrations/036_mappar_for_quizen.sql`. En flytt ändrar aldrig själva quizet.
