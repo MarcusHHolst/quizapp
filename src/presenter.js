@@ -390,7 +390,8 @@ export async function presenterView(app, quiz, user) {
       const fitSeg = all => `<div class="seg">${[['contain', all], ['cover', 'Fyll rutan']].map(([v, l]) => `<button class="${(it.fit === 'cover') === (v === 'cover') ? 'on' : ''}" data-a="fit" data-v="${v}">${l}</button>`).join('')}</div>`
       if (it?.type === 'image' && !it.crop && !it.mask) h += `<section><h3>I rutan</h3>${fitSeg('Hela bilden')}</section>`
       if (it?.type === 'video') h += `<section><h3>Storlek</h3><button class="b" data-a="fillslide" ${fillsSlide(it) ? 'disabled' : ''}>Fyll${fillsSlide(it) ? 'er' : ''} hela slajden</button>${hasEdges(it) ? fitSeg('Hela videon') : ''}<p class="mut">${it.embed ? { youtube: 'YouTube', vimeo: 'Vimeo' }[it.embed.p] : 'Egen fil'}. Styrs från Kör quiz.</p></section>
-        <section><h3>Uppspelning</h3><label class="chk"><input type="checkbox" data-autoplay ${it.autoplay ? 'checked' : ''}> Starta av sig själv när slajden visas</label></section>`
+        <section><h3>Uppspelning</h3><label class="chk"><input type="checkbox" data-autoplay ${it.autoplay ? 'checked' : ''}> Starta av sig själv när slajden visas</label>
+          <label class="chk"><input type="checkbox" data-loop ${it.loop ? 'checked' : ''}> Spela om och om igen</label>${it.loop && it.embed?.p === 'youtube' ? '<p class="mut">YouTube kan blinka till mellan varven. En egen fil loopar mjukast.</p>' : ''}</section>`
       if (it?.type === 'text') h += `<section><h3>Ruta bakom texten</h3>${colorPop({ key: 'fill', label: it.fill ? 'Byt färg' : 'Lägg till', of: it, fallback: '#1a0d10', open: pop === 'c-fill', stop, none: it.fill ? 'Ta bort rutan' : '', colors })}</section>`
       if (it && it.type !== 'video') h += `<section><h3>${line ? 'Linjen' : 'Kant'}</h3><div class="ro">${widthRow(it.borderW, line)}${colorPop({ key: 'border', label: 'Färg', of: it.borderW ? it : {}, open: pop === 'c-border', colors })}</div></section>`
       h += `<section><h3>Effekter</h3>${it && !line ? slider('rot', 'Rotation', -180, 180, 1, Math.round(a.rot || 0), '°') : ''}${slider('op', 'Synlighet', 5, 100, 5, op, '%')}<label class="chk"><input type="checkbox" data-fx="shadow" ${a.shadow ? 'checked' : ''}> Skugga</label></section>`
@@ -1056,6 +1057,7 @@ export async function presenterView(app, quiz, user) {
     if (ed && el.dataset.fx) endWrite(false)
     if (el.dataset.fx) return edit(() => { for (const it of free()) if (el.checked) it.shadow = true; else delete it.shadow }, 'stage')
     if (el.dataset.autoplay != null) return edit(() => { const it = item(); if (it) it.autoplay = el.checked }, 'stage')
+    if (el.dataset.loop != null) return edit(() => { const it = item(); if (it) { if (el.checked) it.loop = true; else delete it.loop } }, 'stage')
     if (['range', 'checkbox'].includes(el.type)) el.blur()   // så att piltangenterna och Delete gäller slajden igen
   })
   for (const root of tools) root.addEventListener('keydown', e => {
