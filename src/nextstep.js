@@ -24,6 +24,22 @@
 const thing = r => r.solo ? 'frågan' : 'rundan'
 const ref = r => r.solo ? r.name.toLowerCase() : r.name
 
+// Frågan som rättningen öppnas på. Mitt i quizet: den ni är på, eller den senaste om slajden inte har någon fråga.
+// När rättningen börjar på slutet: den första som inte är rättad, sedan den första som inte är avslöjad.
+export function gradeStart({ slides, i, qs, rounds, mode, line = -1 }) {
+  const ended = rounds.length > 0 && rounds.every(r => r.status === 'closed')
+  const atLine = mode === 'slide' && line >= 0 && i >= line && !rounds.some(r => r.status === 'open')
+  const closed = qs.filter(q => q.r.status === 'closed')
+  const first = (ended || atLine) && closed.find(q => q.left) || ended && closed.find(q => !q.done)
+  if (first) return first
+  const here = slides.slice(0, i + 1).map(s => s.q).filter(q => q && q.r.status !== 'draft').pop()
+  return here || (slides.some(s => s.q) ? null : qs.find(q => q.r.status === 'open') || closed.at(-1)) || qs[0] || null
+}
+
+// Finns det en tidigare fråga som är rättad men inte avslöjad? Då väntar avslöjandet tills allt är rättat,
+// så att lagen får se facit i rätt ordning.
+export const heldBack = (qs, q) => qs.slice(0, Math.max(0, qs.indexOf(q))).some(x => x.r.status === 'closed' && !x.left && !x.done)
+
 export function nextStep(c) {
   const { slides, rounds, qs, i, mode, line = -1 } = c
   const qsOf = r => qs.filter(q => q.r === r)
@@ -37,18 +53,23 @@ export function nextStep(c) {
   const first = line < 0 ? -1 : slides.findIndex((x, k) => k > line && x.kind === 'slide')   // avslutningens första slajd
   const unseen = () => { const k = slides.findIndex(x => x.kind === 'question' && x.r?.status === 'draft')
     return k < 0 ? null : { label: `Visa fråga ${slides[k].q?.nr ?? ''}`.trim(), sub: 'Den har inte visats än', act: 'slide', d: { n: k } } }
-  const grade = () => { const q = closedQs.find(q => !q.done); return { label: qs.some(q => q.shown) ? 'Fortsätt rätta' : 'Börja rätta', sub: q ? `Fråga ${q.nr} av ${qs.length}` : '', act: 'view', d: { v: 'ratt' } } }
+  const grade = () => { const q = closedQs.find(q => q.left) || closedQs.find(q => !q.done); return { label: qs.some(q => q.shown) ? 'Fortsätt rätta' : 'Börja rätta', sub: q ? `Fråga ${q.nr} av ${qs.length}` : '', act: 'view', d: { v: 'ratt' } } }
 
   // ---------- Rättningen ----------
   if (c.view === 'ratt') {
     const back = sub => ({ label: 'Tillbaka till scenen', sub, act: 'view', d: { v: 'scen' } })
     if (!closedQs.length) return back('Inget att rätta än')
     if (c.nofacit) return { label: 'Skriv facit först', sub: 'Eller sätt poängen själv' }
-    const q = qs.find(q => q.id === c.sel), go = q => ({ label: `Rätta fråga ${q.nr}`, sub: q.label, act: 'gsel', d: { q: q.id } })
+    const q = qs.find(q => q.id === c.sel), go = (q, sub = q.label) => ({ label: `${q.left ? 'Rätta' : 'Gå till'} fråga ${q.nr}`, sub, act: 'gsel', d: { q: q.id } })
     if (!ended) {   // kvällen pågår: rätta utan att något syns för lagen
       if (q?.r.status === 'closed' && q.left) return { label: 'Godkänn poängen', sub: 'Storbilden ändras inte', act: 'accept', d: { q: q.id, r: q.r.id } }
       const n = closedQs.find(q => q.left)
       return n ? go(n) : back('Allt hittills är rättat')
+    }
+    if (q && !q.done && heldBack(qs, q)) {
+      if (q.left) return { label: 'Godkänn poängen', sub: 'Avslöjas sedan, i tur och ordning', act: 'accept', d: { q: q.id, r: q.r.id } }
+      const n = qs.slice(qs.indexOf(q) + 1).find(q => q.left) || qs.find(q => q.left)
+      return n ? go(n) : go(qs.find(q => !q.done), 'Allt är rättat, dags att avslöja')
     }
     if (q && !q.done) return {
       label: q.left ? 'Godkänn och avslöja' : 'Avslöja',
