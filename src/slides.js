@@ -108,7 +108,10 @@ function itemHTML(it, i) {
     // Överallt utom på storbilden visas videon som en stillbild med en liten play-symbol
     const poster = url(it.poster) || (it.embed?.p === 'youtube' && /^[\w-]{6,20}$/.test(it.embed.id) ? `https://i.ytimg.com/vi/${it.embed.id}/hqdefault.jpg` : '')
     const tag = it.embed ? { youtube: 'YouTube', vimeo: 'Vimeo' }[it.embed.p] || 'Video' : 'Video'
-    return `<div class="si st-vid" data-i="${i}" style="${pos}${fxCSS(it)}">${poster ? `<img src="${esc(poster)}" style="object-fit:${it.fit === 'cover' ? 'cover' : 'contain'}" alt="" draggable="false">` : `<span class="vtag">${tag}</span>`}<span class="vplay" aria-hidden="true">▶</span></div>`
+    // YouTubes stillbild har svarta kanter inbakade uppe och nere, så den klipps till 16:9 precis som videon på storbilden
+    const fit = it.fit === 'cover' ? 'cover' : 'contain', wide = it.embed && !url(it.poster)
+    const img = poster && `<img src="${esc(poster)}" style="object-fit:${wide ? 'cover' : fit}" alt="" draggable="false">`
+    return `<div class="si st-vid" data-i="${i}" style="${pos}${fxCSS(it)}">${poster ? (wide ? `<div class="v169 ${fit}">${img}</div>` : img) : `<span class="vtag">${tag}</span>`}<span class="vplay" aria-hidden="true">▶</span></div>`
   }
   if (it.type === 'image') {
     const src = url(it.src), mask = isShape(it.mask) && it.mask !== 'line' ? it.mask : '', bw = color(it.border, '') ? num(it.borderW) * 1.6 : 0
@@ -384,11 +387,12 @@ export const videoUrls = deck => [...new Set((deck?.slides || []).flatMap(s => (
 export function activateVideos(stage, slide, cache = new Map(), start = false, vol = 1) {
   stage?.querySelectorAll('.st-vid').forEach(el => {
     const it = slide.items[+el.dataset.i]; if (!it) return
-    const fit = it.fit === 'cover' ? 'cover' : 'contain', auto = start && it.autoplay ? 1 : 0
+    // En spelare från YouTube eller Vimeo går inte att beskära inifrån. Med "Fyll rutan" görs den större än rutan och kanterna klipps.
+    const fit = it.fit === 'cover' ? 'cover' : 'contain', player = f => fit === 'cover' ? `<div class="v169 cover">${f}</div>` : f, auto = start && it.autoplay ? 1 : 0
     if (it.embed?.p === 'youtube' && /^[\w-]{6,20}$/.test(it.embed.id))
-      el.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${it.embed.id}?enablejsapi=1&controls=0&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&autoplay=${auto}&origin=${encodeURIComponent(location.origin)}" allow="autoplay; encrypted-media; fullscreen" title="Video"></iframe>`
+      el.innerHTML = player(`<iframe src="https://www.youtube-nocookie.com/embed/${it.embed.id}?enablejsapi=1&controls=0&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&autoplay=${auto}&origin=${encodeURIComponent(location.origin)}" allow="autoplay; encrypted-media; fullscreen" title="Video"></iframe>`)
     else if (it.embed?.p === 'vimeo' && /^\d+$/.test(it.embed.id))
-      el.innerHTML = `<iframe src="https://player.vimeo.com/video/${it.embed.id}?controls=0&dnt=1&title=0&byline=0&portrait=0&autoplay=${auto}" allow="autoplay; fullscreen" title="Video"></iframe>`
+      el.innerHTML = player(`<iframe src="https://player.vimeo.com/video/${it.embed.id}?controls=0&dnt=1&title=0&byline=0&portrait=0&autoplay=${auto}" allow="autoplay; fullscreen" title="Video"></iframe>`)
     else if (url(it.src)) {
       el.innerHTML = `<video playsinline preload="auto" style="object-fit:${fit}" ${url(it.poster) ? `poster="${esc(it.poster)}"` : ''}></video>`
       const v = el.querySelector('video'); v.src = cache.get(it.src) || it.src
