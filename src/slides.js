@@ -255,6 +255,11 @@ export function setKind(s, kind) {
   if (kind === 'round' && empty) s.items.push(titleItem())
 }
 
+// Har slajden något som inte redan står på frågans kort i mobilen? Bild, video, bakgrundsbild eller egen text.
+// En låst bild som täcker hela slajden räknas som bakgrund.
+const isBackdrop = it => it.lock && num(it.w) >= 95 && num(it.h) >= 95
+export const slideExtra = s => !!url(s?.bgImage) || (s?.items || []).some(it => it.type === 'video' || (it.type === 'image' && !isBackdrop(it)) || (!it.bind && String(it.text || '').trim()))
+
 // Livefrågan: när den är skickad byts rubriken på slajden mot frågan, och alternativen läggs till.
 // live: { label, options } från databasen, eller null om frågan inte är skickad (då visas slajden som den är).
 export function liveSlide(s, live) {

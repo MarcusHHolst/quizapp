@@ -1,0 +1,130 @@
+/* Lagets vy i mobilen. body.team = lagets sida, body.game = quizet har börjat.
+   Färgregeln är samma som i Kör quiz: gult = nästa steg, grönt = klart, rött = fel. */
+body.team{--cta:#ffcf33;--oncta:#1a0d10}
+body.team main{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
+body.team header{display:none}
+body.team:not(.game) main{padding-top:calc(20px + env(safe-area-inset-top))}
+body.team .kick{color:light-dark(#b0122e,#ff8a9a)}
+body.team main>:not(#play){flex:none}
+body.team main .pri{background:var(--cta,#ffcf33);color:var(--oncta,#1a0d10)}
+
+/* Laget på en rad, alltid överst under quizet */
+#bar{display:none}
+body.game main{padding-top:0}
+body.game #bar{display:flex;align-items:center;gap:9px;position:sticky;top:0;z-index:15;width:calc(100% + 32px);margin:0 -16px 14px;border-radius:0;text-align:left;
+  padding:calc(8px + env(safe-area-inset-top)) 16px 8px;background:var(--card);color:var(--ink);border-bottom:1px solid var(--line)}
+body.team #bar:not(:disabled):is(:hover,:active){transform:none;box-shadow:none}
+#bar .flag{height:24px;margin:0}
+#bar .bn{flex:1;line-height:1.2}
+#bar .bn b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bar .bn small{display:block;font-size:13px;font-weight:400;color:var(--mut)}
+body.team .dots{display:flex;gap:4px;flex:none}
+body.team .dots i{width:25px;height:25px;border-radius:50%;display:grid;place-items:center;font:700 13px/1 Rubik,system-ui,sans-serif;border:2px solid var(--line);color:var(--mut)}
+body.team .dots i.ok{background:#14794a;border-color:#14794a;color:#fff}
+body.team .dots i.off{opacity:.45;border-style:dashed}
+
+/* Lagpanelen: ligger framme innan quizet börjar, öppnas från raden under quizet */
+#crewclose{display:none}
+body.game #crew{display:none}
+body.game #crew.open{display:flex;align-items:flex-end;justify-content:center;position:fixed;inset:0;z-index:40;background:#000a}
+body.game .crewin{--ink:light-dark(#1a0d10,#f6ecee);--card:light-dark(#fff,#1d1115);--soft:light-dark(#fbeef0,#2a1419);--line:light-dark(#ecd3d8,#43262d);--mut:light-dark(#6b5458,#bba5a9);--grn:light-dark(#11734a,#5fd39b);width:100%;max-width:480px;max-height:92%;overflow:auto;background:light-dark(#fff,#1d1115);color:light-dark(#1a0d10,#f6ecee);border-radius:24px 24px 0 0;padding:20px 16px max(16px,env(safe-area-inset-bottom))}
+body.game #kick{display:none}
+body.game #crewclose{display:block}
+body.game #crewx .link{display:block}
+body.game #crewx .link[hidden]{display:none}
+body.game .conn{top:58px}
+
+/* Frågan */
+body.game #play{flex:1;display:flex;flex-direction:column}
+body.game #play>.card.focus{border:0;border-radius:0;padding:0;margin:0;background:none;box-shadow:none;display:flex;flex-direction:column;gap:6px}
+body.game #play>.card[hidden]{display:none}
+body.game #play.solo>.card.focus{flex:1}
+.qtop{display:flex;justify-content:space-between;align-items:center;min-height:34px;font-weight:700;font-size:15px;color:var(--mut)}
+.qtop .qtimer{margin:0;padding:2px 13px;border-radius:99px;font-size:18px;border:2px solid var(--line);color:var(--ink)}
+.qtop .qtimer.low{border-color:#b0122e;background:#b0122e;color:#fff}
+.qtop .qtimer.out{color:var(--bg)}
+body.game .focus .ql{font-size:25px;line-height:1.18;margin-bottom:6px;overflow-wrap:break-word;text-wrap:balance}
+body.game .focus>input{min-height:54px;font-size:19px;font-weight:500}
+body.game .focus .segnote{font-size:15px}
+body.game .focus .opt{min-height:72px;font-size:19px;background:var(--card);justify-content:center}
+body.game .opts:not(.tf) .opt.sel{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+/* Knapparna ligger alltid längst ner, ovanför reaktionerna när de är framme. Ingenting täcker dem. */
+body.game .focus .qfoot{position:sticky;bottom:0;z-index:4;margin-top:auto;padding:10px 0 max(12px,env(safe-area-inset-bottom));background:var(--bg);display:flex;flex-direction:column}
+body.game.hasreact .focus .qfoot{bottom:calc(76px + env(safe-area-inset-bottom));padding-bottom:4px}
+body.game .buzzc .qfoot{position:static;margin-top:0}
+/* Bara en textrad och inga knappar: då får den inte skymma svaren på små skärmar */
+body.game .focus .qfoot:has(>.row:empty){position:static}
+.qfoot .st{margin:0 0 8px;text-align:center;font-size:16px;color:var(--ink)}
+.qfoot .row .pri{margin:0;flex:1 1 100%;min-height:56px;font-size:19px}
+.qfoot .row .pri+.pri,.qfoot .row .pri:has(+.pri){flex:1 1 120px}
+.qfoot .row .link{flex:1 1 100%}
+.qfoot .sec.on{border-color:#14794a}
+body.team .lockd{display:block;background:#14794a;color:#fff;font-weight:700;border-radius:14px;padding:13px 14px;margin-bottom:6px}
+#play .veto,.phone .veto{background:none;color:var(--mut);font-weight:500;text-decoration:underline;flex:1 1 100%;min-height:44px}
+#play .veto.small{flex:none;text-decoration:none;border:2px solid var(--line);color:var(--ink)}
+body.team .undo{background:none;color:var(--ink);border:2px solid var(--ink);flex:1 1 100%}
+body.team .brainlist li.mine{border-color:var(--mut)}
+/* Byte av fråga medan man skriver, och rundans andra frågor */
+#newq{position:sticky;top:66px;z-index:14;width:100%;margin:0 0 12px;background:#ffcf33;color:#1a0d10}
+#newq[hidden]{display:none}
+#more h2{font-size:17px;margin:22px 0 8px}
+body.team .qrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin:0 0 8px;background:var(--card);color:var(--ink);border:2px solid var(--line);font-weight:500;line-height:1.25}
+body.team .qrow>b{min-width:20px;text-align:center}body.team .qrow small{display:block;color:var(--mut);font-size:14px;font-weight:400;margin-top:2px}
+
+/* Reaktionerna: en rad längst ner, bara när inget annat behöver platsen */
+body.team #reactbar{left:0;right:0;transform:none;bottom:0;margin:0 auto;max-width:480px;justify-content:space-between;background:var(--bg);border:0;border-radius:0;box-shadow:none;padding:8px 16px calc(10px + env(safe-area-inset-bottom))}
+body.team #reactbar[hidden]{display:none}
+body.team #reactbar button{width:58px;height:58px;font-size:30px;background:var(--card);border:2px solid var(--line)}
+body.team:has(input:focus) #reactbar{display:none}
+body.team.hasreact main{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+body.game:not(.hasreact) main{padding-bottom:0}
+body.game #toast{bottom:96px}
+
+/* Rundan är stängd: avslöjandet, ställningen och prispallen */
+#play:has(>#summary){min-height:0}
+#summary{flex:1;display:flex;flex-direction:column}
+#ptop:has(.rev){flex:1;display:flex;flex-direction:column}
+#summary h2{font-size:27px;line-height:1.15;margin:0}
+body.team .rev{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:8px 0 16px}
+body.team .rev p{margin:0}
+body.team .rev .mut{font-size:17px}
+body.team .rev .big{font-size:clamp(84px,29vw,128px);line-height:.95;font-weight:800;letter-spacing:-.03em;animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
+body.team .rev .big small{font-size:.42em;letter-spacing:0}
+body.team .rev .say{font-size:31px;font-weight:800;line-height:1.1}
+body.team .rev .say2{font-size:22px;font-weight:700}
+body.team .revans{width:100%;text-align:left}
+body.team .revans .rl{margin:10px 0 0;font-size:15px}
+body.team .revans .rl:first-child{display:none}
+body.team .revans .fp{font-size:18px;padding:10px 12px}
+body.flood .revans .fp{background:#0003;border-color:transparent;color:#fff}
+body.flood .revans .fp.miss{opacity:.8}
+body.flood .revans .pm{background:#fff;color:#1a0d10}
+body.f-right{--bg:#14794a}body.f-half{--bg:#935a06}body.f-wrong{--bg:#a5102a}
+body.flood:not(.f-gold){--ink:#fff;--mut:#ffffffd9;--card:#0003;--line:#ffffff52;--soft:#0003;--grn:#fff}
+body.f-gold{--bg:#ffcf33;--ink:#1a0d10;--mut:#3d2a10;--card:#ffffff70;--line:#1a0d1040}
+body.flood #bar{background:color-mix(in srgb,var(--bg) 82%,#000)}
+body.f-gold #bar{background:#ffe07a}
+body.team .rows{list-style:none;margin:6px 0 0;padding:0;width:100%;display:flex;flex-direction:column;gap:8px;text-align:left}
+body.team .rows li{position:relative;overflow:hidden;border-radius:12px;background:var(--card);border:1px solid var(--line);padding:11px 14px;display:flex;justify-content:space-between;gap:8px;font-weight:500}
+body.team .rows li>*{position:relative}body.team .rows li>span:last-child{flex:none}
+body.team .rows li>i{position:absolute;inset:0 auto 0 0;background:light-dark(#ecd6da,#42272f)}
+body.team .rows .us{font-weight:800;color:#1a0d10;background:#ffe48a}body.team .rows .us>i{background:#ffcf33}
+body.team .rev .flag.fbig{width:150px;box-shadow:0 0 0 3px #1a0d10}
+body.team .mconf{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+body.team .mconf i{position:absolute;top:-20px;width:10px;height:16px;border-radius:2px;animation:mconf 3.4s linear infinite}
+@keyframes mconf{to{transform:translateY(110vh) rotate(700deg)}}
+body.team .fold{margin:8px 0}
+body.team .fold summary{cursor:pointer;min-height:48px;display:flex;align-items:center;justify-content:center;font-weight:500;text-decoration:underline;color:var(--mut)}
+body.flood:not(.f-gold) .fold .card{color:#fff;background:#0003;border-color:#ffffff52}
+body.f-gold .fold .card{background:#fff9;color:#1a0d10}
+body.flood .fold .fp{background:#0002;border-color:transparent;color:inherit}
+
+/* Redigerarens mobilvy */
+.phone .qtop{min-height:0;font-size:13px}
+.phone .card{border:0;background:none;padding:4px 0}
+.phone .card .ql{font-size:18px;line-height:1.2}
+.phone .qfoot .pri{background:#ffcf33;color:#1a0d10}
+
+/* Små skärmar */
+@media(max-height:680px){body.game .focus .ql{font-size:22px}body.game .focus .opt{min-height:62px}.rev .big{font-size:84px}.qfoot .row .pri{min-height:50px}body.team #reactbar button{width:52px;height:52px;font-size:27px}}
+@media(prefers-reduced-motion:reduce){.rev .big{animation:none}.mconf{display:none}}

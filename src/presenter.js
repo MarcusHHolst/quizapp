@@ -3,6 +3,7 @@
 // och den valda slajden stort i mitten. Panelen till höger följer det du har markerat (#ipanel). Är inget
 // markerat visar den vad slajden är: en vanlig slajd, en fråga eller en rundstart (#panel).
 // Frågorna sparas automatiskt in i quizet, så rättning och ställning fungerar som förut.
+import './lag.css'
 import { esc, toast, call, nice } from './ui.js'
 import { snapshot, diffOps, applyOps, mergeSlide } from './deckops.js'
 import { createCollab } from './collab.js'
@@ -20,7 +21,7 @@ import { uploadMedia, loadImage, kindOfFile, MAX_MB } from './media.js'
 import { createLibrary } from './library.js'
 import { createGifs } from './gifs.js'
 import './redigera.css'
-import { EMOJI, FONTS, TRANSITIONS, slideHTML, textBody, showSlideIn, blankSlide, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, BRAIN_MAX, textItem, setKind, applyBinds, quizFromDeck, settle, slidesFromQuiz, parseVideoLink, videoItem, uid, DEFAULT_BG } from './slides.js'
+import { EMOJI, FONTS, TRANSITIONS, slideHTML, textBody, showSlideIn, slideExtra, blankSlide, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, BRAIN_MAX, textItem, setKind, applyBinds, quizFromDeck, settle, slidesFromQuiz, parseVideoLink, videoItem, uid, DEFAULT_BG } from './slides.js'
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const round = v => Math.round(v * 100) / 100
@@ -272,13 +273,13 @@ export async function presenterView(app, quiz, user) {
     if (s && kindOf(s) === 'question' && s.q) {
       const d = s.q, q = { ...deckToQuiz(structuredClone(d)), id: 'pv' }
       q.options = q.options.filter(o => o.trim())
-      card = cardHTML(q, `Fråga ${s.ref?.n || ''} · ${d.label || 'Frågan'}`).replace('class="card"', 'class="card now"')
+      card = cardHTML(q, d.label || 'Frågan', s.ref?.n || ' ')
     }
     el.innerHTML = `<div class="phtop">Quiz<span>ahoy</span></div><div class="phbody">
-        <p class="kick">Ditt lag</p><div class="mslide"></div>${card ||
+        ${card && !slideExtra(s) ? '' : '<div class="mslide"></div>'}${card ||
         `<p class="mut phnote">${s ? (kindOf(s) === 'round' ? 'Rundstarten visas bara som bild. Frågorna dyker upp under bilden när ni öppnar rundan i Kör quiz.' : 'En vanlig slajd visas bara som bild i telefonen.') : ''}</p>`}
-        ${card && s.ref?.g ? '<p class="mut phnote">I telefonen ligger rundans alla frågor under varandra. Frågan som visas på storbilden får en gul ram.</p>' : ''}</div>`
-    if (s) showSlideIn(el.querySelector('.mslide'), s, { animate: false, simple: true })
+        ${card && s.ref?.g ? '<p class="mut phnote">Telefonen följer med storbilden och visar en fråga i taget. Rundans andra frågor ligger som rader under.</p>' : ''}</div>`
+    if (el.querySelector('.mslide') && s) showSlideIn(el.querySelector('.mslide'), s, { animate: false, simple: true })
     if (card) {
       const q = s.q
       if (q.kind === 'live') { /* kortet är klart: inget att svara på förrän frågan skickas */ }
