@@ -394,6 +394,10 @@ body.big.nocursor,body.big.nocursor *{cursor:none}
 /* Video */
 .st-vid{position:absolute;background:#000;overflow:hidden}
 .st-vid img,.st-vid video,.st-vid iframe{width:100%;height:100%;display:block;border:0}
+/* YouTube och Vimeo räknas som 16:9: hela videon får plats i rutan (contain) eller täcker den (cover) */
+.st-vid .v169{position:absolute;inset:0;container-type:size;overflow:hidden}
+.st-vid .v169>*{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(100cqw,177.78cqh);height:min(100cqh,56.25cqw)}
+.st-vid .v169.cover>*{width:max(100cqw,177.78cqh);height:max(100cqh,56.25cqw)}
 .st-vid .vplay{position:absolute;left:3%;bottom:4%;width:3.2cqw;height:3.2cqw;min-width:14px;min-height:14px;border-radius:50%;background:rgb(0 0 0/.6);color:#fff;display:grid;place-items:center;font-size:1.4cqw;line-height:1}
 .st-vid .vtag{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:2.4cqw;font-weight:700;opacity:.8}
 .st-vid.live .vplay{display:none}

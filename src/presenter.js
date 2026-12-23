@@ -368,7 +368,9 @@ export async function presenterView(app, quiz, user) {
       const fixed = it?.bind === 'nr' || it?.bind === 'options', lk = it && locked(s) && ['label', 'title'].includes(it.bind)
       if (it && (it.type === 'text' || (it.type === 'shape' && !line))) h += fixed ? '<p class="mut">Fylls i av sig själv från frågan. Utseendet bestämmer ni.</p>'
         : `<section><h3>Texten</h3><textarea data-tx rows="2" aria-label="Texten" placeholder="Skriv här" ${lk ? 'disabled' : ''}>${esc(txOf(it))}</textarea>${it.bind === 'label' ? '<p class="mut">Samma text som i frågan, så den ändras i mobilerna också.</p>' : ''}</section>`
-      if (it?.type === 'image' && !it.crop && !it.mask || it?.type === 'video') h += `<section><h3>I rutan</h3><div class="seg">${[['contain', it.type === 'image' ? 'Hela bilden' : 'Hela videon'], ['cover', 'Fyll rutan']].map(([v, l]) => `<button class="${(it.fit === 'cover') === (v === 'cover') ? 'on' : ''}" data-a="fit" data-v="${v}">${l}</button>`).join('')}</div>${it.type === 'video' ? `<p class="mut">${it.embed ? { youtube: 'YouTube', vimeo: 'Vimeo' }[it.embed.p] : 'Egen fil'}. Styrs från Kör quiz.</p>` : ''}</section>`
+      const fitSeg = all => `<div class="seg">${[['contain', all], ['cover', 'Fyll rutan']].map(([v, l]) => `<button class="${(it.fit === 'cover') === (v === 'cover') ? 'on' : ''}" data-a="fit" data-v="${v}">${l}</button>`).join('')}</div>`
+      if (it?.type === 'image' && !it.crop && !it.mask) h += `<section><h3>I rutan</h3>${fitSeg('Hela bilden')}</section>`
+      if (it?.type === 'video') h += `<section><h3>Storlek</h3><button class="b" data-a="fillslide" ${fillsSlide(it) ? 'disabled' : ''}>Fyll${fillsSlide(it) ? 'er' : ''} hela slajden</button>${hasEdges(it) ? fitSeg('Hela videon') : ''}<p class="mut">${it.embed ? { youtube: 'YouTube', vimeo: 'Vimeo' }[it.embed.p] : 'Egen fil'}. Styrs från Kör quiz.</p></section>`
       if (it?.type === 'text') h += `<section><h3>Ruta bakom texten</h3>${colorPop({ key: 'fill', label: it.fill ? 'Byt färg' : 'Lägg till', of: it, fallback: '#1a0d10', open: pop === 'c-fill', stop, none: it.fill ? 'Ta bort rutan' : '', colors })}</section>`
       if (it && it.type !== 'video') h += `<section><h3>${line ? 'Linjen' : 'Kant'}</h3><div class="ro">${widthRow(it.borderW, line)}${colorPop({ key: 'border', label: 'Färg', of: it.borderW ? it : {}, open: pop === 'c-border', colors })}</div></section>`
       h += `<section><h3>Effekter</h3>${it && !line ? slider('rot', 'Rotation', -180, 180, 1, Math.round(a.rot || 0), '°') : ''}${slider('op', 'Synlighet', 5, 100, 5, op, '%')}<label class="chk"><input type="checkbox" data-fx="shadow" ${a.shadow ? 'checked' : ''}> Skugga</label></section>`
@@ -756,6 +758,7 @@ export async function presenterView(app, quiz, user) {
     if (a === 'tog' && FMT.includes(b.dataset.v)) { const k = b.dataset.v, f = fmtNow(it), on = !f[k] || f.mixed.has(k); return fmtEdit(() => ({ [k]: on })) }
     if (a === 'tog') return edit(() => { it[b.dataset.v] = !it[b.dataset.v] }, 'stage')
     if (a === 'valign') { pop = null; return edit(() => { it.valign = b.dataset.v }, 'stage') }
+    if (a === 'fillslide') return edit(() => { Object.assign(it, FULL, { fit: 'cover' }); delete it.rot }, 'stage')
     if (a === 'fit') return edit(() => { it.fit = b.dataset.v }, 'stage')
   })
 
@@ -896,6 +899,14 @@ export async function presenterView(app, quiz, user) {
   const recent = []   // färgerna man nyss valt, visas först bland prickarna
   const remember = c => { const h = hexOf(c); if (!h) return; const i = recent.indexOf(h); if (i >= 0) recent.splice(i, 1); recent.unshift(h); recent.length = Math.min(recent.length, 8) }
   const ratioOf = i => { const m = elOf(i)?.querySelector('img'); return m?.naturalWidth ? m.naturalWidth / m.naturalHeight : 0 }
+  // Videor: "Fyll rutan" gör bara skillnad när rutan har ett annat format än videon, annars finns inga kanter att fylla.
+  // YouTube och Vimeo räknas som 16:9. Går formatet inte att läsa visas valet ändå.
+  const FULL = { x: 0, y: 0, w: 100, h: 100 }
+  const fillsSlide = it => !it.rot && Object.entries(FULL).every(([k, v]) => it[k] === v)
+  function hasEdges(it) {
+    const q = it.embed ? 16 / 9 : ratioOf(slide().items.indexOf(it)), b = toBox(it)
+    return !q || Math.abs(b.w / b.h / q - 1) > 0.01
+  }
   // Innan en bild beskärs eller får kant krymps rutan till det som syns, så att inget hoppar
   function toCrop(it) {
     if (it.crop) return true
