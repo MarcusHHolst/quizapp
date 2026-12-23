@@ -24,6 +24,16 @@ export function savedTeam() {
   } catch { return null }
 }
 const saveTeam = (quiz, lag, name) => { try { localStorage.setItem(SAVED, JSON.stringify({ quiz, lag, name, at: Date.now() })) } catch {} }
+// Glöm laget och det som sparats från kvällen, när laget är borttaget
+const forgetTeam = () => { try { Object.keys(localStorage).filter(k => k === SAVED || k.startsWith('avslojat-')).forEach(k => localStorage.removeItem(k)) } catch {} }
+// Värdarna har nollställt quizet och tagit bort lagen: säg det, och gå vidare till startsidan
+function endedView(app) {
+  forgetTeam()
+  app.innerHTML = `<p class="kick">Quizahoy</p><h1>Det här quizet är slut</h1>
+    <p>Tack för att du var med! Ska du spela igen skannar du bara den nya QR-koden.</p>
+    <a class="pri btn" href="/?app">Till startsidan</a>`
+  setTimeout(() => location.replace('/?app'), 6000)
+}
 // Adressen pekar alltid på laget (?lag=KOD), så omladdning och hemskärmsikonen hittar tillbaka
 function teamUrl(lag) {
   const p = new URLSearchParams(location.search); p.delete('quiz'); p.set('lag', lag)
@@ -35,16 +45,23 @@ export async function teamApp(app, quizCode, teamCode) {
   // Laget avgör vilket quiz det gäller, oavsett vad som står i adressen
   let team = null
   if (teamCode) {
-    const { data } = await sb.from('teams').select('id, name, join_code, quiz_id, quizzes(join_code)').eq('join_code', teamCode).maybeSingle()
+    const { data, error } = await sb.from('teams').select('id, name, join_code, quiz_id, quizzes(join_code)').eq('join_code', teamCode).maybeSingle()
+    if (error) throw error   // dålig uppkoppling är inte samma sak som att laget är borta
     team = data
     if (team?.quizzes?.join_code) quizCode = team.quizzes.join_code
   }
+  // Lagets adress, men laget finns inte längre. Var telefonen med i det är quizet slut, annars är koden fel.
+  if (teamCode && !team && new URLSearchParams(location.search).has('lag')) {
+    let old = null
+    try { old = JSON.parse(localStorage.getItem(SAVED)) } catch {}
+    return old?.lag === teamCode ? endedView(app) : joinView(app, null)
+  }
   const me = await call('my_team', { p_quiz_code: quizCode })
   if (me && (!team || me.team_id === team.id)) return teamView(app, me, user)
-  // En sparad lagkod för ett lag som inte finns längre (quizet nollställt): skapa nytt i stället
-  if (teamCode && (team || new URLSearchParams(location.search).has('lag'))) return joinView(app, team)
-  // Hemskärmsikonen med ett lag som inte finns längre: visa startsidan
-  if (new URLSearchParams(location.search).has('app')) { const { startPage } = await import('./start.js'); return startPage(app) }
+  if (team) return joinView(app, team)
+  // Telefonen minns ett lag som inte finns längre (quizet nollställt): glöm det och visa startsidan
+  if (teamCode) forgetTeam()
+  if (teamCode || new URLSearchParams(location.search).has('app')) { const { startPage } = await import('./start.js'); return startPage(app) }
   createView(app, quizCode)
 }
 
@@ -114,7 +131,8 @@ async function teamPicker(app, quizCode) {
 // trycker på sitt namn och får tillbaka sin plats, med roll och allt laget har gjort.
 async function joinView(app, team) {
   if (!team) {
-    app.innerHTML = `<h1>Hittar inte laget</h1><p>QR-koden verkar inte stämma. Be kaptenen visa den igen.</p>`
+    app.innerHTML = `<h1>Hittar inte laget</h1><p>QR-koden verkar inte stämma. Be kaptenen visa den igen.</p>
+      <a class="pri btn" href="/?app">Till startsidan</a>`
     return
   }
   const { data: mem } = await sb.from('members').select('id, name, last_seen, ashore').eq('team_id', team.id).order('joined_at')
@@ -198,6 +216,7 @@ function teamView(app, me, user) {
     <button id="newq" hidden></button>
     <div id="play"></div>
     <div id="tail"><button class="link" id="instlink" hidden>📲 Lägg Quizahoy på hemskärmen</button>
+    <button class="link" id="home">Fel lag? Till startsidan</button>
     <button class="link" id="reset" hidden>🧪 Börja om på den här telefonen</button></div>`
   const $ = id => document.getElementById(id)
   // Skriv bara om innehållet när det har ändrats, så att en knapp inte byts ut mitt under ett tryck
@@ -215,7 +234,7 @@ function teamView(app, me, user) {
     if (document.body.classList.contains('game') === on) return
     document.body.classList.toggle('game', on); crewOpen(false); edge()
     const to = $(on ? 'crewx' : 'tail')
-    ;['instlink', 'reset'].forEach(id => to.append($(id)))
+    ;['instlink', 'home', 'reset'].forEach(id => to.append($(id)))
   }
   edge()
   $('barb').onclick = () => crewOpen(true)
@@ -285,8 +304,17 @@ function teamView(app, me, user) {
   // Har värdarna flyttat mig till ett annat lag? Då byter telefonen lag av sig själv.
   async function checkHostMoved() {
     if (moved || !S.code) return
-    const { data: now } = await sb.rpc('my_team', { p_quiz_code: S.code })
-    if (!now || now.team_id === me.team_id) return
+    const { data: now, error } = await sb.rpc('my_team', { p_quiz_code: S.code })
+    if (error || now?.team_id === me.team_id) return
+    if (!now) {
+      // Inget lag alls: är laget borttaget är quizet slut. Ett fel på nätet räknas inte.
+      const { data: left, error: off } = await sb.from('teams').select('id').eq('id', me.team_id).maybeSingle()
+      if (off || left || moved) return
+      moved = true
+      try { sb.removeChannel(S.ch) } catch {}
+      leaveView(); endedView(app)
+      return
+    }
     const { data: t } = await sb.from('teams').select('name, join_code').eq('id', now.team_id).maybeSingle()
     if (!t || moved) return
     moved = true
@@ -1171,12 +1199,16 @@ function teamView(app, me, user) {
     b.disabled = false
   })
 
+  // Platsen i laget finns kvar: väljer man laget igen på startsidan är man tillbaka
+  $('home').onclick = () => { try { localStorage.removeItem(SAVED) } catch {}; location.href = '/?app' }
   $('reset').onclick = async () => { localStorage.removeItem(SAVED); await sb.auth.signOut(); location.href = location.pathname + (S.code && S.code !== 'test' ? '?quiz=' + S.code : '') }
 
   // --- Live-uppdateringar ---
   async function refreshAll() {
+    if (moved) return
     await Promise.all([loadMembers(), loadRounds(), loadDisplay(), loadFlags(), loadTimers(), loadBuzz()])
     await loadPlay()
+    if (moved) return
     drawHeader(); drawPlay(); S.drawInstall?.()
   }
 
@@ -1200,7 +1232,7 @@ function teamView(app, me, user) {
         if (p.new?.id === me.member_id) checkMoved(p.new.user_id)
         if (m && m.ashore !== p.new.ashore) { m.ashore = p.new.ashore; drawHeader(); updateAll() }
       })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rounds', filter: `quiz_id=eq.${S.team.quiz_id}` }, async () => { await loadRounds(); await loadPlay(); drawPlay(); drawFlag(); S.drawInstall?.() })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rounds', filter: `quiz_id=eq.${S.team.quiz_id}` }, async () => { await loadRounds(); await loadPlay(); if (moved) return; drawPlay(); drawFlag(); S.drawInstall?.() })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'teams', filter: `quiz_id=eq.${S.team.quiz_id}` }, p => {
         const row = p.new; if (!row?.id) return
         if (row.id === me.team_id) {
@@ -1233,6 +1265,8 @@ function teamView(app, me, user) {
         if (p.new && 'test_mode' in p.new) setTest(p.new.test_mode)
         if (p.new?.team_max) S.max = p.new.team_max
         await Promise.all([loadDisplay(), loadTimers()]); updateAll(); S.drawInstall?.()
+        // En nollställning går alltid tillbaka till lobbyn. Finns laget kvar?
+        if (S.display?.mode === 'lobby') loadMembers()
       })
       .subscribe(status => {
         if (status === 'SUBSCRIBED') { setConn(true); ch.track({ at: Date.now() }); refreshAll() }
