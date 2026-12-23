@@ -34,6 +34,10 @@ Under + Form finns tolv former med fyllning, toning, kant och text. Dubbelklicka
 
 Markera några ord medan du skriver i en text, så gäller storlek, färg, typsnitt och stil bara dem. Hur det sparas står överst i `src/richtext.js`.
 
+## Lagets mobilvy
+
+Mobilen visar en sak i taget. Laget ligger på en rad överst (tryck på den för medlemmar, QR-kod och Lämna skutan), frågan i fokus under och knappen för nästa steg längst ner. Har rundan flera frågor följer mobilen storbilden, men aldrig medan någon skriver. Reaktionerna syns bara när de inte är i vägen. Avslöjandet, ställningen och prispallen tar hela skärmen. Koden finns i `src/team.js`, utseendet i `src/lag.css` och ångra-knappen för veto i `supabase/migrations/037_angra_veto.sql`.
+
 ## Mina quiz
 
 Startsidan för värdarna (`/?vard`). Överst ligger nästa quiz, och resten går att sortera i mappar och undermappar. En kväll räknas till klockan sex morgonen efter, sedan tonas quizet ner. Allt i högerklicksmenyn finns också under de tre prickarna, så att det fungerar på platta. Sidan finns i `src/gallery.js`, mapparna och menyn som delas med mediebiblioteket i `src/folders.js` och databasdelen i `supabase/migrations/036_mappar_for_quizen.sql`. En flytt ändrar aldrig själva quizet.

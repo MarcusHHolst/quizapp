@@ -8,68 +8,70 @@ export const isTF = q => q.kind === 'mc' && q.options?.length === 2 && q.options
 // Livefrågan innan värdarna har skickat den: bara rubriken, inget att svara på
 export const isIdle = q => !!q?.live && !q.live.sent
 
-export function cardHTML(q, label) {
+// nr: frågans nummer på en egen rad ovanför frågan (så ser det ut i lagens mobiler)
+export function cardHTML(q, label, nr) {
+  const ql = `${nr ? `<div class="qtop"><span>Fråga ${nr}</span></div>` : ''}<div class="ql">${esc(label)}</div>`
   if (isIdle(q)) return `
-    <div class="card livewait" id="c-${q.id}"><div class="ql">${esc(label)}</div>
+    <div class="card livewait" id="c-${q.id}">${ql}
       <p class="livemic" aria-hidden="true">🎤</p><p><b>Det här händer på scenen!</b></p>
       <p class="mut">Håll ögonen öppna. Kommer det en fråga dyker den upp här.</p></div>`
   if (q.layout?.brain) {
     // Kasta in: en ruta att skriva i, som töms efter varje förslag, och lagets gemensamma lista
     const { max, bonus } = q.layout.brain
     return `
-    <div class="card brain" id="c-${q.id}"><div class="ql">${esc(label)}</div>
+    <div class="card brain" id="c-${q.id}">${ql}
       <p class="mut segnote">Kasta in ett förslag i taget. 1 p per träff, fel gissningar ger aldrig minus.${Number(bonus) ? ` Alla rätt ger ${esc(String(bonus).replace('.', ','))} p i bonus! 🎉` : ''}</p>
       <form class="brainform" data-bq="${q.id}" autocomplete="off">
         <input id="bi-${q.id}" maxlength="100" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" placeholder="Skriv ett förslag" aria-label="Ditt förslag">
         <button class="pri" type="submit" id="bb-${q.id}">Kasta in</button></form>
       <div class="bcount" id="bc-${q.id}">${max ? `0 av ${max} förslag` : ''}</div>
       <ul class="brainlist" id="o-${q.id}"></ul>
-      <p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div>`
+      <div class="qfoot"><p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div></div>`
   }
   if (q.layout?.buzz) {
     // Snabbhetsfrågan: spaken (bara kaptenen kan dra), och i Skriv först ett vanligt delat svarsfält ovanför
     const write = q.layout.buzz.mode === 'write'
     return `
-    <div class="card buzzc" id="c-${q.id}"><div class="ql">${esc(label)}</div>
+    <div class="card buzzc" id="c-${q.id}">${ql}
       <p class="mut segnote">${write ? '⚡ Snabbast vinner. Skriv och lås svaret tillsammans, sedan drar kaptenen i spaken.' : '⚡ Snabbast vinner. Kaptenen drar i spaken och laget ropar ut svaret.'}</p>
       ${write ? `<label for="f-${q.id}-0">Svar</label>
         <input id="f-${q.id}-0" data-q="${q.id}" data-k="0" maxlength="100" autocomplete="off" autocapitalize="sentences">
         <div class="typing" id="t-${q.id}-0"></div>
-        <p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div>` : `<p class="st" id="s-${q.id}" hidden></p><div class="row" id="b-${q.id}" hidden></div>`}
+        <div class="qfoot"><p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div>` : `<p class="st" id="s-${q.id}" hidden></p><div class="row" id="b-${q.id}" hidden></div>`}
       <div class="lever" id="lv-${q.id}"></div>
       <ol class="bqueue" id="bq-${q.id}"></ol></div>`
   }
   if (q.layout?.slider || q.layout?.pin) return `
-    <div class="card" id="c-${q.id}"><div class="ql">${esc(label)}</div>
+    <div class="card" id="c-${q.id}">${ql}
       <div class="sldwrap" id="o-${q.id}"></div>
-      <p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div>`
+      <div class="qfoot"><p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div></div>`
   if (q.layout?.order) return `
-    <div class="card" id="c-${q.id}"><div class="ql">${esc(label)}</div>
+    <div class="card" id="c-${q.id}">${ql}
       <p class="mut segnote">Dra i ≡ eller använd pilarna. Överst = först.</p>
       <ol class="ordlist" id="o-${q.id}"></ol>
-      <p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div>`
+      <div class="qfoot"><p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div></div>`
   if (q.layout?.cols) {
     // Segment: en numrerad rad per låt (eller vad det nu är), med en ruta per kolumn
     const { cols, rows } = q.layout, nc = cols.length
     return `
-    <div class="card" id="c-${q.id}"><div class="ql">${esc(label)}</div>
+    <div class="card" id="c-${q.id}">${ql}
       ${q.layout.any ? '<p class="mut segnote">Ordningen spelar ingen roll.</p>' : ''}
       <div class="segg c${nc}">${Array.from({ length: rows }, (_, r) => `
         <div class="segrow"><span class="segn">${r + 1}</span>${cols.map((c, j) => { const k = r * nc + j
           return `<div class="segcell"><input id="f-${q.id}-${k}" data-q="${q.id}" data-k="${k}" maxlength="100" autocomplete="off" autocapitalize="sentences" placeholder="${esc(c)}" aria-label="Rad ${r + 1}, ${esc(c)}">
             <div class="typing" id="t-${q.id}-${k}"></div></div>` }).join('')}</div>`).join('')}</div>
-      <p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div>`
+      <div class="qfoot"><p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div></div>`
   }
   if (q.kind === 'text') return `
-    <div class="card" id="c-${q.id}"><div class="ql">${esc(label)}</div>
+    <div class="card" id="c-${q.id}">${ql}
       ${q.fields.map((f, k) => `<label for="f-${q.id}-${k}">${esc(f)}</label>
         <input id="f-${q.id}-${k}" data-q="${q.id}" data-k="${k}" maxlength="100" autocomplete="off" autocapitalize="sentences">
         <div class="typing" id="t-${q.id}-${k}"></div>`).join('')}
-      <p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div>`
+      <div class="qfoot"><p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div></div>`
   return `
-    <div class="card" id="c-${q.id}"><div class="ql">${esc(label)}</div>
+    <div class="card" id="c-${q.id}">${ql}
       <div class="opts${isTF(q) ? ' tf' : ''}" id="o-${q.id}"></div>
-      <p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div>`
+      <div class="qfoot"><p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div></div>`
 }
 
 // Knapparna för flerval och sant/falskt, med namnen på dem som har röstat
