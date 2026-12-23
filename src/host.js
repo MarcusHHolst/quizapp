@@ -151,7 +151,7 @@ async function hostView(app, quizCode, user, device = null) {
     audT = setTimeout(() => { audT = null; audAt = Date.now(); ctl.send({ type: 'state', audio: local.state() }) }, slow ? Math.max(60, 1000 - (Date.now() - audAt)) : 60)
   }
 
-  const { data: quiz } = await sb.from('quizzes').select('id, title, join_code, display, reactions_on, test_mode').eq('join_code', quizCode).maybeSingle()
+  const { data: quiz } = await sb.from('quizzes').select('id, title, join_code, display, reactions_on, test_mode, team_max').eq('join_code', quizCode).maybeSingle()
   if (!quiz) { document.body.classList.remove('kor'); app.innerHTML = `${hostTabs('kor')}<h1>Hittar inget quiz med koden ${esc(quizCode)}</h1><a class="link" href="/?vard">Till Mina quiz</a>`; return }
   const cam = cameraPanel()
   // Livefrågan: panelen där frågan skrivs under kvällen. Skriver någon ritas knappen om strax efteråt.
@@ -199,10 +199,11 @@ async function hostView(app, quizCode, user, device = null) {
 
   const unsaved = {}   // rättningar som syns direkt men inte har hunnit sparas än
   const justSaved = {}; let gradeClock = 0   // nyss sparade: en hämtning som började innan får inte visa den gamla poängen
+  let maxBusy = 0   // "Max per lag" sparas just nu: en hämtning får inte visa den gamla siffran
   let sending = 0, sent = 0, showChain = Promise.resolve()   // slajdbyten som är på väg till databasen
   async function load() {
     const before = sent, wasSending = sending, started = ++gradeClock
-    const { data: z, error: off } = await sb.from('quizzes').select('display, reactions_on, test_mode').eq('id', quiz.id).single()
+    const { data: z, error: off } = await sb.from('quizzes').select('display, reactions_on, test_mode, team_max').eq('id', quiz.id).single()
     // Tappar enheten nätet behåller vi det som syns, i stället för att allt töms
     S.offline = !!off
     if (off) return
@@ -212,6 +213,7 @@ async function hostView(app, quizCode, user, device = null) {
     if (quiz.display.mode === 'slide' && quiz.display.slide) sessionStorage.setItem(slideKey, quiz.display.slide)   // förberedelsen utgår från slajden som senast visades, på alla enheter
     quiz.test_mode = !!z?.test_mode
     quiz.reactions_on = z?.reactions_on !== false
+    if (!maxBusy && z?.team_max) quiz.team_max = z.team_max
     const began = Date.now()
     const [r, t, bo] = await Promise.all([
       sb.from('rounds').select('id, position, title, status').eq('quiz_id', quiz.id).order('position'),
@@ -825,9 +827,11 @@ async function hostView(app, quizCode, user, device = null) {
   const line = (t, sub, btn) => `<div class="kline"><span>${t}${sub ? `<small>${sub}</small>` : ''}</span>${btn}</div>`
   function menuHTML() {
     const sw = (on, act) => `<button class="ksw" data-act="${act}" aria-pressed="${!!on}">${on ? 'På' : 'Av'}</button>`, code = encodeURIComponent(quiz.join_code)
+    const max = quiz.team_max, big = S.teams.filter(t => S.members.filter(m => m.team_id === t.id).length > max), over = big.length > 1 ? `${big.length} lag` : big[0] && esc(big[0].name)
     return `${head('Meny')}
       <section><h3>Under kvällen</h3>
         ${line('Reaktioner på storbilden', 'Hjärtan och applåder från mobilerna', sw(quiz.reactions_on, 'reactions'))}
+        ${line('Max per lag', over ? `${over} har fler redan. De får vara kvar, men ingen ny kommer in` : 'Så många kan gå med i varje lag', `<span class="kstp"><button class="sec" data-act="tmax" data-v="-1" aria-label="En färre per lag" ${max <= 1 ? 'disabled' : ''}>−</button><b aria-live="polite">${max}</b><button class="sec" data-act="tmax" data-v="1" aria-label="En fler per lag" ${max >= 10 ? 'disabled' : ''}>+</button></span>`)}
         ${device ? '' : line('Öppna storbilden', 'I ett eget fönster på projektorn', '<button class="sec" data-act="bigscreen">Öppna</button>')}
         <div id="kpick"></div>
         ${device || coarse() ? '' : !canCast ? line('Casta till tv', 'Öppna Kör quiz i Chrome på datorn för att casta', '')
@@ -857,7 +861,7 @@ async function hostView(app, quizCode, user, device = null) {
         ${ms.map(m => `<div class="kline"><span>${esc(m.name)}<small>${alive(m) ? 'Mobilen är igång' : m.ashore ? 'Har gått i land' : 'Mobilen är inte igång just nu'}</small></span>
           ${S.teams.length > 1 ? `<select data-mv="${m.id}" aria-label="Flytta ${esc(m.name)} till"><option value="">Flytta till…</option>${S.teams.filter(x => x.id !== t.id).map(x => {
             const n = S.members.filter(y => y.team_id === x.id).length
-            return `<option value="${x.id}" ${n >= 5 ? 'disabled' : ''} ${moveTo[m.id] === x.id ? 'selected' : ''}>${esc(x.name)}${n >= 5 ? ' (fullt)' : ` (${n} pers)`}</option>` }).join('')}</select>
+            return `<option value="${x.id}" ${n >= quiz.team_max ? 'disabled' : ''} ${moveTo[m.id] === x.id ? 'selected' : ''}>${esc(x.name)}${n >= quiz.team_max ? ' (fullt)' : ` (${n} pers)`}</option>` }).join('')}</select>
           ${moveTo[m.id] ? `<button class="${armed['mv' + m.id] ? 'veto' : 'sec'}" data-act="move" data-m="${m.id}">${armed['mv' + m.id] ? 'Säker? Tryck igen' : 'Flytta'}</button>` : ''}` : ''}</div>`).join('') || '<p class="mut">Ingen är med i laget just nu.</p>'}
         <p class="mut small">Ljud vid spaken: ${SOUND_NAMES[S.teams.indexOf(t) % SOUND_NAMES.length].toLowerCase()}</p></section>
       ${go || t.flag_ready || t.flag ? `<section><h3>Flaggan</h3><div class="kmore">
@@ -1071,7 +1075,7 @@ async function hostView(app, quizCode, user, device = null) {
     const key = [act, id, b.dataset.q, b.dataset.t, b.dataset.m, b.dataset.v].join(), quick = key === lastKey && Date.now() - lastAt < 500
     lastKey = key; lastAt = Date.now()
     if (quick && (['reopen', 'reset', 'resetall', 'bzreset', 'move', 'lback', 'bdrop', 'bgive', 'lbonus', 'lsend'].includes(act) || (act === 'tmr' && b.dataset.v === 'cancel') || (act === 'hflag' && b.dataset.v === 'reset'))) return
-    if (!['tmr', 'tstart', 'prep', 'gsel', 'view', 'menu', 'team', 'shut', 'theme', 'pair', 'mplay', 'undo', 'bonus', 'bpts', 'lup', 'lright', 'slides', 'pick'].includes(act)) undo = null
+    if (!['tmr', 'tstart', 'prep', 'gsel', 'view', 'menu', 'team', 'shut', 'theme', 'pair', 'mplay', 'undo', 'bonus', 'bpts', 'lup', 'lright', 'slides', 'pick', 'tmax'].includes(act)) undo = null
     if (act === 'view') { setView(b.dataset.v); gsel = null; render(); if (!wide()) scrollTo(0, 0); return }
     if (act === 'menu' || act === 'team') { sheet = { type: act, id: b.dataset.t }; render(); return }
     if (act === 'shut') { dlg.close(); return }
@@ -1169,6 +1173,16 @@ async function hostView(app, quizCode, user, device = null) {
       const who = S.members.find(m => m.id === mid)?.name, dest = S.teams.find(t => t.id === to)?.name
       try { await call('move_member', { p_member: mid, p_team: to }); delete moveTo[mid]; toast(`${who} är flyttad till ${dest}`) } catch {}
       await load(); render(); return
+    }
+    if (act === 'tmax') {
+      const v = Math.max(1, Math.min(10, quiz.team_max + Number(b.dataset.v)))
+      if (v === quiz.team_max) return
+      quiz.team_max = v; maxBusy++; render()
+      let ok = true
+      try { await call('set_team_max', { p_quiz: quiz.id, p_max: v }) } catch { ok = false }
+      maxBusy--
+      if (!ok) { await load(); render() }
+      return
     }
     if (act === 'reactions') {
       b.disabled = true
