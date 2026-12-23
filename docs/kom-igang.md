@@ -208,7 +208,7 @@ Frågorna heter Fråga 1, 2, 3 och så vidare genom hela quizet, oavsett rundor.
 
 Ingen migration behövs. Kör quiz har fått ett nytt upplägg, samma på dator, surfplatta och mobil. Det ersätter spalterna och flikarna som beskrivs längre upp.
 
-- **Den gula knappen** visar alltid nästa steg: Starta kvällen, Visa fråga 2, Spela ljudet, Stäng frågan, Börja rätta och så vidare till prispallen. **Mellanslag** trycker på den, även i storbildsfönstret. Reglerna finns i `src/nextstep.js`. Gult betyder nästa steg, rött fel eller farligt, grönt klart.
+- **Den gula knappen** visar alltid nästa steg: Starta kvällen, Visa fråga 2, Spela ljudet, Stäng frågan, Börja rätta och så vidare. Efter sista facit går den rakt till prispallen, utan att visa ställningen (den finns kvar som egen knapp). **Mellanslag** trycker på den, även i storbildsfönstret. Reglerna finns i `src/nextstep.js`. Gult betyder nästa steg, rött fel eller farligt, grönt klart.
 - **Ångra** syns i åtta sekunder när du har stängt en fråga eller runda, eller bedömt ett drag i spaken (tangent **Z**). Därför frågar den gula knappen inte "Säker?".
 - **Scenen** visar storbilden, vad som kommer härnäst, dina anteckningar och hur det går för lagen. Tryck på ett lag för att flytta någon eller låsa upp flaggan.
 - **Rättning** tar en fråga i taget med de tveksamma svaren överst. Orättade svar hindrar aldrig nästa fråga från att öppnas. Rättar du under kvällen syns inget för lagen förrän du avslöjar. **Avslöja redan nu** visar en fråga direkt.
