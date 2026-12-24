@@ -122,7 +122,7 @@ export function nextStep(c) {
       }
     } else if (c.media && !c.over) return { label: c.media.kind === 'video' ? 'Spela videon' : 'Spela ljudet', sub: c.media.name, act: 'mplay', d: {} }
     const L = c.live
-    if (L && !L.sent && !L.none) return L.missing ? { label: 'Väntar på frågan', sub: L.missing, wait: true }
+    if (L && !L.sent && !L.none) return L.missing ? { label: L.missing === 'Skriv frågan' ? 'Skriv frågan' : 'Skriv klart frågan', sub: L.missing === 'Skriv frågan' ? 'Lagen ser den inte än' : L.missing, act: 'lwrite', d: {}, wait: true }
         : { label: 'Skicka frågan', sub: s.q.draft, act: 'lsend', d: { q: s.q.id } }
   }
   if (open && !later(open)) return close(open)
