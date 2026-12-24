@@ -453,8 +453,19 @@ async function hostView(app, quizCode, user, device = null) {
     const q = questionOf(S.deck.slides[liveOrPrep()]), a = activeQ()
     return q?.live && qRound(q).status !== 'closed' ? q : a?.live ? a : null
   }
+  // En livefråga som stängdes innan den hann skickas: visa vägen tillbaka, i stället för att skrivrutan bara är borta
+  const shutPanel = document.createElement('div'); shutPanel.className = 'lvshut'
   function drawLive() {
     const q = liveNow(), el = document.getElementById('klive')
+    const x = q ? null : questionOf(S.deck.slides[liveOrPrep()]), shut = x && quiz.display?.mode === 'slide' && isIdle(x) && liveAsk(draftOf(x)) !== 'none' ? x : null
+    // På mobilen ligger skrivrutan överst tills frågan är skickad. Den flyttas inte medan någon skriver i den.
+    document.body.classList.toggle('kwrite', !!shut || (!!q && (!q.live.sent || (document.body.classList.contains('kwrite') && el.contains(document.activeElement)))))
+    if (shut) {
+      const r = qRound(shut), a = armed['re' + r.id]
+      const html = `<h3>${esc(shut.live.title)} är stängd</h3><p>Ingen fråga skickades till lagen. Öppna igen för att skriva den.</p><button class="${a ? 'veto' : 'pri'}" data-act="reopen" data-r="${r.id}">${a ? 'Säker? Tryck igen' : `Öppna ${thing(r)} igen`}</button>`
+      if (shutPanel.dataset.h !== html) { shutPanel.dataset.h = html; shutPanel.innerHTML = html }
+      pane.flush(); slot('klive', shutPanel); return
+    }
     if (!q) { if (el.firstChild) { pane.flush(); el.replaceChildren() } return }
     pane.update({ question: q, data: S.live[q.id]?.data, up: upOf(q), open: qRound(q).status === 'open', armed: armed['lb' + q.id],
       given: new Map(S.bonuses.filter(b => b.question_id === q.id).map(b => [b.team_id, Number(b.points)])),
@@ -1152,7 +1163,7 @@ async function hostView(app, quizCode, user, device = null) {
     const key = [act, id, b.dataset.q, b.dataset.t, b.dataset.m, b.dataset.v].join(), quick = key === lastKey && Date.now() - lastAt < 500
     lastKey = key; lastAt = Date.now()
     if (quick && (['reopen', 'reset', 'resetall', 'bzreset', 'move', 'lback', 'bdrop', 'bgive', 'lbonus', 'lsend'].includes(act) || (act === 'tmr' && b.dataset.v === 'cancel') || (act === 'hflag' && b.dataset.v === 'reset'))) return
-    if (!['tmr', 'tstart', 'prep', 'gsel', 'view', 'menu', 'team', 'shut', 'theme', 'pair', 'mplay', 'undo', 'bonus', 'bpts', 'lup', 'lright', 'slides', 'pick', 'tmax'].includes(act)) undo = null
+    if (!['tmr', 'tstart', 'prep', 'gsel', 'view', 'menu', 'team', 'shut', 'theme', 'pair', 'mplay', 'undo', 'bonus', 'bpts', 'lup', 'lright', 'lwrite', 'slides', 'pick', 'tmax'].includes(act)) undo = null
     if (act === 'view') { if (b.dataset.v !== view) gsel = null; setView(b.dataset.v); render(); if (!wide()) scrollTo(0, 0); return }
     if (act === 'menu' || act === 'team') { sheet = { type: act, id: b.dataset.t }; render(); return }
     if (act === 'shut') { dlg.close(); return }
@@ -1266,6 +1277,7 @@ async function hostView(app, quizCode, user, device = null) {
       try { await call('set_reactions', { p_quiz: quiz.id, p_on: !quiz.reactions_on }); quiz.reactions_on = !quiz.reactions_on } catch {}
       render(); return
     }
+    if (act === 'lwrite') { pane.focus(); return }
     if (act === 'slides') { setList(!list); render(); return }
     if (act === 'pick') {
       const i = +b.dataset.n, s = S.deck.slides[i]; if (!s) return
@@ -1386,7 +1398,7 @@ async function hostView(app, quizCode, user, device = null) {
         await call('live_send', { p_question: q.id })
         const secs = Number(S.deck.slides.find(s => questionOf(s) === q)?.timer)
         if (secs > 0) await call('start_timer', { p_question: q.id, p_secs: secs })
-        toast('Frågan är skickad till lagen')
+        toast('Frågan är skickad till lagen'); if (!wide()) scrollTo(0, 0)
       } else { await call('live_unsend', { p_question: q.id }); toast('Frågan är tillbakatagen') }
     } catch {}
     b.disabled = false

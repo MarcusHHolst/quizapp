@@ -75,6 +75,7 @@ body.kor .mvolume input{width:110px;flex:none;accent-color:var(--ink);padding:0;
 /* Livefrågan: panelen där frågan skrivs under kvällen */
 .livepanel{display:grid;gap:10px;background:var(--soft);border-radius:12px;padding:12px}
 .livepanel.tom{display:none}
+.lvshut{background:var(--soft);border-radius:12px;padding:12px}.lvshut p{margin:4px 0 10px}body.kor .lvshut button{width:100%}
 .lvteams{display:grid;gap:6px}
 body.kor .lvteams button{display:flex;align-items:center;gap:10px;text-align:left;background:var(--card);color:var(--ink);border:2px solid transparent;padding:6px 10px;width:100%}
 .lvteams button span{flex:1;overflow-wrap:anywhere}.lvteams button small{color:var(--grn);font-weight:700;font-size:14px}
@@ -246,6 +247,9 @@ body.kstack main{display:flex;flex-direction:column;min-height:100dvh;padding-to
 /* På en smal skärm kommer lagen före nästa slajd och anteckningarna */
 .kstack:not(.kratt) :is(#kscen,.kside){display:contents}
 .kstack:not(.kratt) :is(.klive,.kside>section,#kteams){margin:0 16px 18px}.kstack:not(.kratt) #kscen .klive{margin-top:14px}
+/* Livefrågan ska skrivas: rutan först, med själva frågan överst och lagen under */
+.kstack.kwrite:not(.kratt) :is(#kwarn,#ktop){order:-2}.kstack.kwrite:not(.kratt) #klive{order:-1;margin-top:14px}
+.kstack .livepanel>.lvup{order:1}
 .kstack :is(#knext,#knotes){order:1}.kstack #kfoot{order:2;position:sticky;bottom:0;margin-top:auto}
 .kstack #klist{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));padding:14px 16px;max-height:52vh}
 .kstack #kdock{grid-template-columns:56px minmax(0,1fr) 56px;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom))}

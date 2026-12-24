@@ -106,6 +106,12 @@ export function livePanel({ onChange, onSaved }) {
   return {
     panel, flush, draft, edit, dirty,   // draft: utkastet som det ser ut här, med det som inte hunnit sparas
     loaded(started) { for (const id in kept) for (const k in kept[id]) if (kept[id][k].at < started) delete kept[id][k] },
+    // Gå till det som ska skrivas härnäst. Anropas direkt i trycket, annars fäller mobilen inte upp tangentbordet.
+    focus() {
+      const empty = [...panel.querySelectorAll('textarea[data-l], .lvopts input[data-l]')].filter(el => !el.disabled)
+      const el = empty.find(el => !has(el.value)) || empty[0]; if (!el) return
+      el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'center' })
+    },
     clear() { clearTimeout(timer); timer = null; for (const x of [mine, kept, fails]) for (const id in x) delete x[id]; built = '' },
     // o: { question, data, up, teams, given, open, armed, title }
     update(o) {
