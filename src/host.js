@@ -318,13 +318,15 @@ async function hostView(app, quizCode, user, device = null) {
   // Steget en slajd börjar på. En fråga som redan är öppen, eller en slajd man backar till, fortsätter där den var.
   const startStep = (s, back) => { const r = roundOf(s); return back || (r && r.status !== 'draft') ? Math.min(steps()[s.id] || 0, stepsIn(s)) : 0 }
 
+  let opening = null   // slajden som är på väg ut, och löftet som är klart när dess fråga har öppnats
   async function showSlide(i, resume = false) {
     const s = S.deck.slides[i]; if (!s) return
     pick = null
     const step = startStep(s, resume || (quiz.display?.mode === 'slide' && i <= slideIdx()))
     sessionStorage.setItem(slideKey, s.id)
     quiz.display = { mode: 'slide', slide: s.id, ...(step ? { media: { slide: s.id, step } } : {}) }; keepStep(); render()   // svara direkt i värdvyn, databasen hinner ikapp
-    if (await sendSlide(s)) await afterShow(s)
+    const o = opening = { slide: s.id, p: (async () => { if (await sendSlide(s)) await afterShow(s) })() }
+    try { await o.p } finally { if (opening === o) opening = null }
   }
   // Nästa eller förra delmomentet på slajden som visas. Resten av media (en video som spelar) följer med oförändrad.
   async function showStep(k) {
@@ -405,6 +407,9 @@ async function hostView(app, quizCode, user, device = null) {
     const q = quiz.display?.mode === 'slide' && questionOf(S.deck.slides[slideIdx()])
     return q && isTrap(q) && S.trap && qRound(q).status === 'open' && timerState(timerOf(q.id)) !== 'done' && trapOf(q).step < trapOf(q).n ? q : null
   }
+  // Trycker man innan frågan har hunnit öppnas väntar trycket in den, i stället för att tappas bort
+  const trapSoon = () => { const q = quiz.display?.mode === 'slide' && opening?.slide === quiz.display.slide && questionOf(S.deck.slides[slideIdx()]); return !!q && isTrap(q) && qRound(q).status === 'draft' }
+  async function trapReady() { if (trapSoon()) await opening.p.catch(() => {}); return trapLeft() }
   let clueBusy = false
   async function nextClue(q) {
     const { step, n } = trapOf(q); if (clueBusy || step >= n) return
@@ -1266,7 +1271,7 @@ async function hostView(app, quizCode, user, device = null) {
     }
     if (['lup', 'lbonus', 'lsend', 'lback', 'lright'].includes(act)) { await liveAct(act, b); return }
     if (act === 'theme') { setTheme(dark() ? 'light' : 'dark'); render(); return }
-    if (act === 'trap') { const q = trapLeft(); if (q?.id === b.dataset.q) { b.disabled = true; await nextClue(q) } return }
+    if (act === 'trap') { b.disabled = true; const q = await trapReady(); if (q?.id === b.dataset.q) await nextClue(q); b.disabled = false; return }
     if (act === 'tpsnip' || act === 'tpall') { const q = S.questions.find(q => q.id === b.dataset.q); if (!q) return; if (act === 'tpsnip') snip(q, trapOf(q).step); else if (slideOf(q)) mixer().command({ cmd: 'toggle', id: 't' + slideOf(q).id }); return }
     if (act === 'mplay') { mixer().playNext(); return }
     if (act === 'undo') { await runUndo(); return }
@@ -1593,6 +1598,7 @@ async function hostView(app, quizCode, user, device = null) {
     // Delmomenten på slajden kommer först, sedan nästa slajd
     if (live && !listOpen() && (dir > 0 ? stepNow() < stepsIn(S.deck.slides[i - 1]) : stepNow() > 0)) { showStep(stepNow() + dir).catch(() => {}); return }
     // Trappan: klickern visar nästa ledtråd. Har alla lag låst går den vidare till nästa slajd.
+    if (live && !listOpen() && dir > 0 && trapSoon()) { trapReady().then(q => { if (q) nextClue(q) }); return }
     const tq = live && !listOpen() && dir > 0 && trapLeft()
     if (tq && !(trapOf(tq).step && trapLocked(tq))) { nextClue(tq); return }
     if (i < 0 || i >= S.deck.slides.length) return
