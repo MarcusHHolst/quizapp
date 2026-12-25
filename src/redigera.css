@@ -95,7 +95,21 @@ body.pres #slacts .adds button:not(:disabled):hover{filter:brightness(.93)}
 .emid{display:flex;flex-direction:column;gap:10px;padding:14px 20px;min-height:0;background:var(--soft)}
 .eshow{flex:1;min-height:0;display:flex;gap:18px;align-items:center}
 .fit{flex:1;align-self:stretch;container-type:size;display:grid;place-items:center}
-body.pres .ed-stage{width:min(100cqw,177.77cqh);max-width:none;min-width:0}
+.zview{position:relative;width:min(100cqw,177.77cqh);aspect-ratio:16/9}
+body.pres .ed-stage{position:absolute;max-width:none;min-width:0}
+/* Inzoomat klipps slajden av sin ram. Utzoomat syns det som ligger utanför slajden, nedtonat, för publiken ser det inte.
+   Ytan runt om är mellanmörk, så att både vit och svart text syns där. */
+.zin .zview{overflow:clip;border-radius:3px;box-shadow:0 2px 14px #0003}
+.zin .ed-stage :is(.stage,.si){touch-action:none}
+.zout{overflow:clip;background:#6b565b;border-radius:10px}.zout .ed-stage>.stage{overflow:visible}
+.zout .ed-stage:has(>.stage)::after{content:'';position:absolute;inset:0;z-index:5;pointer-events:none;border-radius:3px;box-shadow:0 0 0 1px #0006,0 0 0 200vmax #6b565b73}
+.fit.hand,.fit.hand *{cursor:grab!important}.fit.grab,.fit.grab *{cursor:grabbing!important}
+/* Raden under slajden: Animera och zoomen */
+.eunder{flex:none;display:flex;gap:8px;justify-content:flex-end}body.pres .eunder .tlrow{flex:1;width:auto;min-width:0}.eunder .tlrow>*{flex:none}.eunder .tlrow span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zoomer{flex:none;display:flex;align-items:center}
+.zoomer .ic{width:36px;min-height:36px;height:36px}.zoomer .ic svg.i{width:18px;height:18px}
+body.pres #zpct{min-width:62px;min-height:36px;padding:0 6px;background:none;color:var(--mut);border:0;border-radius:9px;font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}
+body.pres #zpct.on{color:var(--rt);font-weight:700}body.pres .zoomer button:hover:not(:disabled){background:var(--soft2)}
 body.pres .ed-stage .stage{border-radius:3px}
 body.pres .phone{position:static;flex:none;width:280px;height:min(580px,100%)}
 /* Handtagen ovanför tidslinjen och anteckningarna */
@@ -152,7 +166,7 @@ body.pres .edlg .iss button:hover{background:var(--soft2)}.iss .stage{border-rad
   .ework{display:flex;flex-direction:column}
   .emid{order:1;padding:16px 12px}.eside{order:2;border:0}body.pres .qpanel{order:3;border:0;overflow:visible}
   body.pres .thumbs{flex-direction:row;overflow:auto hidden}body.pres .th{width:150px}.gline{width:130px}.th.in{margin-left:0}
-  .eshow{flex-direction:column}.fit{container-type:inline-size;width:100%;flex:none}body.pres .ed-stage{width:100%}
+  .eshow{flex-direction:column}.fit{container-type:inline-size;width:100%;flex:none}.zview{width:100%}
 }
 @media(max-width:480px){.etop #qdate{display:none}.etop .logo b{display:none}}
 
