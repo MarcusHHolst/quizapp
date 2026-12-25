@@ -13,6 +13,7 @@
 //   doubts  hur många tveksamma svar den har
 //   buzz    { open, turn, right, all }  spaken på frågan som syns, eller null
 //   media   { kind, name } ljud eller video på slajden som inte har spelats än, eller null
+//   bet     { n, of } så många lag har satsat, när lagen satsar på frågan som syns, annars null
 //   live    { sent, none, missing } livefrågan som syns, eller null. missing = det som saknas innan den går att skicka
 //   nofacit frågan som är vald i rättningen har inget facit än (bara livefrågor)
 //   ready   { n, of } hur många lag som är klara
@@ -113,6 +114,7 @@ export function nextStep(c) {
     return { label: `Öppna ${thing(s.r)}`, sub: s.r.name, act: 'open', d: { r: s.r.id } }
   }
   if (s?.q && s.r.status === 'open') {
+    if (c.bet) return { label: 'Visa frågan', sub: !c.bet.of ? 'Insatserna låses' : c.bet.n >= c.bet.of ? 'Alla lag har satsat' : `${c.bet.n} av ${c.bet.of} lag har satsat`, act: 'betshow', d: { q: s.q.id } }
     const b = c.buzz
     if (b) {
       if (b.turn) return { judge: true }

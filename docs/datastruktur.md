@@ -26,6 +26,8 @@ Quiz (en kväll)
 | `members` | En person i ett lag | namn, när hen gick med, senast sedd |
 | `answers` | Lagets delade svar på en fråga | texten i varje fält, vilka som godkänt, låst eller inte, kaptenens val vid oavgjort |
 | `votes` | En medlems flervalsröst | valt alternativ, när rösten lades |
+| `bets` | Satsa: en medlems förslag på insats | 0–10 poäng (0 = avstå), när rösten lades |
+| `stakes` | Satsa: lagets låsta insats | poäng, varför (majoriteten, kaptenens veto), när den låstes |
 | `grades` | Rättningen | slutligt svar, appens förslag, poängen ni satte, bedömningen per del (rätt, halvt, fel) |
 
 ## Regler som räknas ut i stället för att sparas
@@ -36,6 +38,7 @@ Några saker sparas inte som egna värden. Appen räknar ut dem varje gång, så
 - **Kapten** = den aktiva medlem som gick med först. **Styrman** = nästa aktiva i ordningen. Går kaptenen hem tar styrman över automatiskt, utan att något behöver ändras i databasen.
 - **Låst svar** = alla aktiva har godkänt, eller kaptenen har lagt veto.
 - **Lagets flervalssvar** = majoriteten, vid oavgjort kaptenens val, annars det som valdes först.
+- **Poängen med insatsen (Satsa)** = frågans vanliga poäng, plus insatsen vid helt rätt, minus insatsen vid noll poäng eller blankt. Bara de vanliga poängen sparas i `grades`.
 
 ## Värdarna (Marcus och Simon)
 

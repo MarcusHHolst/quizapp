@@ -1,6 +1,7 @@
 // Frågekorten i lagens telefoner. Samma kod används av redigerarens mobilvy,
 // så det du ser i 📱 Mobilvy är exakt det lagen får.
 import { esc } from './ui.js'
+import { isBetting, betCardHTML } from './bet.js'
 import { LETTERS, isMulti, hasPics, ballot, caption } from './mc.js'
 
 // Sant/falskt sparas som ett flerval med just alternativen Sant och Falskt
@@ -11,7 +12,8 @@ export const isIdle = q => !!q?.live && !q.live.sent
 
 // nr: frågans nummer på en egen rad ovanför frågan (så ser det ut i lagens mobiler)
 export function cardHTML(q, label, nr) {
-  const ql = `${nr ? `<div class="qtop"><span>Fråga ${nr}</span></div>` : ''}<div class="ql">${esc(label)}</div>`
+  const ql = `${nr ? `<div class="qtop"><span>Fråga ${nr}</span></div>` : ''}<div class="ql">${esc(label)}</div>${q.bet && !isBetting(q) ? `<p class="betnote" id="bn-${q.id}"></p>` : ''}`
+  if (isBetting(q)) return betCardHTML(q, ql)
   if (isIdle(q)) return `
     <div class="card livewait" id="c-${q.id}">${ql}
       <p class="livemic" aria-hidden="true">🎤</p><p><b>Det här händer på scenen!</b></p>

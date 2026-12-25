@@ -129,7 +129,8 @@ export function suggest(q, final, facit) {
 }
 
 // 1.5 -> "1½"
-export const fx = x => (x % 1 ? (Math.floor(x) || '') + '½' : String(x))
+// Halvor skrivs ½, och minus (bara Satsa ger minuspoäng) med ett riktigt minustecken
+export const fx = x => x < 0 ? '−' + fx(-x) : (x % 1 ? (Math.floor(x) || '') + '½' : String(x))
 
 // Visa ett slutligt svar som text
 export function show(q, final) {

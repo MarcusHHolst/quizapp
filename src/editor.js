@@ -22,6 +22,10 @@ export function issues(rounds) {
     r.questions.forEach(q => {
       const nr = ++n, Q = solo ? `Fråga ${nr}` : `Fråga ${nr} (${R})`, bad = msg => add(`${Q}: ${msg}`, i + 1, nr, msg)
       if (!q.label.trim()) bad(`${q.live ? 'rubriken' : 'frågetexten'} saknas`)
+      if (q.bet) {
+        if (!String(q.bet.cat || '').trim()) bad(`kategorin saknas`)
+        if (!(q.bet.max >= 1 && q.bet.max <= 10) || q.bet.max % 1) bad(`högsta insatsen ska vara 1–10 hela poäng`)
+      }
       if (q.live) {
         const b = q.live.bonus
         if (!(b >= 0 && b <= 10) || b * 2 % 1) bad(`bonusen ska vara 0–10 poäng (halva går bra)`)
@@ -90,7 +94,7 @@ export async function editorView(app, quiz) {
   const draftKey = `quiz-utkast2-${quiz.id}`
   const fromDb = src.map(r => ({ title: r.title, questions: r.questions.map(q => ({
     kind: q.kind, label: strip(q.label), fields: [...q.fields], options: [...q.options],
-    facit: q.kind === 'mc' && !Array.isArray(q.facit) ? q.facit : [...q.facit], ...(q.layout ? { layout: q.layout } : {}), ...(q.live ? { live: q.live } : {}) })) }))
+    facit: q.kind === 'mc' && !Array.isArray(q.facit) ? q.facit : [...q.facit], ...(q.layout ? { layout: q.layout } : {}), ...(q.live ? { live: q.live } : {}), ...(q.bet ? { bet: q.bet } : {}) })) }))
   const savedJson = JSON.stringify(fromDb)
   let rounds
   try { rounds = JSON.parse(localStorage.getItem(draftKey)) } catch {}
