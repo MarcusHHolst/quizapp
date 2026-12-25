@@ -60,6 +60,8 @@ body.gal :is(.gf button,.gadd,.gup,.gsubs button,.ic):not(:disabled):hover{trans
 
 /* Rutorna */
 .gdlg{width:min(440px,calc(100vw - 32px))}.gdlg label{font-size:15px}.gdlg select{width:100%;min-height:48px}
+.gcheck{display:flex;align-items:center;gap:10px;min-height:44px}.gcheck input{width:22px;height:22px;min-height:0;margin:0;flex:none}
+.gwhat a{color:inherit}.gwhat[inert]{opacity:.6}.gprog progress{width:100%;height:12px;accent-color:var(--red)}.gprog p{margin:6px 0 0;overflow-wrap:anywhere}
 .gdact{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:22px}
 
 @media(max-width:1180px){.gtitle{flex-basis:45%}.gal :is(#gfind,#gsort){order:1}.gal #gfind{flex:1 1 130px}.ghero .gthumb{margin:16px 0 16px 16px;border-radius:10px}.ghtxt{padding:18px}.gacts .gb{padding-inline:13px}}
