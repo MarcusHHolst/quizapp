@@ -369,7 +369,7 @@ export async function presenterView(app, quiz, user) {
       ${off ? '' : cropping && it ? cropTools(it) : lk ? ib('lock', 'unlock', 'Lås upp') : its.length ? `${it ? itemTools(it, colors) : `<b class="cntsel">${its.length} markerade</b>${grouped ? ib('ungroup', 'ungroup', 'Dela upp gruppen (Ctrl+Skift+G)') : ib('group', 'group', 'Gruppera (Ctrl+G)')}`}
           ${it?.type === 'video' ? '' : sep}${ib('front', 'front', 'Lägg längst fram')}${ib('back', 'back', 'Lägg längst bak')}${ib('center', 'middleon', 'Centrera på slajden')}${ib('lock', 'lock', 'Lås, så att det inte följer med när ni drar i annat')}${ib('rm', 'trash', 'Ta bort (Delete)')}`
       : `${colorPop({ key: 'bg', label: 'Slajdens bakgrund', of: { ...s, bg: s.bg || DEFAULT_BG }, open: pop === 'c-bg', stop, colors, face: ic('fill') })}${ib('bgimg', 'bgimg', s.bgImage ? 'Byt bakgrundsbild' : 'Bakgrundsbild')}${s.bgImage ? ib('bgoff', 'bgoff', 'Ta bort bakgrundsbilden') : ''}`}
-      <span class="last">${ib('mob', 'phone', 'Visa mobilen bredvid', { on: mobile })}<span class="popwrap">${ib('pop', 'help', 'Tips och kortkommandon', { v: 'tips', attr: `aria-expanded="${pop === 'tips'}"` })}${pop === 'tips' ? `<span class="popmenu tips">${[['Dubbelklicka', 'skriv i en text eller form, beskär en bild'], ['Markera några ord', 'ändra bara dem'], ['Ctrl-klicka, dra en ruta', 'markera flera saker, eller flera slajdar i listan'], ['Skift när du drar', 'rakt i sidled eller höjdled'], ['Alt när du drar', 'inga hjälplinjer'], ['Högerklicka', 'fler val'], ['Dra in eller klistra in', 'bilder, ljud, video och länkar'], ['Ctrl+Z, Ctrl+D', 'ångra, duplicera']].map(([a, b]) => `<span><b>${a}</b> ${b}</span>`).join('')}</span>` : ''}</span></span>`
+      <span class="last">${ib('mob', 'phone', 'Visa mobilen bredvid', { on: mobile })}<span class="popwrap">${ib('pop', 'help', 'Tips och kortkommandon', { v: 'tips', attr: `aria-expanded="${pop === 'tips'}"` })}${pop === 'tips' ? `<span class="popmenu tips">${[['Dubbelklicka', 'skriv i en text eller form, beskär en bild'], ['Markera några ord', 'ändra bara dem'], ['Ctrl-klicka, dra en ruta', 'markera flera saker, eller flera slajdar i listan'], ['Skift när du drar', 'rakt i sidled eller höjdled'], ['Alt när du drar', 'inga hjälplinjer'], ['Högerklicka', 'fler val, och keyframes när tidslinjen är öppen'], ['J och K', 'förra och nästa keyframe'], ['Dra in eller klistra in', 'bilder, ljud, video och länkar'], ['Ctrl+Z, Ctrl+D', 'ångra, duplicera']].map(([a, b]) => `<span><b>${a}</b> ${b}</span>`).join('')}</span>` : ''}</span></span>`
   }
 
   // Panelen till höger när något är markerat: texten, rutan bakom, kanten och effekterna
@@ -433,7 +433,8 @@ export async function presenterView(app, quiz, user) {
     select: ids => { pick(ids.map(id => slide().items.findIndex(x => x.id === id)).filter(i => i >= 0)); pop = null },
     stage: () => $('stage').querySelector('.stage'), blocked: () => editing || !!cropping,
     refresh: () => { drawStage(); drawTools(); drawThumb(cur) }, drawSel: () => drawSel(),
-    openMenu: () => { pop = 'ani'; drawTools() }, closeMenu: () => { pop = null }
+    openMenu: () => { pop = 'ani'; drawTools() }, closeMenu: () => { pop = null },
+    ctx: (e, html) => { closeCtx(); openCtx(e, html) }
   })
 
   // Panelen till höger när inget är markerat: vad slajden är, och frågan med facit.
@@ -1085,6 +1086,7 @@ export async function presenterView(app, quiz, user) {
   })
   // Animationens reglage i panelen
   $('ipanel').addEventListener('input', e => { if (e.target.dataset.av) tl.slideTo(e.target) })
+  $('ipanel').addEventListener('contextmenu', e => { if (e.target.closest('.av')) tl.context(e) })
   $('ipanel').addEventListener('change', e => { if (e.target.dataset.av) { e.target.blur(); tl.slideEnd() } })
   // Texten i panelen är samma text som på slajden
   let txSnap = false
@@ -1332,7 +1334,7 @@ export async function presenterView(app, quiz, user) {
   }
   $('stage').addEventListener('contextmenu', e => {
     if (!slide() || editing) return
-    e.preventDefault()
+    e.preventDefault(); tl.halt()
     let el = e.target.closest('.si')
     if (el && lockedBy(slide().items[+el.dataset.i])) el = null   // den andra värden har den markerad
     endCrop()
@@ -1340,7 +1342,7 @@ export async function presenterView(app, quiz, user) {
     const has = !!localStorage.getItem('quiz-urklipp'), its = picks(), it = its[0], lk = its.length && its.every(x => x.lock)
     closeCtx()
     openCtx(e, `
-      ${it ? `${lk ? '' : '<button data-a="cut" role="menuitem">Klipp ut<kbd>Ctrl+X</kbd></button>'}<button data-a="copy" role="menuitem">Kopiera<kbd>Ctrl+C</kbd></button>` : ''}
+      ${it && !lk && tl.open ? `<div class="ckeys">${tl.addMenu()}</div><hr>` : ''}${it ? `${lk ? '' : '<button data-a="cut" role="menuitem">Klipp ut<kbd>Ctrl+X</kbd></button>'}<button data-a="copy" role="menuitem">Kopiera<kbd>Ctrl+C</kbd></button>` : ''}
       <button data-a="paste" role="menuitem" ${has ? '' : 'disabled'}>Klistra in<kbd>Ctrl+V</kbd></button>
       ${lk ? '<hr><button data-a="lock" role="menuitem">🔓 Lås upp</button>' : it ? `<button data-a="dupitem" role="menuitem">Duplicera<kbd>Ctrl+D</kbd></button><hr>
         ${its.length === 1 && it.type === 'image' ? '<button data-a="crop" role="menuitem">Beskär</button>' : ''}
@@ -1356,6 +1358,7 @@ export async function presenterView(app, quiz, user) {
     if (!b) { if (!e.target.closest('#ctx')) closeCtx(); return }
     const a = b.dataset.a, s = slide(), it = item()
     closeCtx()
+    if (a.startsWith('t-')) return tl.act(a.slice(2), b.dataset.v, b)
     if (a === 'gline') return edit(() => { deck.gradeAfter = b.dataset.v })
     if (a === 'gloff') return edit(() => { delete deck.gradeAfter })
     if (a === 'copy') { copyItem(false); toast('Kopierat') }

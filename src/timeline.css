@@ -11,15 +11,17 @@ body.pres .tl #tlplay{background:var(--ink);color:var(--bg)}
 body.pres .tl .tw{display:flex;align-items:center;gap:6px;padding:4px 9px;background:none;color:var(--ink);border-radius:9px;font-size:15px;font-weight:500}
 body.pres .tl .tw:not(:disabled):hover{background:var(--soft2)}body.pres .tl .tw:disabled{opacity:.4}
 .tl .tw svg.i{width:19px;height:19px}
+.tl{container-type:inline-size}
+@container (max-width:940px){.tlbar.many .tw:not(.rec) span{display:none}}
 .tl .rec i{width:14px;height:14px;border-radius:50%;border:2px solid currentColor}
-.tl .rec[aria-pressed=true] i{background:#ff4257;border-color:#ff4257}body.pres .tl .rec[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.tl .rec[aria-pressed=true] i{background:#ff4257;border-color:#ff4257}body.pres .tl .tw[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 body.pres .tlbar .ic[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 
-.tlscroll{flex:1;min-height:0;overflow:auto;position:relative;user-select:none;-webkit-user-select:none;overscroll-behavior:contain;--n:176px}
+.tlscroll{flex:1;min-height:0;overflow:auto;position:relative;user-select:none;-webkit-user-select:none;overscroll-behavior:contain;--n:232px}
 .tlgrid{position:relative;min-height:100%}
 .tl .trow{display:flex;height:36px;margin:0;gap:0;border-bottom:1px solid var(--lin2)}.tl .trow.p{height:32px;font-size:14px;background:var(--soft)}
 .tl .nm{position:sticky;left:0;z-index:4;width:var(--n);flex:none;background:var(--bg);border-right:1px solid var(--lin2);display:flex;align-items:center}
-.tl .p .nm{background:var(--soft);padding-left:34px;color:var(--mut)}.tl .p .nm span{flex:1}
+.tl .p .nm{background:var(--soft);padding-left:8px;gap:1px;color:var(--mut)}
 .tl .nm .t{flex:1;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;font-weight:500;background:none;color:inherit;padding:0 4px;min-height:34px;border-radius:6px}
 body.pres .tl .nm .ic{width:30px;min-height:30px;height:30px;color:inherit;background:none}.tl .nm svg.i.i{width:16px;height:16px}
 .tl .trow.s .nm{background:var(--ink);color:var(--bg)}
@@ -39,6 +41,37 @@ body.pres .tl .nm .ic{width:30px;min-height:30px;height:30px;color:inherit;backg
 .tl .tl0{position:sticky;left:0;margin:0;padding:18px;text-align:center;color:var(--mut)}
 .dia{display:block;width:12px;height:12px;border:2px solid currentColor;rotate:45deg;border-radius:2px;box-sizing:border-box}
 [aria-pressed=true]>.dia{background:var(--yel);border-color:#1a0d10;box-shadow:0 0 0 1.5px var(--yel)}
+
+/* Egenskapernas rader: stoppur, namn, förra, keyframe, nästa */
+body.pres .tl .p .nm .ic{width:24px;min-height:28px;height:28px;padding:0}.tl .p .nm .ic:disabled{opacity:.3}
+body.pres .tl .nm [data-a=t-watch]{width:28px}.tl .nm [data-a=t-watch] svg.i.i{width:18px;height:18px}
+body.pres .tl .nm [data-a=t-watch][aria-pressed=true]{color:var(--rt)}
+body.pres .tl .nm .c{flex:1;min-width:0;min-height:28px;padding:0 4px;text-align:left;font-size:14px;font-weight:500;background:none;color:var(--ink);border-radius:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.pres .tl .nm .c:hover{background:var(--soft2)}
+.tl .p.off .tr{background:repeating-linear-gradient(-45deg,transparent 0 6px,#8881 6px 12px)}
+body.pres .tl .ru .t{display:flex;align-items:center;gap:4px;min-height:30px;font-size:14px;color:var(--ink)}
+
+/* Kurvorna */
+.tl .kgr{display:flex}
+.tl .kgl{position:sticky;left:0;z-index:4;width:var(--n);flex:none;background:var(--soft);border-right:1px solid var(--lin2)}
+.tl .kgl>b{display:block;padding:6px 10px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl .kgl .nm{position:static;width:100%;border-right:0}
+body.pres .tl .kgl .now .nm,body.pres .tl .kgl .now .nm :is(.c,.ic){background:var(--ink);color:var(--bg)}body.pres .tl .kgl .now .nm button:not(:disabled):hover{background:#8886}
+.tl .kleg{display:flex;gap:14px;margin:0;padding:7px 10px;font-size:14px}.tl .kleg span::before{content:"";display:inline-block;width:14px;height:3px;background:currentColor;vertical-align:middle;margin-right:5px}
+.tl .c0{color:var(--rt)}.tl .c1{color:light-dark(#1c5fd1,#7db0ff)}
+.tl .kgg{position:relative;flex:1;touch-action:none}
+.tl .kgg svg{position:absolute;inset:0;width:100%;height:100%}.tl .kgg text{font-size:13px;fill:var(--mut)}
+.tl .ax{stroke:var(--lin2)}.tl .cv{fill:none;stroke:currentColor;stroke-width:2.5}.tl .hl{stroke:var(--mut);stroke-width:1.5}
+.tl .kgg i{position:absolute;width:32px;height:32px;margin:-16px;display:grid;place-items:center;cursor:move;z-index:2}
+.tl .kgg i::after{content:"";width:13px;height:13px;rotate:45deg;background:var(--bg);border:2px solid var(--ink);border-radius:2px;box-sizing:border-box}
+.tl .kgg i.on::after{background:var(--yel);border-color:#1a0d10;box-shadow:0 0 0 2px var(--yel)}
+.tl .kgg i.khd{z-index:3;cursor:grab}.tl .kgg i.khd::after{border-radius:50%;background:var(--yel);border-color:#1a0d10}
+.tl .kge{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:8px;text-align:center;color:var(--mut)}
+
+/* Högerklicksmenyn */
+.ctx .ch{display:block;padding:5px 10px;font-size:14px;color:var(--mut)}.ctx .ci{display:flex;align-items:center;gap:10px}.ctx .ci svg.i{width:19px;height:19px}
+.ctx button.on{background:var(--soft);font-weight:600}
+.ctx .ckeys{display:grid;grid-template-columns:1fr 1fr}.ckeys :is(.ch,button:last-child){grid-column:1/3}
 
 /* På slajden: rörelsens väg, ramen och "Klicka för att fortsätta" */
 .tpath{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
@@ -71,6 +104,6 @@ body.pres .tlsteps button:hover{background:var(--soft2)}.tlsteps small{font-size
 @media(max-width:1700px){.anib.slim span{display:none}}
 @media(max-width:860px){
   .anib span{display:none}
-  .tl{height:auto}.tlscroll{max-height:240px;--n:118px}#tlsize{display:none}
-  .tl .tw span{display:none}.tl .p .nm{padding-left:10px}.tl .nm [data-a=t-dell]{display:none}
+  .tl{height:auto}.tlscroll{max-height:240px;--n:176px}#tlsize{display:none}
+  .tl .tw span{display:none}.tl .p .nm{padding-left:2px}body.pres .tl .p .nm .ic{width:22px}body.pres .tl .p .nm .c{font-size:13px;padding:0 1px}.tl .nm [data-a=t-dell]{display:none}
 }
