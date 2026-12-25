@@ -297,6 +297,7 @@ body.kor .lpb[aria-pressed=true]{outline:3px solid var(--yel);outline-offset:-2p
 #kdlg .ctx button.danger{color:light-dark(var(--red),#ff8c9b)!important}
 .lwarn{max-width:270px;margin:6px 10px 8px;line-height:1.4}
 @media(max-width:760px){.lgrid{grid-template-columns:minmax(0,1fr)}}
+.gcard .gr .betline{display:block;margin-top:2px;color:var(--ink)}
 
 /* Trappan: ledtrådarna med lagens flaggor där de låste */
 .ktrap .was{opacity:.6}

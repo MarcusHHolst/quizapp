@@ -6,7 +6,8 @@ import { esc } from './ui.js'
 import { fx, lines, sldFmt, brainMatch, brainBonus } from './grade.js'
 import { pinBoardHTML } from './qcards.js'
 import { fullPoints, marksOf } from './facit.js'
-import { isMulti, revealRow } from './mc.js'
+import { betReveal, fetchBets, isBetting } from './bet.js'
+import { isMulti, revealRow, hasPics, chipsHTML, listTxt, optText, autoName } from './mc.js'
 import { revealPair } from './pair.js'
 import { flagSVG } from './flag.js'
 import { showSlideIn, activateVideos, controlVideo, setVideoVolume, liveSlide } from './slides.js'
@@ -43,6 +44,7 @@ export async function bigScreen(app, quizCode) {
     loadBonus(data.quiz_id)
     if (quizId) { if (data.mode === 'slide' || data.mode === 'reveal') await Promise.all([loadBuzz(), hasTrap(data.slide) && loadTrap()]); drawBuzz(); drawTrap() }
     if (data.quiz_id) loadTimers(data.quiz_id)
+    drawBet(data)
     if (data.quiz_id && data.mode !== 'slide' && data.mode !== 'camera') await loadFlags(data.quiz_id)
     // Avslöjandet: ta reda på vilken fråga det är, så att rätt nummer syns
     if (data.mode === 'reveal') {
@@ -81,7 +83,7 @@ export async function bigScreen(app, quizCode) {
       // Rita bara om när slajden ändrats, annars skulle en video som spelar börja om
       const sk = JSON.stringify(data.slide)
       if (sk !== lastSlideKey) {
-        const isNew = data.slide?.id !== lastSlide
+        const sid = data.slide && data.slide.id + (isBetting(data) ? ':satsa' : ''), isNew = sid !== lastSlide   // när frågan visas efter satsningen börjar slajden om, med video och allt
         const old = isNew && !!stage()
         showSlideIn(wrap, data.slide, { animate: isNew }); drawTrap()
         // Animationen börjar när slajdens övergång är klar
@@ -89,7 +91,7 @@ export async function bigScreen(app, quizCode) {
         if (isNew && data.media?.slide === data.slide?.id) takeVol(data.media)
         if (data.slide) activateVideos(stage(), data.slide, vcache, i => isNew && !anim.hidden(i), vol)
         if (isNew) lastMedia = data.media?.n   // ett gammalt play-kommando ska inte starta videon igen
-        lastSlideKey = sk; lastSlide = data.slide?.id
+        lastSlideKey = sk; lastSlide = sid
       } else anim.show(stage(), data.slide, stepOf(data.slide, data.media))   // nästa delmoment
       const m = data.media
       if (m?.n && m.n !== lastMedia && m.slide === data.slide?.id) {
@@ -187,6 +189,9 @@ export async function bigScreen(app, quizCode) {
       ${d.rows.map(r => `<div class="brow"><span>${tf(r.team, 'fstat wave')}${esc(r.team)}</span><span class="dots">${(r.states || []).map(s => `<i class="${s}"></i>`).join('')}</span></div>`).join('')}`
     if (d.mode === 'grading') return `<div class="bl"><div><h1>Värdarna rättar</h1><p class="sub">Snart avslöjas svaren</p></div></div>`
     if (d.mode === 'reveal') {
+      if (d.bet?.shown) return betReveal(d, { title: qtitle(d), full: fullPoints(d), fx, name: r => tf(r.team) + esc(r.team),
+        facit: d.layout?.mc && hasPics(d) ? chipsHTML(d, [d.facit].flat()) : `<div class="facit">${esc(d.kind === 'mc' ? listTxt(d.facit) : (d.facit || []).join(' · '))}</div>`,
+        answer: r => { const a = [r.final ?? []].flat().filter(x => String(x).trim()); return !a.length ? 'Blankt' : esc(d.kind === 'mc' ? a.map(o => optText(d, o) || autoName(d.options.indexOf(o))).join(', ') : a.join(' · ')) } })
       // Flerval med bilder eller flera rätta: alla alternativ på rad, de rätta tänds och flaggorna visar vilka lag som valde vad
       if (d.layout?.mc && d.options) {
         const pts = r => r.points == null ? null : Number(r.points), full = fullPoints(d), multi = isMulti(d), chose = r => [r.final ?? []].flat()
@@ -311,6 +316,20 @@ export async function bigScreen(app, quizCode) {
       <div class="stands">${slot(rows[1], 'p2', 3.5)}${slot(rows[0], 'p1', 8)}${slot(rows[2], 'p3', 1)}</div>
       ${rest.length ? `<p class="prest">${rest.map(r => `${place(r)}. ${tf(r.team, 'frest')}${esc(r.team)} · ${fx(Number(r.points))} p`).join(' &nbsp; ')}</p>` : ''}
       <div class="confetti">${confetti}</div></div>`
+  }
+
+  // ---------- Satsa ----------
+  // Medan lagen satsar visar slajden bara kategorin. Längst ner står taket och hur många lag som har börjat.
+  const betbox = document.createElement('div'); betbox.id = 'betbox'; betbox.hidden = true
+  document.body.append(betbox)
+  async function drawBet(d) {
+    const b = d.mode === 'slide' && isBetting(d) ? d.bet : null
+    if (!b) { betbox.hidden = true; return }
+    const x = (await fetchBets(d.quiz_id))?.find(x => x.id === b.q)
+    if (shown !== d) return   // slajden har bytts under tiden
+    betbox.hidden = false
+    const html = `<b>Hur mycket vågar ni satsa?</b><span>Högst ${b.max} p${x?.teams ? `. ${x.n} av ${x.teams} lag är igång` : ''}</span>`
+    if (betbox.dataset.h !== html) { betbox.dataset.h = html; betbox.innerHTML = html }
   }
 
   // ---------- Snabbhetsfrågan ----------

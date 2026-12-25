@@ -46,6 +46,7 @@ const PATHS = {
   sld: '<path d="M3 12h18"/><circle cx="14" cy="12" r="4" fill="currentColor"/>',
   pin: '<path d="M12 21s7-6.5 7-11.5A7 7 0 005 9.5C5 14.5 12 21 12 21z"/><circle cx="12" cy="9.5" r="2"/>',
   brain: '<path d="M9 18h6M10 21h4M8 14a6 6 0 118 0c-1 1-1 2-1 4H9c0-2 0-3-1-4z"/>',
+  bet: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.700 3.100 3 7 3s7-1.300 7-3V6M5 12v6c0 1.700 3.100 3 7 3s7-1.300 7-3v-6"/>',
   buzz: '<path d="M13 2L5 14h6l-1 8 9-13h-7z"/>',
   trap: '<path d="M3 5h5v5h5v5h5v5h3"/><path d="M14 5h6v6M20 5l-5 5"/>',
   live: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v4"/>',

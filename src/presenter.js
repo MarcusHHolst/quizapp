@@ -3,6 +3,7 @@
 // och den valda slajden stort i mitten. Panelen till höger följer det du har markerat (#ipanel). Är inget
 // markerat visar den vad slajden är: en vanlig slajd, en fråga eller en rundstart (#panel).
 // Frågorna sparas automatiskt in i quizet, så rättning och ställning fungerar som förut.
+import { BET_MAX, BET_START, canBet, betPickHTML, EMPTY_BET } from './bet.js'
 import './lag.css'
 import { esc, toast, call, nice } from './ui.js'
 import { snapshot, diffOps, applyOps, mergeSlide, lineAt, pastLine, putLine } from './deckops.js'
@@ -296,7 +297,7 @@ export async function presenterView(app, quiz, user) {
     if (s && kindOf(s) === 'question' && s.q) {
       const d = s.q, q = { ...deckToQuiz(structuredClone(d)), id: 'pv' }
       q.options = q.options.filter(o => o.trim())
-      card = cardHTML(q, d.label || 'Frågan', s.ref?.n || ' ')
+      card = cardHTML(q, d.bet ? d.bet.cat || 'Kategorin' : d.label || 'Frågan', s.ref?.n || ' ')
     }
     el.innerHTML = `<div class="phtop">Quiz<span>ahoy</span></div><div class="phbody">
         ${card && !slideExtra(s) ? '' : '<div class="mslide"></div>'}${card ||
@@ -305,7 +306,8 @@ export async function presenterView(app, quiz, user) {
     if (el.querySelector('.mslide') && s) showSlideIn(el.querySelector('.mslide'), s, { animate: false, simple: true })
     if (card) {
       const q = s.q
-      if (q.kind === 'live') { /* kortet är klart: inget att svara på förrän frågan skickas */ }
+      if (q.bet) { const z = { ...deckToQuiz(structuredClone(q)), id: 'pv' }; $('o-pv').innerHTML = betPickHTML(z, { votes: [], nameOf: () => '' }); $('s-pv').textContent = EMPTY_BET }
+      else if (q.kind === 'live') { /* kortet är klart: inget att svara på förrän frågan skickas */ }
       else if (q.kind === 'pin') { const z = { ...deckToQuiz(structuredClone(q)), id: 'pv' }; $('o-pv').innerHTML = q.img ? pinHTML(z, [], { me: 'pv', nameOf: () => '', colorOf: () => '' }) : ''; $('s-pv').textContent = EMPTY_PIN; $('b-pv').innerHTML = '<button class="pri">➕ Lägg ett förslag</button>' }
       else if (q.kind === 'sld') { const z = { ...deckToQuiz(structuredClone(q)), id: 'pv' }; $('o-pv').innerHTML = sldHTML(z, [], { me: 'pv', nameOf: () => '', colorOf: () => '' }); $('s-pv').textContent = EMPTY_SLD; $('b-pv').innerHTML = '<button class="pri">➕ Lägg ett förslag</button>' }
       else if (q.kind === 'ord') { const z = deckToQuiz(structuredClone(q)); $('o-pv').innerHTML = ordHTML({ id: 'pv' }, z.options, false); $('s-pv').textContent = EMPTY_ORD }
@@ -468,11 +470,17 @@ export async function presenterView(app, quiz, user) {
       <label for="pt">Rundans namn</label><input id="pt" data-f="title" value="${esc(s.title || '')}" placeholder="Kakafonin" ${dis}>
       <p class="mut">${(() => { const f = deck.slides.filter(x => kindOf(x) === 'question' && x.ref?.r === s.ref?.r).map(x => x.ref.n), n = f.length; return n ? `Rundan har ${n} ${n === 1 ? 'fråga' : 'frågor'}: Fråga ${f[0]}${n > 1 ? `–${f[n - 1]}` : ''}.` : 'Rundan har inga frågor än.' })()}</p>`
     else {
-      const q = s.q
+      const q = s.q, qt = q.bet ? 'bet' : q.kind
       body = `
         <h2>Fråga ${s.ref?.n || ''}</h2>
-        <div class="qgridt" role="group" aria-label="Typ av fråga">${QTYPES.map(([v, , l]) => `<button data-a="qkind" data-v="${v}" title="${l}" aria-label="${l}" aria-pressed="${q.kind === v}" ${dis}>${ic(v)}</button>`).join('')}</div>
-        <p class="qnow"><b>${QTYPES.find(t => t[0] === q.kind)?.[2] || ''}</b> ${QTYPES.find(t => t[0] === q.kind)?.[3] || ''}</p>
+        <div class="qgridt" role="group" aria-label="Typ av fråga">${QTYPES.map(([v, , l]) => `<button data-a="qkind" data-v="${v}" title="${l}" aria-label="${l}" aria-pressed="${qt === v}" ${dis}>${ic(v)}</button>`).join('')}</div>
+        <p class="qnow"><b>${QTYPES.find(t => t[0] === qt)?.[2] || ''}</b> ${QTYPES.find(t => t[0] === qt)?.[3] || ''}</p>
+        ${q.bet ? `
+          <label for="pbet">Kategori</label>
+          <input id="pbet" data-f="bet" data-p="cat" value="${esc(q.bet.cat)}" maxlength="100" placeholder="Svenskt 90-tal" ${dis}>
+          <div class="sldset"><label>Högsta insats <select data-f="bet" data-p="max" ${dis}>${Array.from({ length: BET_MAX }, (_, i) => `<option value="${i + 1}" ${Number(q.bet.max) === i + 1 ? 'selected' : ''}>${i + 1} p</option>`).join('')}</select></label> ${hq('bet')}</div>
+          ${ht('bet', 'Lagen ser bara kategorin och slajdens bakgrund tills ni trycker Visa frågan i Kör quiz. Då låses insatserna. Rätt svar ger frågans poäng plus insatsen. Fel eller blankt drar av insatsen. Halvt rätt ger bara frågans poäng. Den som avstår får frågans vanliga poäng.')}
+          <div class="tfpick bzpick">${[['text', 'Skriv svar'], ['mc', 'Flerval'], ['tf', 'Sant/falskt']].map(([v, l]) => `<button class="${q.kind === v ? 'on' : ''}" data-a="betkind" data-v="${v}" aria-pressed="${q.kind === v}" ${dis}>${l}</button>`).join('')}</div>` : ''}
         <label for="pl">${q.kind === 'live' ? 'Rubrik' : 'Frågan'}</label>
         <textarea id="pl" data-f="label" rows="${q.kind === 'live' ? 1 : 2}" placeholder="${q.kind === 'live' ? 'Karaoke' : 'Vem sjöng Euphoria?'}" ${dis}>${esc(q.label)}</textarea>
         ${q.kind === 'text' ? `
@@ -592,7 +600,7 @@ export async function presenterView(app, quiz, user) {
         <section><h3><label class="chk"><input type="checkbox" data-f="timeron" ${s.timer ? 'checked' : ''}> Timer</label> ${hq('timer')}</h3>
           ${s.timer ? `<div class="tmrpick">${[20, 30, 45, 60, 90, 120].map(v => `<button class="${Number(s.timer) === v ? 'on' : ''}" data-a="tmrsec" data-v="${v}">${v < 60 ? v + ' s' : v % 60 ? `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}` : v / 60 + ' min'}</button>`).join('')}
             <label>eller <input type="number" min="5" max="3600" step="5" data-f="timer" value="${Number(s.timer)}" aria-label="Sekunder"> s</label></div>
-          ${ht('timer', `Timern startar när ${q.kind === 'live' ? 'ni skickar frågan' : q.kind === 'trap' ? 'den sista ledtråden visas' : 'frågan visas på storbilden'}. När tiden är slut låses frågan: lagets låsta svar, annars majoriteten, annars kaptenens och sist styrmannens. Skeppsklockan slår två slag.${s.ref?.g ? '' : ' Sedan stängs frågan av sig själv.'}`)}`
+          ${ht('timer', `Timern startar när ${q.kind === 'live' ? 'ni skickar frågan' : q.bet ? 'ni trycker Visa frågan' : q.kind === 'trap' ? 'den sista ledtråden visas' : 'frågan visas på storbilden'}. När tiden är slut låses frågan: lagets låsta svar, annars majoriteten, annars kaptenens och sist styrmannens. Skeppsklockan slår två slag.${s.ref?.g ? '' : ' Sedan stängs frågan av sig själv.'}`)}`
           : ht('timer', `Utan timer är frågan öppen tills ni stänger ${s.ref?.g ? 'rundan' : 'den'}.`)}
           ${groupBox(s, dis)}</section>`
     }
@@ -811,7 +819,15 @@ export async function presenterView(app, quiz, user) {
       if (s.ref?.g) s.solo = true
       else for (const x of deck.slides.slice(deck.slides.indexOf(r) + 1, i + 1)) delete x.solo
     })
-    if (a === 'qkind' && q && q.kind !== b.dataset.v) return edit(() => { const was = q.kind; s.q = blankQ(b.dataset.v, q.label); setKind(s, 'question'); if (was === 'pair' || (was === 'mc' && q.imgs?.some(Boolean) && b.dataset.v !== 'pair')) placeOptions(s, false) })
+    if (a === 'qkind' && q && (q.bet ? 'bet' : q.kind) !== b.dataset.v) return edit(() => {
+      const v = b.dataset.v, was = q.kind, keep = canBet(q.kind)   // Satsa läggs på frågan som den är, om den är fritext eller flerval
+      if (v === 'bet') s.q = { ...(keep ? q : blankQ('text', q.label)), bet: { cat: '', max: BET_START } }
+      else if (q.bet && q.kind === v) delete q.bet
+      else s.q = blankQ(v, q.label)
+      setKind(s, 'question')
+      if (was !== v && (was === 'pair' || (v !== 'bet' && was === 'mc' && q.imgs?.some(Boolean)))) placeOptions(s, false)
+    })
+    if (a === 'betkind' && q?.bet && q.kind !== b.dataset.v) return edit(() => { s.q = { ...blankQ(b.dataset.v, q.label), bet: q.bet }; setKind(s, 'question') })
     if (a === 'fadd') return edit(() => { if (q.fields.length === 1 && q.fields[0] === 'Svar') q.fields[0] = 'Låt'; q.fields.push(q.fields.length === 1 ? 'Artist' : ''); q.facit.push('') })
     if (a === 'fdel') return edit(() => { q.fields.splice(+b.dataset.k, 1); q.facit.splice(+b.dataset.k, 1); if (q.fields.length === 1) q.fields[0] = 'Svar' })
     if (a === 'mob') { mobile = !mobile; localStorage.setItem('mobilvy', mobile ? '1' : '0'); drawTools(); drawPhone(); return }
@@ -932,6 +948,7 @@ export async function presenterView(app, quiz, user) {
     if (f === 'pn') q[e.target.dataset.p] = v
     if (f === 'bset') q[e.target.dataset.p] = v
     if (f === 'bzans') q.answer = v
+    if (f === 'bet') q.bet[e.target.dataset.p] = e.target.dataset.p === 'max' ? Number(v) : v
     if (f === 'tclue') (q.clues ||= [])[k] = v
     if (f === 'tsec') (q.secs ||= [])[k] = v
     if (f === 'sfacit') q.facit[k][+e.target.dataset.j] = v

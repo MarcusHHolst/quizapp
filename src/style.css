@@ -1039,6 +1039,31 @@ body.big .anim .mcrev .mcimg i,body.big .anim .mcwho{animation:pop .5s .9s cubic
 @keyframes mcdim{from{opacity:1}to{opacity:.4}}
 @keyframes mclit{from{border-color:transparent;box-shadow:none}to{border-color:#22b573;box-shadow:0 0 1.6vw #22b57399}}
 
+/* ---------- Satsa ---------- */
+.betpick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.betpick .opt{min-height:74px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:2px;padding:8px 6px}
+.betpick .opt b{font-size:26px;line-height:1.1}
+.betpick .opt.none{grid-column:1/-1;min-height:58px}.betpick .opt.none b{font-size:18px}
+.betpick .opt span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.betpick .opt.lead{border-color:#c99a00;box-shadow:0 0 0 2px #c99a00 inset}
+.betpick .opt.sel{background:var(--red);border-color:var(--red);color:#fff}.betpick .opt.sel span{color:#fff}
+.betpick .opt:disabled{opacity:.45}.betpick .opt.sel:disabled{opacity:1;filter:none}
+.betnote{margin:0 0 10px;font-size:15px;color:var(--mut)}
+#betbox{position:fixed;left:3vw;right:3vw;bottom:2.5vw;z-index:35;background:#000b;border-radius:1.6vw;padding:1.4vw 2.4vw;color:#fff;display:flex;justify-content:space-between;align-items:center;gap:3vw;font-size:2.4vw}
+#betbox[hidden]{display:none}
+#betbox b{color:var(--yel);font-size:3vw}
+body.big .betcat{font-size:3vw;font-weight:800;margin:0 0 1vw}
+body.big .betrev .facit{margin:0 0 1vw}
+body.big .ra.bet{position:relative;overflow:hidden;isolation:isolate}
+body.big .ra.bet em{font-style:normal;font-weight:700;color:var(--yel);margin-right:1.4vw;position:relative}
+.betbg{position:absolute;inset:0;z-index:-1}
+.betbg.right{background:#14894f}.betbg.half{background:#b7791f}.betbg.minus{background:#a3182c}
+body.big .ra.bet:has(.betbg) b.betsum{color:#fff}
+body.big .anim :is(.betfacit,.betbg,.betans,.betsum){animation:betin .5s ease-out both}
+body.big .betrev .facit{animation:none!important}
+@keyframes betin{from{opacity:0}to{opacity:1}}
+body.big .betrev .ra.bet{grid-template-columns:minmax(0,28vw) minmax(0,1fr) auto;padding:.8vw 1.5vw;margin:.6vw 0}
+body.big .ra.bet>b:first-of-type{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* ---------- Trappan (src/trap.js) ---------- */
 /* På slajden: allt följer textrutans storlek (em) */
 .tp{display:grid;grid-template-columns:34% minmax(0,1fr);gap:.9em;width:100%;height:100%;text-align:left;line-height:1.2}

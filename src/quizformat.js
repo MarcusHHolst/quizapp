@@ -87,7 +87,7 @@ export function toSave(rounds) {
   return rounds.map(r => {
     const title = isSolo(r.title, r.questions.length) ? soloTitle(n + 1) : r.title
     n += r.questions.length
-    return { title, questions: r.questions.map(({ kind, label, fields, options, facit, layout, live }) => live ? { kind: 'text', label, fields: ['Svar'], options: [], facit: [''], live: { bonus: Number(live.bonus) || 0 } }
-      : { kind, label, fields, options, facit, ...(layout ? { layout } : {}) }) }
+    return { title, questions: r.questions.map(({ kind, label, fields, options, facit, layout, live, bet }) => live ? { kind: 'text', label, fields: ['Svar'], options: [], facit: [''], live: { bonus: Number(live.bonus) || 0 } }
+      : { kind, label, fields, options, facit, ...(layout ? { layout } : {}), ...(bet ? { bet: { cat: bet.cat, max: bet.max } } : {}) }) }
   })
 }
