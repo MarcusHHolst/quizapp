@@ -244,3 +244,7 @@ body.pres .mcpic .mcoff{position:absolute;right:-7px;top:-7px;width:20px;min-hei
 .tpprev figure{margin:0;text-align:center;font-size:13px}
 .tpprev img,.tpprev figure>span{display:grid;place-items:center;width:100%;aspect-ratio:1;object-fit:contain;background:var(--soft);border-radius:6px}
 .tpsecs input{width:70px;flex:none}
+/* Para ihop: två rutor per par, under varandra */
+.kp-edit{display:flex;align-items:center;gap:8px;padding:8px;border-radius:10px;background:var(--soft)}
+.kp-edit>b{width:16px;flex:none;text-align:center;color:var(--mut)}
+.kp-edit>div{flex:1;min-width:0;display:grid;gap:6px}

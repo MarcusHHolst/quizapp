@@ -3,7 +3,7 @@ import QRCode from 'qrcode'
 import { sb, ensurePlayer } from './supabase.js'
 import { esc, nice, toast, call, qlabel, vibb } from './ui.js'
 import { numberQuestions, revealedQuestion, findRevealed, stripNo } from './numbers.js'
-import { fx, linesTxt, isOrd, isSld, isPin, isBrain, isBuzz, brainBonus, norm, sldFmt } from './grade.js'
+import { fx, linesTxt, isOrd, isSld, isPin, isBrain, isBuzz, isPair, brainBonus, norm, sldFmt } from './grade.js'
 import { isMulti, ballot, multiTally, listTxt, chipsHTML, hasPics } from './mc.js'
 import { answerHTML, fullPoints } from './facit.js'
 import { isTrap, fetchTrap, listenTrap, trapView, trapCard, trapPts, trapFull, fillTrap } from './trap.js'
@@ -15,6 +15,7 @@ import { fetchTimers, timerState, secsLeft, fmtSecs } from './timer.js'
 import { reactionBar } from './reactions.js'
 import { installCard, installLink } from './install.js'
 import './lag.css'
+import { pairBoard, pairCount, EMPTY_PAIR } from './pair.js'
 import { cardHTML, isIdle, pinEdge, PIN_EDGES, drawOpts, ordHTML, sldHTML, pinHTML, sldSnap, MEMBER_COLORS, EMPTY_TEXT, EMPTY_TRAP, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML, leverHTML, queueHTML } from './qcards.js'
 
 // Telefonen kommer ihåg vilket lag den är med i, så att man hamnar rätt även om fliken stängs,
@@ -827,7 +828,7 @@ function teamView(app, me, user) {
   // Kommer frågan eller alternativen fram i ett senare delmoment väntar kortet också. Har laget redan svarat döljs inget.
   const waits = q => {
     const d = S.display; if (!q || q !== slideQ() || isIdle(q) || hasAnswer(q) || S.answers[q.id]?.locked_at) return ''
-    return !bindSeen(d.slide, 'label', stepNow()) ? 'q' : q.kind === 'mc' && !bindSeen(d.slide, 'options', stepNow()) ? 'o' : ''
+    return !bindSeen(d.slide, 'label', stepNow()) ? 'q' : (q.kind === 'mc' || isPair(q)) && !bindSeen(d.slide, 'options', stepNow()) ? 'o' : ''
   }
   function hush(q) {
     const c = $(`c-${q.id}`), w = waits(q); if (!c) return
@@ -845,7 +846,7 @@ function teamView(app, me, user) {
     if (S.lastSlideQ === id) return
     S.lastSlideQ = id
     if (!q || q.id === S.focus) { S.want = null; return }
-    if (writing() || dragging || sldDrag) S.want = q.id; else setFocus(q.id)
+    if (writing() || dragging || sldDrag || pairBusy()) S.want = q.id; else setFocus(q.id)
   }
   const d0 = () => S.display?.slide?.id
 
@@ -898,6 +899,9 @@ function teamView(app, me, user) {
           <p class="say">${place === 1 ? 'Ni vann!' : place === 2 ? 'Andra plats!' : place === 3 ? 'Tredje plats!' : 'Bra kämpat!'}</p>
           <p>${esc(S.team.name)}, ${fx(Number(mine.points))} poäng.<br>Tack för i kväll!</p></section>`
       }
+    } else if (mode === 'reveal' && d.step) {
+      // Para ihop: storbilden ritar de rätta linjerna en i taget. Facit och poängen kommer hit när alla är framme.
+      top = `<section class="rev calm"><h2>Hur många fick ni rätt?</h2><p class="mut">Linjerna ritas upp på storbilden.</p></section>`
     } else if (mode === 'reveal') {
       const q = findRevealed(S.questions, d), row = (d.rows || []).find(x => x.team === S.team.name)
       const max = fullPoints(d, row?.final), pts = row?.points == null ? null : Number(row.points)
@@ -1003,6 +1007,18 @@ function teamView(app, me, user) {
         : !mine.locked_at ? `${pin ? '' : `<button class="sec" data-act="sstep" data-d="-1" data-q="${q.id}" aria-label="Minska">−</button><button class="sec" data-act="sstep" data-d="1" data-q="${q.id}" aria-label="Öka">+</button>`}
             <button class="pri" data-act="slock" data-q="${q.id}">🔒 Lås mitt förslag</button><button class="link" data-act="sdel" data-q="${q.id}">Ta bort</button>`
         : `<button class="link" data-act="sdel" data-q="${q.id}">Ta bort mitt förslag och lägg ett nytt</button>`)
+      return
+    }
+    if (isPair(q)) {
+      const locked = !!a.locked_at, board = boardOf(q), vals = pairCur(q), n = pairCount(vals), all = q.fields.length
+      const pens = locked ? [] : Object.entries(pairPens[q.id] || {}).map(([m, p]) => ({ ...p, name: nameOf(m) || '' }))
+      board.set({ vals, locked, ghosts: pens })
+      if (locked) { lockedRow(q, st, bt, `✓ Linjerna är låsta (${esc(a.locked_reason)})`); return }
+      const ok = a.approved_by || [], sel = board.sel, left = all - n ? ` (${all - n} saknar linje)` : ''
+      put(st, sel ? sel.i != null ? `Tryck på en ny partner, eller <button class="sec small" data-act="pdel" data-q="${q.id}" data-i="${sel.i}">Ta bort linjen</button>` : 'Tryck nu på det som hör ihop på andra sidan.'
+        : pens.length ? `${esc(pens[0].name)} drar en linje…`
+        : n || a.updated_by ? `${a.updated_by ? `Senast ändrat av ${a.updated_by === me.member_id ? 'dig' : esc(nameOf(a.updated_by))}. ` : ''}${waitText(ok)}` : EMPTY_PAIR)
+      put(bt, n ? (ok.includes(me.member_id) ? '' : okBtn(q, `Godkänn${left}`, !!pens.length)) + vetoBtn(q, 'Veto: lås linjerna nu') : okBtn(q, 'Godkänn', true))
       return
     }
     if (isOrd(q)) {
@@ -1264,6 +1280,50 @@ function teamView(app, me, user) {
     addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp)
   })
 
+  // --- Para ihop: linjerna ---
+  // Varje linje skickas för sig och i tur och ordning. Tills databasen har svarat ligger den kvar i pairOps, så att den syns direkt
+  // och inte försvinner om en lagkompis linje kommer fram först.
+  const pairOps = {}, pairChain = {}, pairPens = {}, penTimers = {}
+  const withLine = (vals, i, v) => vals.map((x, k) => k === i ? v : v && x === v ? '' : x)
+  const pairCur = q => (pairOps[q.id] || []).reduce((vals, op) => withLine(vals, op.i, op.v), q.fields.map((_, k) => S.answers[q.id]?.vals?.[k] || ''))
+  function boardOf(q) {
+    const el = $(`o-${q.id}`)
+    return el.board ??= pairBoard(el, q, { onSet: (i, v) => pairSet(q, i, v), onSel: () => updateCard(q), onDrag: p => sendPen(q.id, p) })
+  }
+  const pairBusy = () => S.questions.some(q => isPair(q) && $(`o-${q.id}`)?.board?.busy)
+  function pairSet(q, i, v) {
+    const op = { i, v }, a = S.answers[q.id] ??= { question_id: q.id, vals: [], approved_by: [], locked_at: null }
+    ;(pairOps[q.id] ??= []).push(op); a.approved_by = []; a.updated_by = me.member_id
+    updateCard(q)
+    return pairChain[q.id] = (pairChain[q.id] || Promise.resolve()).then(async () => {
+      try { newerAnswer(await call('set_pair', { p_question: q.id, p_left: i, p_right: v })) } catch {}
+      pairOps[q.id] = pairOps[q.id].filter(x => x !== op)
+      if ($(`c-${q.id}`)) updateCard(q)
+    })
+  }
+  // Raderna kan komma fram i fel ordning. En äldre får aldrig ersätta en nyare.
+  function newerAnswer(row) {
+    const old = row && S.answers[row.question_id]
+    if (row && !(Date.parse(old?.updated_at) > Date.parse(row.updated_at))) S.answers[row.question_id] = row
+  }
+  // Visa lagkompisarna var fingret är medan linjen dras
+  let penAt = 0, penTrail
+  function sendPen(q, p) {
+    const go = () => { penAt = Date.now(); S.ch?.send({ type: 'broadcast', event: 'pen', payload: { m: me.member_id, q, p } }) }
+    clearTimeout(penTrail)
+    if (!p || Date.now() - penAt > 80) go(); else penTrail = setTimeout(go, 80)
+  }
+  function onPen(x) {
+    const q = x && x.m !== me.member_id && S.questions.find(q => q.id === x.q); if (!q || !isPair(q)) return
+    const key = `${x.q}:${x.m}`, all = pairPens[x.q] ??= {}, off = () => { delete all[x.m]; if ($(`c-${x.q}`)) updateCard(q) }
+    clearTimeout(penTimers[key])
+    const p = x.p
+    if (!p || !['l', 'r'].includes(p.s) || ![p.i, p.k, p.y].every(Number.isFinite)) return off()
+    all[x.m] = { s: p.s, i: p.i, k: p.k, y: p.y }
+    penTimers[key] = setTimeout(off, 2500)
+    if ($(`c-${x.q}`)) updateCard(q)
+  }
+
   // --- Kasta in: förslag som är på väg till databasen syns direkt, och borttagna försvinner direkt ---
   const brainAdd = {}, brainDel = {}
   function brainView(q) {
@@ -1328,6 +1388,7 @@ function teamView(app, me, user) {
     }
     if (b.dataset.act === 'sstep') { const p = sldProps(q).find(x => x.member_id === me.member_id); if (p) sldSet(q, [Number(p.vals[0]) + q.layout.slider.step * +b.dataset.d]); return }
     if (b.dataset.act === 'bdel') { brainRemove(q, b.dataset.t); return }
+    if (b.dataset.act === 'pdel') { boardOf(q).unsel(); pairSet(q, +b.dataset.i, ''); return }
     if (b.dataset.act === 'pull') { pull(q); return }   // tangentbordet (fingret tas av pointerdown ovan)
     if (b.dataset.act === 'up' || b.dataset.act === 'down') { const i = +b.dataset.i; ordSet(q, move(ordCur(q), i, i + (b.dataset.act === 'up' ? -1 : 1))); return }
     // Flera kan vara rätt: går att trycka hur snabbt som helst, så knappen låses inte medan rösten sparas
@@ -1339,6 +1400,7 @@ function teamView(app, me, user) {
         if (ordPending[qid]) { clearTimeout(ordTimers[qid]); await ordSend(q) }
         else if (!S.answers[qid]?.vals?.length) await call('set_answer_order', { p_question: qid, p_vals: ordCur(q) })
       }
+      if (q && isPair(q)) await pairChain[qid]   // linjerna ska vara sparade innan de godkänns
       if (b.dataset.act === 'sadd') {
         const sl = q.layout.slider, v = isPin(q) ? [50, 50] : [sldSnap(q.layout, (sl.min + sl.max) / 2)]
         S.props.push({ question_id: qid, member_id: me.member_id, team_id: me.team_id, vals: v, locked_at: null, created_at: new Date().toISOString() })
@@ -1413,6 +1475,7 @@ function teamView(app, me, user) {
     const ch = sb.channel(`lag-${me.team_id}`, { config: { presence: { key: me.member_id } } })
     S.ch = ch
     ch.on('broadcast', { event: 'typing' }, ({ payload }) => onTyping(payload))
+      .on('broadcast', { event: 'pen' }, ({ payload }) => onPen(payload))
       .on('presence', { event: 'sync' }, () => { S.online = new Set(Object.keys(ch.presenceState())); S.synced = true; drawHeader(); updateAll() })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'members', filter: `team_id=eq.${me.team_id}` }, async () => { await loadMembers(); drawHeader(); updateAll() })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'members', filter: `team_id=eq.${me.team_id}` }, p => {
@@ -1433,7 +1496,8 @@ function teamView(app, me, user) {
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'answers', filter: `team_id=eq.${me.team_id}` }, p => {
         const row = p.new; if (!row?.question_id) return
-        S.answers[row.question_id] = ordPending[row.question_id] ? { ...row, vals: ordPending[row.question_id] } : row
+        if (isPair(S.questions.find(x => x.id === row.question_id))) newerAnswer(row)
+        else S.answers[row.question_id] = ordPending[row.question_id] ? { ...row, vals: ordPending[row.question_id] } : row
         const q = S.questions.find(x => x.id === row.question_id); if (q) { updateCard(q); updateAll() }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'votes', filter: `team_id=eq.${me.team_id}` }, p => {

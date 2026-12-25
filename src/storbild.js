@@ -5,8 +5,9 @@ import { sb } from './supabase.js'
 import { esc } from './ui.js'
 import { fx, lines, sldFmt, brainMatch, brainBonus } from './grade.js'
 import { pinBoardHTML } from './qcards.js'
-import { fullPoints } from './facit.js'
+import { fullPoints, marksOf } from './facit.js'
 import { isMulti, revealRow } from './mc.js'
+import { revealPair } from './pair.js'
 import { flagSVG } from './flag.js'
 import { showSlideIn, activateVideos, controlVideo, setVideoVolume, liveSlide } from './slides.js'
 import { createPlayer, stepOf } from './anim.js'
@@ -27,7 +28,7 @@ export async function bigScreen(app, quizCode) {
   const cast = !!navigator.presentation?.receiver
   if (cast) castReceiver(); else bigScreenChrome()
   let mode = null
-  let last = null, quizId = null, qr = '', lastQ = null, lastSlide = null, lastSlideKey = null, lastMedia = null
+  let last = null, quizId = null, qr = '', lastQ = null, lastStep = 0, lastSlide = null, lastSlideKey = null, lastMedia = null
   // Videovolymen styrs från Kör quiz och sparas här, så nästa video får samma volym
   let vol = Number(localStorage.getItem('storbild-volym') ?? 1)
   if (!Number.isFinite(vol) || vol < 0 || vol > 1) vol = 1
@@ -58,6 +59,10 @@ export async function bigScreen(app, quizCode) {
     if (!qr) qr = await QRCode.toDataURL(`${location.origin}/${quizCode !== 'test' ? '?quiz=' + quizCode : ''}`, { margin: 1, width: 600 })
     // Animera bara när en ny fråga avslöjas, inte varje gång en poäng ändras
     const fresh = data.mode === 'reveal' && (data.qid || data.label) !== lastQ
+    // Para ihop: step är hur många linjer som är framme. Utan step är allt framme, med poängen.
+    data.newLine = data.mode === 'reveal' && data.step > 0 && (fresh || data.step !== lastStep)
+    data.newPoints = data.mode === 'reveal' && !data.step && (fresh || lastStep > 0)
+    lastStep = data.mode === 'reveal' && data.step || 0
     lastQ = data.mode === 'reveal' ? data.qid || data.label : null
     // Kameran ligger ovanpå allt. Slajden töms så att en video under inte spelar vidare.
     document.body.classList.toggle('cammode', data.mode === 'camera')
@@ -189,6 +194,15 @@ export async function bigScreen(app, quizCode) {
         return `<p class="sub">${esc(qtitle(d))}</p>${revealRow(d, o => d.rows.filter(r => chose(r).includes(o)).map(r => tf(r.team, 'fchip')).join(''))}
           <div class="mcrows">${d.rows.map((r, i) => { const p = pts(r), a = chose(r)
             return `<div class="ra ${cls(p)}" style="animation-delay:${1.6 + i * 0.6}s"><b>${tf(r.team)}${esc(r.team)}</b><span>${!a.length ? 'Blankt' : multi ? `${a.filter(o => d.facit.includes(o)).length} av ${d.facit.length} rätt` : esc(a[0])}</span><b>${p == null ? '' : (p >= full ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}</div>`
+      }
+      // Para ihop: sakerna på två sidor, linjerna en i taget med flaggorna för lagen som hade rätt, och sist poängen
+      if (d.layout?.pair) {
+        const N = d.fields.length, k = d.step || N, done = !d.step, pts = r => done && r.points != null ? Number(r.points) : null
+        const cls = p => p == null ? '' : p >= N ? 'right' : p > 0 ? 'half' : 'wrong'
+        return `<div class="kp-rev"><p class="sub">${esc(qtitle(d))}</p>
+          ${revealPair(d, k, i => d.rows.filter(r => marksOf(d, r.final, d.facit, r.marks)[i] === 1).map(r => tf(r.team, 'fchip')).join(''), d.newLine)}
+          <div class="kp-teams${d.newPoints ? ' new' : ''}">${d.rows.map(r => { const p = pts(r)
+            return `<div class="${cls(p)}">${tf(r.team, 'fchip')}<span>${esc(r.team)}</span><b>${p == null ? '' : `${fx(p)} p`}</b></div>` }).join('')}</div></div>`
       }
       const max = d.kind === 'mc' ? 1 : (d.fields || []).length || 1
       // Fäst svar: bilden med ringarna och lagens nålar

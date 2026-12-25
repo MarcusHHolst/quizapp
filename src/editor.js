@@ -5,6 +5,7 @@ import { parse, toSave } from './quizformat.js'
 import { stripNo as strip, isSolo } from './numbers.js'
 import { trapIssues } from './trap.js'
 import { MC_MAX, listTxt } from './mc.js'
+import { pairIssues } from './pair.js'
 
 const blankText = () => ({ kind: 'text', label: '', fields: ['Svar'], facit: [''], options: [] })
 const blankMc = () => ({ kind: 'mc', label: '', fields: [], facit: '', options: ['', '', ''] })
@@ -48,9 +49,9 @@ export function issues(rounds) {
         const { mode, pts } = q.layout.buzz
         if (mode === 'write' && !String(q.facit[0] || '').trim()) bad(`skriv rätt svar (appen rättar i dragordning)`)
         if (!(pts >= 0.5 && pts <= 10) || pts * 2 % 1) bad(`poängen för rätt svar ska vara ½–10`)
-      } else if (q.layout?.trap) {
-        trapIssues(q).forEach(bad)
-      } else if (q.layout?.order) {
+      } else if (q.layout?.trap) trapIssues(q).forEach(bad)
+      else if (q.layout?.pair) pairIssues(q, bad)
+      else if (q.layout?.order) {
         if (q.facit.length < 2) bad(`minst 2 saker att sortera`)
         if (new Set(q.facit.map(o => o.toLowerCase())).size !== q.facit.length) bad(`två saker är likadana`)
       } else if (q.layout?.cols) {

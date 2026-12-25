@@ -166,7 +166,7 @@ body.team .vnote{margin:-4px 0 12px;text-align:center;font-size:15px;color:var(-
 body.game #toast{top:calc(62px + env(safe-area-inset-top));bottom:auto;z-index:45;width:max-content;max-width:calc(100vw - 32px);text-align:center;background:var(--ink);color:var(--bg)}
 
 /* Frågan eller alternativen har inte kommit fram på storbilden än */
-.card.hushq>*:not(.qtop,.soon),.card.husho>:is(.opts,.qfoot){display:none!important}
+.card.hushq>*:not(.qtop,.soon),.card.husho>:is(.opts,.kp-board,.qfoot){display:none!important}
 .card .soon{margin:0;padding:22px 0;font-size:20px;font-weight:700;text-align:center;color:var(--mut);text-wrap:balance}
 
 /* Någon vill gå med i laget. Före quizet ett kort, under quizet ovanpå lagraden så att inget flyttar sig. */
@@ -179,3 +179,10 @@ body.game #ask{position:absolute;inset:0;margin:0;border-radius:0;padding:0 16px
 .waitdots{display:flex;gap:8px;margin:20px 0}.waitdots i{width:12px;height:12px;border-radius:50%;background:var(--red);animation:waitdot 1.2s infinite ease-in-out}
 .waitdots i:nth-child(2){animation-delay:.2s}.waitdots i:nth-child(3){animation-delay:.4s}@keyframes waitdot{0%,60%,100%{opacity:.25}30%{opacity:1}}
 @media(prefers-reduced-motion:reduce){.waitdots i{animation:none}}
+/* Para ihop: schemat fyller höjden mellan frågan och knapparna */
+body.game #play.solo .pairc .kp-board{flex:1}
+body.team .kp-board{overflow:visible}
+/* Små telefoner: lägre rader, så att alla får plats utan att skrolla även när både Godkänn och Veto syns */
+@media(max-height:700px){body.team .kp-board{margin:4px 0}body.team .kp-col{gap:5px}body.team .kp-w{flex-basis:37px;min-height:37px}body.team .kp-w:has(.pic){flex-basis:42px;min-height:42px}}
+body.team .pairc .st button{margin:0 0 0 4px}
+.fpr .kp-th,.fpt .kp-th{margin-right:6px}
