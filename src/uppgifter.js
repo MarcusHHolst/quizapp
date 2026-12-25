@@ -31,6 +31,5 @@ export function privacyPage(app) {
 
     <h2>Dina rättigheter</h2>
     <p>Du kan be om att få se, rätta eller radera dina uppgifter, få dem utlämnade, begränsa hur de används eller säga nej till att vi använder dem. Mejla och berätta vad laget hette och vilken kväll det var, så ordnar vi det.</p>
-    <p>Ansvarig är <b>${OWNER}</b>, <a href="mailto:${MAIL}">${MAIL}</a>.</p>
-    <p>Är du inte nöjd med hur vi sköter det kan du klaga hos <a href="https://www.imy.se" target="_blank" rel="noopener">Integritetsskyddsmyndigheten (IMY)</a>.</p>`
+    <p>Ansvarig är <b>${OWNER}</b>, <a href="mailto:${MAIL}">${MAIL}</a>. Undrar du över något eller tycker att något är fel? Hör av dig, så löser vi det. Tillsynsmyndighet är <a href="https://www.imy.se" target="_blank" rel="noopener">Integritetsskyddsmyndigheten (IMY)</a>, och dit har du också rätt att lämna klagomål.</p>`
 }
