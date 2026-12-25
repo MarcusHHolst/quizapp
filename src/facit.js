@@ -2,21 +2,23 @@
 // Samma uträkning används i värdarnas rättning och i lagens mobiler, så att alla ser samma sak.
 import { esc } from './ui.js'
 import { pinBoardHTML } from './qcards.js'
-import { close, norm, lev, segMatch, brainMatch, brainBonus, fx, linesTxt, isSeg, isOrd, isSld, isPin, isBrain, isBuzz } from './grade.js'
+import { close, norm, lev, segMatch, brainMatch, brainBonus, fx, linesTxt, isSeg, isOrd, isSld, isPin, isBrain, isBuzz, isPair } from './grade.js'
 
+import { leftPic, leftText, rightPic, rightText } from './pair.js'
 import { isMulti, multiFull, hasPics, chipsHTML, thumb, optText, autoName, listTxt } from './mc.js'
 
 const filled = list => (list || []).filter(x => String(x).trim())
 // Frågor där svaret har flera delar som kan vara rätt var för sig
-export const hasParts = q => q.kind === 'text' && (isSeg(q) || isOrd(q) || isBrain(q) || (!q.layout && (q.fields || []).length > 1))
-// Hela ordningen måste vara rätt: raderna visas i färg, men ger inga egna poäng
-export const isAllOrd = q => isOrd(q) && !!q.layout.all
+export const hasParts = q => q.kind === 'text' && (isSeg(q) || isOrd(q) || isPair(q) || isBrain(q) || (!q.layout && (q.fields || []).length > 1))
+// Hela ordningen (eller alla par) måste vara rätt: raderna visas i färg, men ger inga egna poäng
+export const isAllOrd = q => (isOrd(q) || isPair(q)) && !!q.layout.all
 
 // Appens egen bedömning per del: 1 = rätt, 0 = fel
 export function autoMarks(q, final, facit) {
   const f = final || []
   if (isSeg(q)) return segMatch(q, f, facit).flatMap(r => r.cells.map(c => c.ok ? 1 : 0))
   if (isOrd(q)) return q.fields.map((_, i) => norm(f[i]) && norm(f[i]) === norm(facit?.[i]) ? 1 : 0)
+  if (isPair(q)) return q.fields.map((_, i) => f[i] && f[i] === facit?.[i] ? 1 : 0)
   if (isBrain(q)) return brainMatch(filled(f), facit).of.map(j => j >= 0 ? 1 : 0)
   return q.fields.map((_, i) => close(f[i], facit?.[i]).ok ? 1 : 0)
 }
@@ -90,6 +92,12 @@ export function answerHTML(d, final, pts, saved, small) {
         return part(at(i), t || '–', { nr: i + 1, right: graded && marks[i] < 1 && p && p !== i + 1 ? `Rätt plats: ${p}` : '' }) }).join(''))
       if (isAllOrd(d) && pts === 0 && marks.some(m => m < 1)) body += '<p class="fpnote">Hela ordningen måste vara rätt för att ge poäng.</p>'
       if (marks.some(m => m < 1)) body += right('Rätt ordning', linesTxt(d.layout, facit))
+    } else if (isPair(d)) {
+      // En rad per sak till vänster: vad laget kopplade den till, och vad som var rätt
+      body = ul(d.fields.map((_, i) => { const v = list[i], wrong = graded && marks[i] < 1, blank = !v && at(i) === 0
+        return `<li class="fp ${at(i) == null ? '' : blank ? 'miss' : markCls(at(i))}">${badge(at(i), { blank })}${leftPic(d, i)}<span class="fpt">${leftText(d, i) ? `<small>${esc(leftText(d, i))}</small>` : ''}${v ? rightPic(d, v) + esc(rightText(d, v)) : 'Ingen linje'}${
+          wrong ? `<small class="fpr">Rätt: ${rightPic(d, facit[i])}${esc(rightText(d, facit[i]))}</small>` : ''}</span></li>` }).join(''))
+      if (isAllOrd(d) && pts === 0 && marks.some(m => m === 1)) body += '<p class="fpnote">Allt måste vara rätt för att ge poäng.</p>'
     } else if (isBrain(d)) {
       const given = filled(list), miss = brainMissing(given, facit, marks)
       body = ul(given.map((t, i) => part(at(i), t, { miss: graded && marks[i] === 0 })).join(''), 'wrap')
