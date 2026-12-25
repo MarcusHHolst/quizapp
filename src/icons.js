@@ -68,6 +68,7 @@ const PATHS = {
   keyf: '<path d="M12 4l8 8-8 8-8-8zM12 9v6M9 12h6"/>',
   flag: '<path d="M6 21V4h12l-3 4 3 4H6"/>',
   watch: '<circle cx="12" cy="14" r="7.500"/><path d="M12 14V9.500M9.500 2.500h5M12 2.500v4M18.500 6.500l1.500 1.500"/>',
+  loop: '<path d="M17 2l4 4-4 4M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 01-3 3H3"/>',
   graph: '<path d="M4 4v16h16"/><path d="M7 16C13 16 12 7 19 7"/>',
   e_egen: '<path d="M3 20C9 20 7 4 21 4"/><path d="M3 20h7M21 4h-9" stroke-dasharray="2 2"/>',
   home: '<path d="M6 5v14M19 5l-9 7 9 7z"/>',

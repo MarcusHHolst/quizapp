@@ -680,7 +680,7 @@ function teamView(app, me, user) {
 
   // Presentationen: samma bild som på storbilden. Har slajden bara frågan i text visas den inte,
   // för då står allt redan på kortet. Bilder, video och egna texter visas.
-  const player = createPlayer()
+  const player = createPlayer({ still: true })
   const stepNow = () => stepOf(S.display?.slide, S.display?.media)
   function drawSlide() {
     const d = S.display, el = $('slide'); if (!el) return

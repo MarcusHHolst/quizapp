@@ -12,7 +12,7 @@ body.pres .tl .tw{display:flex;align-items:center;gap:6px;padding:4px 9px;backgr
 body.pres .tl .tw:not(:disabled):hover{background:var(--soft2)}body.pres .tl .tw:disabled{opacity:.4}
 .tl .tw svg.i{width:19px;height:19px}
 .tl{container-type:inline-size}
-@container (max-width:940px){.tlbar.many .tw:not(.rec) span{display:none}}
+@container (max-width:1040px){.tlbar.many .tw:not(.rec) span{display:none}}
 .tl .rec i{width:14px;height:14px;border-radius:50%;border:2px solid currentColor}
 .tl .rec[aria-pressed=true] i{background:#ff4257;border-color:#ff4257}body.pres .tl .tw[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 body.pres .tlbar .ic[aria-pressed=true]{background:var(--ink);color:var(--bg)}
@@ -50,6 +50,16 @@ body.pres .tl .nm .c{flex:1;min-width:0;min-height:28px;padding:0 4px;text-align
 body.pres .tl .nm .c:hover{background:var(--soft2)}
 .tl .p.off .tr{background:repeating-linear-gradient(-45deg,transparent 0 6px,#8881 6px 12px)}
 body.pres .tl .ru .t{display:flex;align-items:center;gap:4px;min-height:30px;font-size:14px;color:var(--ink)}
+
+/* Loopen: blått band överst på lagrets rad. Rutan som markerar flera keyframes. */
+.tl{--loop:light-dark(#1c5fd1,#7db0ff)}
+.tl .lpb,.tl .lpx{position:absolute;top:0;height:9px;z-index:1}.tl .lpb{background:var(--loop);border-radius:0 0 4px 4px;cursor:pointer}
+.tl .lpx{opacity:.55;background:repeating-linear-gradient(90deg,var(--loop) 0 5px,transparent 5px 9px);pointer-events:none}
+.tl .lph{position:absolute;top:0;width:24px;height:15px;margin-left:-12px;z-index:3;cursor:ew-resize;touch-action:none}
+.tl .lph::after{content:"";position:absolute;left:8px;top:0;width:8px;height:14px;border-radius:0 0 4px 4px;background:var(--loop)}
+.tl .lpi{position:absolute;top:10px;color:var(--loop);pointer-events:none}.tl .lpi svg.i{width:15px;height:15px}
+.tl .tlmark{position:absolute;z-index:3;border:1.5px dashed var(--ink);background:#ffcf3340;pointer-events:none}
+.ctx .lpt{max-width:290px}
 
 /* Kurvorna */
 .tl .kgr{display:flex}
