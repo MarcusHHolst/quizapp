@@ -6,6 +6,8 @@
 // man drar i keyframes och handtag. Högerklick lägger en keyframe för en vald egenskap.
 // Flera keyframes markeras med en ruta (dra på en tom yta) eller Ctrl-klick (Cmd på Mac), och flyttas, ändras och tas bort ihop.
 // Knappen Loopa låter ett lager, eller den markerade biten av det, gå om och om igen. Loopen är det blå bandet på lagrets rad.
+// Den som senast klickade i tidslinjen (here) arbetar där: då gäller Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+A och Delete keyframes, inte
+// sakerna på slajden. Skift-dra i keyframes klonar dem.
 // Är den öppen visas slajden som den ser ut vid den röda linjen (T). Med "Spela in" på blir det man drar i keyframes.
 import './timeline.css'
 import { esc } from './ui.js'
@@ -16,15 +18,16 @@ import { PROPS, DEF, PROP_NAMES, EASE, PRESETS, r5, allKeys, layerKeys, dur, val
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), HW = 9 / 16
 const sec = t => `${t.toFixed(2).replace('.', ',')} s`
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform)   // där är Ctrl-klick ett högerklick
+const CLIP = 'quiz-keyframes', KEYMARK = 'quizappen-keyframes:'
 const HKEY = 'tidslinje-hojd', NONE = { stops: [], layers: [] }
 
 // host: det tidslinjen behöver från redigeraren (se presenter.js)
 export function createTimeline(host) {
-  const { root, grip, list, slide, ids, select, snap, changed, blocked, toast } = host
+  const { root, grip, row, list, slide, ids, select, snap, changed, blocked, toast } = host
   let open = false, T = 0, ks = null, rec = true, zoom = 1, pps = 100, start = 'click', together = true, dir = 'le'
   let stop = null, waiting = false, sliding = false, td = null, graph = false, last = {}, gp = 'pos', gl = null, gv = null, cmT = 0, h = +localStorage.getItem(HKEY) || 0
   // Markerat: ks = { l, p, t } är en keyframe (p null = alla egenskaper), { stop, t } ett klickstopp och { many } alla i mk
-  let mk = new Set(), clocks = {}, idle = null   // clocks: hur länge looparna har gått, idle: de går medan tidslinjen står still
+  let mk = new Set(), clocks = {}, idle = null, here = false   // clocks: hur länge looparna har gått, idle: de går medan tidslinjen står still
   const wide = new Set()   // lagren som är utfällda, med en rad per egenskap
   root.innerHTML = '<div class="tlbar" role="toolbar" aria-label="Tidslinjens verktyg"></div><div class="tlscroll"><div class="tlgrid"></div></div>'
   const bar = root.children[0], box = root.children[1], grid = box.firstChild
@@ -135,7 +138,10 @@ export function createTimeline(host) {
   // Keyframesen som en romb står för (på lagrets rad är det alla egenskaper som har en just där)
   const under = el => el.matches('.kkf') ? [byId(el.closest('.kgg').dataset.cl).tr[gp][+el.dataset.i]] : keysOf({ l: el.dataset.l, p: el.dataset.p || null, t: +el.dataset.t })
   // Efter att flera har markerats: lagren de hör till markeras också på slajden
-  function pickMany() { ks = mk.size ? { many: 1 } : null; const on = new Set([...mk].map(owner)); if (on.size) select([...on].flatMap(l => l.items)); refresh() }
+  function pickMany() {
+    ks = mk.size ? { many: 1 } : null; if (mk.size === 1) { const [k] = mk, l = owner(k); ks = { l: l.id, p: PROPS.find(p => l.tr[p]?.includes(k)), t: k.t } }
+    const on = new Set([...mk].map(owner)); if (on.size) select([...on].flatMap(l => l.items)); refresh()
+  }
   const px = t => 14 + t * pps
   function head() {
     const n = bar.querySelector('.tlnow'), p = grid.querySelector('.tlhead')
@@ -151,7 +157,7 @@ export function createTimeline(host) {
       <button class="tw" data-a="t-graph" aria-pressed="${graph}" title="Växla mellan keyframes och kurvor (Skift+F3)">${ic('graph')}<span>Kurvor</span></button>
       <button class="tw" data-a="t-loop" aria-pressed="${!!l?.loop}" title="Loopa lagret, eller bara keyframesen du har markerat" ${l || ks?.many ? '' : 'disabled'}>${ic('loop')}<span>Loopa</span></button>
       ${ks && !ks.stop ? `<i class="sep"></i>${Object.entries(EASE).map(([k, n]) => ib('t-ease', `e_${k}`, `${n} till nästa keyframe`, { v: k, on: e0 === k })).join('')}${Array.isArray(e0) ? ib('t-graph1', 'e_egen', 'Egen kurva', { on: true }) : ''}` : ''}${ks ? ib('t-delk', 'trash', ks.stop ? 'Ta bort klickstoppet' : ks.many ? `Ta bort ${mk.size} keyframes` : 'Ta bort keyframen') : ''}
-      <span class="tlend">${ib('t-zo', 'minus', 'Zooma ut', { off: zoom <= 1 })}${ib('t-zi', 'plus', 'Zooma in')}${ib('t-close', 'x', 'Stäng tidslinjen')}</span>`
+      <span class="tlend">${ib('t-zo', 'minus', 'Zooma ut', { off: zoom <= 1 })}${ib('t-zi', 'plus', 'Zooma in')}</span>`
     bar.scrollLeft = sx
   }
   function drawTl() {
@@ -272,6 +278,36 @@ export function createTimeline(host) {
     drawTl(); poseNow(); host.drawSel()
   }
 
+  // ---------- Kopiera, klipp ut och klistra in keyframes ----------
+  // Urklippet: { layers: [{ id, keys: [{ p, t, v, e }] }] }, där t räknas från den första keyframen. Det ligger i webbläsaren, så det
+  // går att klistra in på en annan slajd. I datorns urklipp läggs bara en markör (KEYMARK), så att den vet vad som kopierades sist.
+  const clip = () => { try { const c = JSON.parse(localStorage.getItem(CLIP)); return c?.layers?.length ? c : null } catch { return null } }
+  // Svarar med markören, eller null om inget var markerat
+  function copy(cut = false) {
+    const keys = keysOf(ks), n = keys.length; if (!n) { toast('Markera en eller flera keyframes först'); return null }
+    const t0 = Math.min(...keys.map(k => k.t))
+    localStorage.setItem(CLIP, JSON.stringify({ layers: [...new Set(keys.map(owner))].map(l => ({ id: l.id, keys: PROPS.flatMap(p => (l.tr[p] || []).filter(k => keys.includes(k)).map(k => ({ p, t: r5(k.t - t0), v: k.v, e: k.e }))) })) }))
+    const text = `${KEYMARK}${n}`; navigator.clipboard?.writeText(text).catch(() => {})
+    if (cut) ACT.delk()
+    toast(cut ? 'Keyframes urklippta' : 'Keyframes kopierade. Klistra in dem vid den röda linjen.'); return text
+  }
+  // Klistra in vid den röda linjen. Från ett lager: till det som är markerat, även något som inte är animerat än. Från flera: till sina egna lager.
+  function paste() {
+    const c = clip(); if (!c) { toast('Det finns inga kopierade keyframes'); return }
+    if (!open) { toast('Öppna Animera under slajden för att klistra in keyframes'); return }
+    const sel = ids(), one = c.layers.length === 1, l = layer(), some = [...new Set(sel.map(id => layerOf(A(), id)).filter(Boolean))]
+    let to = one && sel.length ? (l ? [l] : some).map(q => [q, c.layers[0]]) : c.layers.map(q => [byId(q.id), q]).filter(([q]) => q)
+    const fresh = one && sel.length && !to.length
+    if (!to.length && !fresh) { toast(one ? 'Markera det som ska få keyframesen, på slajden eller i tidslinjen' : 'De lagren finns inte på den här slajden. Kopiera ett lager i taget.'); return }
+    edit(() => {
+      if (fresh) to = [[layerFor(need(), sel), c.layers[0]]]
+      T = r5(T); mk = new Set()
+      for (const [q, from] of to) for (const { p, t, v, e } of from.keys) { const k = { t: r5(T + t), v: structuredClone(v), e: structuredClone(e) }; (q.tr[p] ||= []).push(k); mk.add(k) }
+      settle([...mk])
+    })
+    pickMany()
+  }
+
   // ---------- Högerklick ----------
   const ci = (a, icon, text, { v = '', off = false, on = false, more = '' } = {}) => `<button data-a="t-${a}" data-v="${v}" role="menuitem" class="${on ? 'on' : ''}" ${off ? 'disabled' : ''}><span class="ci">${ic(icon)}${text}</span>${more}</button>`
   // Loopens meny. Öppnas efter klicket, som annars stänger den direkt.
@@ -280,6 +316,7 @@ export function createTimeline(host) {
     setTimeout(() => host.ctx({ clientX: x, clientY: y }, `<small class="ch">Loopar från ${sec(q.a)} till ${sec(q.b)}</small>${ci('lom', 'loop', 'Om från början', { v, on: q.m !== 'ft' })}${ci('lft', 'swap', 'Fram och tillbaka', { v, on: q.m === 'ft' })}<hr>${ci('ltry', 'play', 'Spela loopen', { v })}${ci('loff', 'trash', 'Ta bort loopen', { v })}<small class="ch lpt">Loopen går på storbilden, även medan ni väntar på nästa klick. Den slutar vid lagrets nästa keyframe.</small>`))
   }
   const eases = e0 => Object.entries(EASE).map(([v, n]) => ci('ease', `e_${v}`, n, { v, on: e0 === v })).join('')
+  const copies = () => ci('copy', 'copy', 'Kopiera', { more: '<kbd>Ctrl+C</kbd>' }) + ci('cut', 'cut', 'Klipp ut', { more: '<kbd>Ctrl+X</kbd>' })
   // Raderna för att lägga en keyframe vid tiden t, för alla egenskaper eller bara en
   function addMenu(t, one = null) {
     cmT = r5(t); const l = layer()
@@ -293,22 +330,28 @@ export function createTimeline(host) {
     const f = e.target.closest('.fl'), k = e.target.closest('.k,.kkf'), c = e.target.closest('[data-cl]')
     if (f) { ks = { stop: 1, t: A().stops[+f.dataset.s] }; refresh(); host.ctx(e, ci('delk', 'trash', 'Ta bort klickstoppet', { more: '<kbd>Delete</kbd>' })); return }
     if (k && ks?.many && under(k).every(q => mk.has(q))) {
-      host.ctx(e, `<small class="ch">${mk.size} keyframes</small>${ci('loop', 'loop', 'Loopa de här')}<hr>${eases()}<hr>${ci('delk', 'trash', 'Ta bort alla', { more: '<kbd>Delete</kbd>' })}`); return
+      host.ctx(e, `<small class="ch">${mk.size} keyframes</small>${copies()}${ci('loop', 'loop', 'Loopa de här')}<hr>${eases()}<hr>${ci('delk', 'trash', 'Ta bort alla', { more: '<kbd>Delete</kbd>' })}`); return
     }
     const l = c && byId(c.dataset.cl); if (!l) return
     const one = c.dataset.cp || null, t = tx(e)
     ks = !k ? null : k.dataset.t != null ? { l: l.id, p: k.dataset.p || null, t: +k.dataset.t } : { l: l.id, p: gp, t: l.tr[gp][+k.dataset.i].t }
     const at = e.target.closest('.tr,.kgg') ? clamp(near(t, []), 0, 99) : T
     select(l.items); refresh()
-    if (!ks) { host.ctx(e, addMenu(at, one) + (one || graph ? '' : `<hr>${ci('loop', 'loop', l.loop ? 'Ändra loopen' : 'Loopa lagret')}`)); return }
+    if (!ks) { host.ctx(e, `${addMenu(at, one)}<hr>${ci('paste', 'paste', 'Klistra in vid röda linjen', { off: !clip(), more: '<kbd>Ctrl+V</kbd>' })}` + (one || graph ? '' : `${ci('loop', 'loop', l.loop ? 'Ändra loopen' : 'Loopa lagret')}`)); return }
     const e0 = keysOf(ks)[0]?.e
-    host.ctx(e, `<small class="ch">Keyframe vid ${sec(ks.t)}</small>${eases(e0)}${ci('graph1', 'graph', 'Forma kurvan själv', { on: Array.isArray(e0) })}<hr>${ci('delk', 'trash', 'Ta bort keyframen', { more: '<kbd>Delete</kbd>' })}`)
+    host.ctx(e, `<small class="ch">Keyframe vid ${sec(ks.t)}</small>${copies()}<hr>${eases(e0)}${ci('graph1', 'graph', 'Forma kurvan själv', { on: Array.isArray(e0) })}<hr>${ci('delk', 'trash', 'Ta bort keyframen', { more: '<kbd>Delete</kbd>' })}`)
   }
   root.addEventListener('contextmenu', context)
 
+  // Raden ovanför anteckningarna finns alltid där och fäller upp och ner tidslinjen
+  function drawRow() {
+    const a = animOf(slide()), n = a?.stops.length, html = `${ic('ani')}<b>Animera</b><span>${a ? `${a.layers.length} lager${n ? `, ${n} klick` : ''}` : 'Inget är animerat här än'}</span>${ic(open ? 'down1' : 'up1')}`
+    if (row.dataset.h !== html) { row.innerHTML = html; row.dataset.h = html }
+    row.setAttribute('aria-expanded', open); row.title = open ? 'Fäll ner tidslinjen' : 'Fäll upp tidslinjen'
+  }
   // Slajden får alltid minst 160 px kvar i höjd
   function size() {
-    root.hidden = grip.hidden = !open; if (!open) return
+    row.hidden = !slide(); root.hidden = grip.hidden = !open || row.hidden; drawRow(); if (!open) return
     if (matchMedia('(max-width:860px)').matches) { root.style.height = ''; return }
     const show = root.parentElement.querySelector('.eshow').offsetHeight, now = root.offsetHeight
     root.style.height = `${clamp(Math.max(h || 230, graph ? 330 : 0), 120, Math.max(120, show + now - 160))}px`
@@ -439,13 +482,18 @@ export function createTimeline(host) {
     dell(v) { edit(() => { dropLayer(A(), v); T = Math.min(T, dur(A())); ks = null }); toast('Animationen är borta, det du animerade är kvar') },
     seg(v) { show(true); halt(); const a = animOf(slide()); T = segStart(a, +v); ks = null; const to = segEnd(a, +v); if (to > T) stop = run(T, to, tick, () => { stop = null; T = to; rest(); refresh() }); else rest(); refresh() },
     zo() { zoom = Math.max(1, zoom / 1.5); drawTl() }, zi() { zoom = Math.min(8, zoom * 1.5); drawTl(); box.scrollLeft = T * pps - 120 },
-    close() { show(false) }
+    row() { show(!open); here = open },
+    copy() { copy() }, cut() { copy(true) }, paste() { paste() }
   }
+
+  // Var arbetar man? Verktygen och panelen till höger hör till båda och ändrar inget.
+  document.addEventListener('pointerdown', e => { if (e.target.closest('#tl,#tlsize')) here = true; else if (e.target.closest('.eshow,.eside,#notes')) here = false }, true)
 
   // ---------- Dra i tidslinjen ----------
   const tx = e => (e.clientX - box.getBoundingClientRect().left + box.scrollLeft - nameW() - 14) / pps
   // Fäst mot klickstopp, den röda linjen och andra keyframes som är nära
   const near = (t, own) => { for (const x of [...A().stops, T, ...allKeys(A()).filter(k => !own.includes(k)).map(k => k.t)]) if (Math.abs(x - t) * pps < 6) return x; return t }
+  const toggle = g => { const all = keysOf(ks), had = g.every(k => all.includes(k)); mk = new Set(all); g.forEach(k => had ? mk.delete(k) : mk.add(k)); pickMany() }
   box.addEventListener('pointerdown', e => {
     if (e.button || !e.isPrimary || !slide() || e.target.closest('.nm,.kgl,button')) return
     if (e.ctrlKey && MAC) return   // menyn öppnas
@@ -454,9 +502,11 @@ export function createTimeline(host) {
       const l = byId(lp.dataset.lp), en = lp.dataset.e; halt(); box.setPointerCapture(e.pointerId); ks = null; select(l.items)
       td = { m: 'lp', l, e: en, x: tx(e), t0: l.loop[en], cx: e.clientX, cy: e.clientY }; refresh(); return
     }
+    if (hit && e.shiftKey && !graph && !e.ctrlKey && !e.metaKey) {   // Skift: dra klonar, ett klick lägger till i markeringen
+      halt(); box.setPointerCapture(e.pointerId); td = { m: 'clone', x: tx(e), cx: e.clientX, cy: e.clientY, own: under(hit) }; return
+    }
     if (hit && add) {   // lägg till eller ta bort ur markeringen
-      halt(); const g = under(hit), all = keysOf(ks), had = g.every(k => all.includes(k))
-      mk = new Set(all); g.forEach(k => had ? mk.delete(k) : mk.add(k)); pickMany(); return
+      halt(); toggle(under(hit)); return
     }
     if (hit && ks?.many && mk.size > 1 && under(hit).every(k => mk.has(k))) {   // dra i en av de markerade: alla följer med
       halt(); box.setPointerCapture(e.pointerId); const g = [...mk]
@@ -490,6 +540,7 @@ export function createTimeline(host) {
     const x = tx(e), a = A()
     if (td.m === 's') { T = r5(near(clamp(x, 0, (grid.clientWidth - nameW() - 30) / pps), [])); head(); poseNow(); host.drawSel(); return }
     if (td.m === 'box') { drawBox(e); return }
+    if (td.m === 'clone') { if (Math.hypot(e.clientX - td.cx, e.clientY - td.cy) < 4) return; if (!owner(td.own[0])) { td = null; return } startClone() }
     if (!td.moved) { if (td.m === 'lp' && !td.e) return; if (td.m[0] === 'g' || td.m === 'mk' ? Math.hypot(e.clientX - td.cx, e.clientY - td.cy) < 3 : Math.abs(x - td.x) * pps < 4) return; td.moved = true; snap() }
     if (td.l && !a.layers.includes(td.l)) { td = null; return }   // den andra värden ändrade slajden under tiden
     if (td.m === 'mk' && !owner(td.g[0])) { td = null; return }
@@ -538,7 +589,15 @@ export function createTimeline(host) {
       for (const p of PROPS) l.tr[p]?.sort((a, b) => a.t - b.t)
     }
     const was = pps; drawTl(); poseNow(); host.drawSel()
-    if (was !== pps) { td.x = tx(e); td.t0 = td.own[0].t; td.o = td.g.map(k => k.t); td.lo = new Map(A().layers.map(l => [l, l.loop && { ...l.loop }])) }
+    if (was !== pps) { td.x = tx(e); td.t0 = td.own[0].t; td.o = td.g.map(k => k.t); if (td.lo.size) td.lo = new Map(A().layers.map(l => [l, l.loop && { ...l.loop }])) }
+  }
+  // Kopiorna läggs där keyframesen låg, och sedan flyttas originalen som vanligt. Loopen stannar hos det som ligger kvar.
+  function startClone() {
+    const all = keysOf(ks), g = td.own.every(k => all.includes(k)) ? all : td.own
+    snap()
+    for (const k of g) { const l = owner(k), p = PROPS.find(p => l.tr[p]?.includes(k)); l.tr[p].push(structuredClone(k)) }
+    mk = new Set(g); ks = { many: 1 }; select([...new Set(g.map(owner))].flatMap(l => l.items))
+    td = { ...td, m: 'mk', moved: true, y: null, g, t0: td.own[0].t, p: gp, ax: null, o: g.map(k => k.t), v: [], lo: new Map() }
   }
   // Släpps en keyframe på en annan ersätter den den
   const settle = g => { for (const l of A().layers) { for (const p of PROPS) if (l.tr[p]) { const mine = l.tr[p].filter(k => g.includes(k)); l.tr[p] = l.tr[p].filter(k => mine.includes(k) || !mine.some(q => Math.abs(q.t - k.t) < 0.01)) } sortKeys(l) } }
@@ -548,12 +607,14 @@ export function createTimeline(host) {
       if (d.moved) { pickMany(); return }
       if (e.type === 'pointerup') { ks = null; T = r5(clamp(near(d.x, []), 0, 99)) } refresh(); return
     }
+    if (d.m === 'clone') { if (e.type === 'pointerup' && owner(d.own[0])) toggle(d.own); return }
     if (d.m === 'lp' && !d.moved) { if (d.l.loop && e.type === 'pointerup') loopMenu(d.l, d.cx, d.cy + 10); return }
     if (d.m === 'mk' && !d.moved) { const l = owner(d.own[0]); if (l) { ks = { l: l.id, p: d.own.length > 1 ? null : PROPS.find(p => l.tr[p]?.includes(d.own[0])), t: d.own[0].t }; select(l.items) } refresh(); return }
     if (d.m === 'tap') { if (e.type === 'pointerup' && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) { T = r5(clamp(tx(e), 0, 99)); ks = null; refresh() } return }
     if (d.moved) {
       if (d.m === 'k' || d.m === 'mk') settle(d.g)
       commit()
+      if (d.m === 'mk') { pickMany(); return }
     }
     refresh()
   }
@@ -570,18 +631,19 @@ export function createTimeline(host) {
   addEventListener('resize', () => { if (open) { size(); drawTl() } })
 
   return {
-    get open() { return open }, get rec() { return rec }, get busy() { return !!(stop || idle || waiting) },
+    get open() { return open }, get active() { return open && here }, copy, paste, owns: text => text.startsWith(KEYMARK), get rec() { return rec }, get busy() { return !!(stop || idle || waiting) },
     layer, layerOf: id => open ? layerOf(A(), id) : null, at, frame, pose: poseNow, press, grab, pull, nudge, panel, menu, draw, context, addMenu: () => layer() || ids().length ? addMenu(T) : '', slideTo, slideEnd, halt,
     act: (a, v, b) => ACT[a]?.(v, b),
     // En annan slajd är framme, eller slajden har ändrats: visa hur den ser ut när allt är klart
     entered() { halt(); ks = null; zoom = 1; T = dur(A()) },
     sync() { sync(); T = Math.max(0, T) },
+    selectAll() { halt(); mk = new Set(graph && graphLayer() ? graphLayer().tr[gp] || [] : allKeys(A())); pickMany() },
     key(e) {   // tangenter som gäller tidslinjen när den är öppen. Svarar om tangenten togs om hand.
       if (!open) return false
       if (e.key === ' ' && !e.target.closest('button:not(#tlplay)')) { e.preventDefault(); play(); return true }
       if (e.key === 'F3' && e.shiftKey) { e.preventDefault(); ACT.graph(); return true }
       if (/^[jk]$/i.test(e.key) && layer()) { hop(layer(), graph ? [gp] : PROPS, e.key.toLowerCase() === 'j' ? -1 : 1); return true }   // som i After Effects
-      if (ks && ['Delete', 'Backspace'].includes(e.key)) { e.preventDefault(); ACT.delk(); return true }
+      if (['Delete', 'Backspace'].includes(e.key) && (ks || here)) { e.preventDefault(); if (ks) ACT.delk(); else toast('Markera en keyframe först. Klicka på slajden om du vill ta bort något där.'); return true }
       if (e.key === 'Escape' && (stop || idle || waiting || ks)) { halt(); ks = null; refresh(); return true }
       return false
     }
