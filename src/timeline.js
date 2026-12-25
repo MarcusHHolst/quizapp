@@ -2,12 +2,14 @@
 // med Animera-knappen. Hur en animation sparas och räknas ut står i src/anim.js.
 //
 // Är tidslinjen stängd fungerar redigeraren precis som vanligt och visar slajden i viloläge, med allt framme.
+// Varje egenskap har ett stoppur: på = den är animerad. Knappen Kurvor växlar raderna mot kurvan för en egenskap, där
+// man drar i keyframes och handtag. Högerklick lägger en keyframe för en vald egenskap.
 // Är den öppen visas slajden som den ser ut vid den röda linjen (T). Med "Spela in" på blir det man drar i keyframes.
 import './timeline.css'
 import { esc } from './ui.js'
 import { ic, ib } from './icons.js'
 import { PROPS, DEF, PROP_NAMES, EASE, PRESETS, r5, allKeys, layerKeys, dur, val, segAt, segStart, segEnd, moving, animOf, bounds, poseOf, pose, run,
-  exactLayer, layerOf, layerFor, dropLayer, sortKeys, keyAt, setKey, holdKey, addPreset, layerName, stepName, itemName } from './anim.js'
+  handles, exactLayer, layerOf, layerFor, dropLayer, dropProp, sortKeys, keyAt, setKey, holdKey, addPreset, layerName, stepName, itemName } from './anim.js'
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), HW = 9 / 16
 const sec = t => `${t.toFixed(2).replace('.', ',')} s`
@@ -17,7 +19,7 @@ const HKEY = 'tidslinje-hojd', NONE = { stops: [], layers: [] }
 export function createTimeline(host) {
   const { root, grip, list, slide, ids, select, snap, changed, blocked, toast } = host
   let open = false, T = 0, ks = null, rec = true, zoom = 1, pps = 100, start = 'click', together = true, dir = 'le'
-  let stop = null, waiting = false, sliding = false, td = null, h = +localStorage.getItem(HKEY) || 0
+  let stop = null, waiting = false, sliding = false, td = null, graph = false, last = {}, gp = 'pos', gl = null, gv = null, cmT = 0, h = +localStorage.getItem(HKEY) || 0
   const wide = new Set()   // lagren som är utfällda, med en rad per egenskap
   root.innerHTML = '<div class="tlbar" role="toolbar" aria-label="Tidslinjens verktyg"></div><div class="tlscroll"><div class="tlgrid"></div></div>'
   const bar = root.children[0], box = root.children[1], grid = box.firstChild
@@ -26,7 +28,7 @@ export function createTimeline(host) {
   const byId = id => A().layers.find(l => l.id === id)
   const layer = () => open ? exactLayer(A(), ids()) : null          // lagret för just det som är markerat
   const members = l => l.items.map(id => slide().items.find(it => it.id === id)).filter(Boolean)
-  const nameW = () => innerWidth <= 860 ? 118 : 176
+  const nameW = () => innerWidth <= 860 ? 176 : 232
   const onSlide = () => slide()?.items || []
 
   // ---------- Ändra ----------
@@ -86,6 +88,14 @@ export function createTimeline(host) {
   }
   function nudge(dx, dy) { const l = layer(); if (!l || !rec) return false; const v = val(l, 'pos', T); edit(() => { T = r5(T); setKey(A(), l, 'pos', T, [v[0] + dx, v[1] + dy]) }); return true }
 
+  // Hoppa till förra (-1) eller nästa (1) keyframe bland egenskaperna ps
+  function hop(l, ps, d) {
+    if (!l) return
+    const ts = ps.flatMap(p => l.tr[p] || []).map(k => k.t).sort((x, y) => x - y), t = d > 0 ? ts.find(x => x > T + 0.026) : ts.filter(x => x < T - 0.026).at(-1)
+    if (t == null) return
+    halt(); T = t; select(l.items); ks = { l: l.id, p: ps.length === 1 ? ps[0] : null, t }; refresh()
+  }
+
   // ---------- Spela ----------
   function halt() { if (stop) { stop(); stop = null; T = r5(T) } waiting = false }
   const tick = t => { T = t; poseNow(); head() }
@@ -116,11 +126,13 @@ export function createTimeline(host) {
   }
   function drawBar() {
     const l = layer(), sx = bar.scrollLeft, e0 = keysOf(ks)[0]?.e
+    bar.classList.toggle('many', !!ks)
     bar.innerHTML = `${ib('t-home', 'home', 'Till början')}${ib('t-play', stop ? 'pause' : 'play', stop ? 'Pausa (mellanslag)' : 'Spela (mellanslag)', { attr: 'id="tlplay"' })}<span class="tlnow">${sec(T)}</span><i class="sep"></i>
       <button class="tw rec" data-a="t-rec" aria-pressed="${rec}" title="På: det du ändrar blir en keyframe. Av: du flyttar hela animationen."><i></i><span>Spela in</span></button>
       <button class="tw" data-a="t-addk" title="Lägg en keyframe vid den röda linjen" ${l ? '' : 'disabled'}>${ic('keyf')}<span>Keyframe</span></button>
       <button class="tw" data-a="t-adds" title="Här väntar animationen på nästa klick">${ic('flag')}<span>Klickstopp</span></button>
-      ${ks && !ks.stop ? `<i class="sep"></i>${Object.entries(EASE).map(([k, n]) => ib('t-ease', `e_${k}`, `${n} till nästa keyframe`, { v: k, on: e0 === k })).join('')}` : ''}${ks ? ib('t-delk', 'trash', ks.stop ? 'Ta bort klickstoppet' : 'Ta bort keyframen') : ''}
+      <button class="tw" data-a="t-graph" aria-pressed="${graph}" title="Växla mellan keyframes och kurvor (Skift+F3)">${ic('graph')}<span>Kurvor</span></button>
+      ${ks && !ks.stop ? `<i class="sep"></i>${Object.entries(EASE).map(([k, n]) => ib('t-ease', `e_${k}`, `${n} till nästa keyframe`, { v: k, on: e0 === k })).join('')}${Array.isArray(e0) ? ib('t-graph1', 'e_egen', 'Egen kurva', { on: true }) : ''}` : ''}${ks ? ib('t-delk', 'trash', ks.stop ? 'Ta bort klickstoppet' : 'Ta bort keyframen') : ''}
       <span class="tlend">${ib('t-zo', 'minus', 'Zooma ut', { off: zoom <= 1 })}${ib('t-zi', 'plus', 'Zooma in')}${ib('t-close', 'x', 'Stäng tidslinjen')}</span>`
     bar.scrollLeft = sx
   }
@@ -134,26 +146,138 @@ export function createTimeline(host) {
     const on = (id, p, t) => ks && ks.l === id && (ks.p || null) === p && Math.abs(ks.t - t) < 0.01
     const key = (id, p, t) => `<span class="k${on(id, p, t) ? ' on' : ''}" data-l="${esc(id)}" data-p="${p || ''}" data-t="${t}" style="left:${px(t)}px" title="${sec(t)}"></span>`
     grid.style.width = `${W}px`
-    grid.innerHTML = `<div class="trow ru"><div class="nm">Lager</div><div class="tr">${ticks}${a.stops.map((t, i) => { const what = stepName(s, a, i + 1)
+    grid.innerHTML = `<div class="trow ru"><div class="nm">${graph ? `<button class="t" data-a="t-graph" title="Tillbaka till alla lager">${ic('prev')} Alla lager</button>` : 'Lager'}</div><div class="tr">${ticks}${a.stops.map((t, i) => { const what = stepName(s, a, i + 1)
         return `<span class="fl${what ? '' : ' none'}${ks?.stop && Math.abs(ks.t - t) < 0.01 ? ' on' : ''}" data-s="${i}" style="left:${px(t)}px" title="${esc(what || 'Inget händer här än')}">Klick ${i + 1}</span>` }).join('')}</div></div>
       ${a.stops.map(t => `<i class="sl" style="left:${n + px(t) - 1}px"></i>`).join('')}
-      ${a.layers.map(q => {
+      ${graph && a.layers.length ? drawGraph(W - n) : a.layers.map(q => {
         const ts = [...new Set(layerKeys(q).map(k => k.t))].sort((x, y) => x - y), o = wide.has(q.id), nm = esc(layerName(s, q)), id = esc(q.id)
-        return `<div class="trow${l === q ? ' s' : ''}"><div class="nm">${ib('t-exp', o ? 'down1' : 'next', `Visa egenskaper för ${nm}`, { v: id, attr: `aria-expanded="${o}"` })}<button class="t" data-a="t-lay" data-v="${id}" title="${nm}">${nm}</button>${l === q ? ib('t-dell', 'trash', 'Ta bort animationen', { v: id }) : ''}</div>
+        return `<div class="trow${l === q ? ' s' : ''}" data-cl="${id}"><div class="nm">${ib('t-exp', o ? 'down1' : 'next', `Visa egenskaper för ${nm}`, { v: id, attr: `aria-expanded="${o}"` })}<button class="t" data-a="t-lay" data-v="${id}" title="${nm}">${nm}</button>${l === q ? ib('t-dell', 'trash', 'Ta bort animationen', { v: id }) : ''}</div>
           <div class="tr">${ts.length > 1 ? `<i class="bar" data-b="${id}" style="left:${px(ts[0])}px;width:${(ts.at(-1) - ts[0]) * pps}px"></i>` : ''}${ts.map(t => key(q.id, null, t)).join('')}</div></div>`
-          + (o ? PROPS.map(p => `<div class="trow p"><div class="nm"><span>${PROP_NAMES[p]}</span>${dia(q, p)}</div><div class="tr">${(q.tr[p] || []).map(k => key(q.id, p, k.t)).join('')}</div></div>`).join('') : '')
+          + (o ? PROPS.map(p => `<div class="trow p${q.tr[p] ? '' : ' off'}" data-cl="${id}" data-cp="${p}">${chan(q, p)}<div class="tr">${(q.tr[p] || []).map(k => key(q.id, p, k.t)).join('')}</div></div>`).join('') : '')
       }).join('')}
       ${a.layers.length ? '' : `<p class="tl0" style="width:${box.clientWidth}px">Inget är animerat här än.<br>Markera något på slajden och tryck på Animera.</p>`}<i class="tlhead"></i>`
     head()
   }
   const dia = (l, p) => `<button class="ic" data-a="t-kp" data-l="${esc(l.id)}" data-v="${p}" title="Keyframe för ${PROP_NAMES[p].toLowerCase()} här" aria-label="Keyframe för ${PROP_NAMES[p].toLowerCase()} här" aria-pressed="${!!keyAt(l, p, T)}"><i class="dia"></i></button>`
 
+  // En egenskaps rad: stoppur, namn (visar kurvan), förra keyframen, keyframe här, nästa keyframe
+  function chan(l, p) {
+    const k = l.tr[p] || [], n = PROP_NAMES[p].toLowerCase(), at = `data-l="${esc(l.id)}"`
+    return `<div class="nm">${ib('t-watch', 'watch', k.length ? `Stäng av stoppuret: tar bort alla keyframes för ${n}` : `Starta stoppuret: animera ${n} från den röda linjen`, { v: p, on: !!k.length, attr: at })}<button class="c" data-a="t-chan" data-v="${p}" ${at} title="Visa kurvan för ${n}">${PROP_NAMES[p]}</button>${ib('t-kprev', 'prev', 'Till förra keyframen', { v: p, off: !k.some(q => q.t < T - 0.026), attr: at })}${dia(l, p)}${ib('t-knext', 'next', 'Till nästa keyframe', { v: p, off: !k.some(q => q.t > T + 0.026), attr: at })}</div>`
+  }
+
+  // ---------- Kurvorna ----------
+  // Kurvan för en egenskap (gp) i lagret man arbetar med: tiden i sidled och värdet i höjdled. Läget har två linjer, i sidled
+  // och höjdled, som delar på samma handtag. gv är skalan. Den ligger still medan man drar.
+  const vx = (v, x) => x == null ? v : v[x]
+  const shown = (p, v) => p === 'sc' ? v * 100 : v
+  const UNIT = { pos: '', sc: ' %', rot: '°', op: ' %' }, SPAN = { pos: 10, sc: 0.2, rot: 10, op: 20 }
+  const axes = p => p === 'pos' ? [0, 1] : [null]
+  const mainAxis = (p, a, b) => p !== 'pos' ? null : Math.abs(b.v[0] - a.v[0]) >= Math.abs(b.v[1] - a.v[1]) ? 0 : 1   // linjen som rör sig mest har handtagen
+  const firstProp = l => PROPS.find(p => l.tr[p]) || 'pos'
+  // Lagret som kurvorna visar: det markerade, annars det senaste. Är något utan animation markerat finns det inget att visa.
+  const graphLayer = () => layer() || (ids().length ? null : byId(gl) || A().layers[0])
+  function scale(l, p, k, H) {
+    const vs = k.flatMap(q => axes(p).map(x => vx(q.v, x)))
+    for (let i = 1; i < k.length; i++) {
+      const a = k[i - 1], b = k[i], x = mainAxis(p, a, b), z = handles(a.e), v0 = vx(a.v, x), d = vx(b.v, x) - v0
+      for (let j = 1; j < 16; j++) for (const y of axes(p)) vs.push(vx(val(l, p, a.t + (b.t - a.t) * j / 16), y))
+      if (z) vs.push(v0 + d * z[1], v0 + d * z[3])
+    }
+    let lo = Math.min(...vs), hi = Math.max(...vs)
+    if (hi - lo < SPAN[p]) { const m = (lo + hi) / 2; lo = m - SPAN[p] / 2; hi = m + SPAN[p] / 2 }
+    return { y: v => H - 20 - (v - lo) / (hi - lo) * (H - 48), v: y => lo + (H - 20 - y) / (H - 48) * (hi - lo), lo, hi }
+  }
+  function drawGraph(W) {
+    const l = graphLayer(), H = Math.max(196, matchMedia('(max-width:860px)').matches ? 0 : box.clientHeight - 35)
+    if (!l) return `<div class="kgr" style="height:${H}px"><p class="tl0" style="width:${box.clientWidth}px">Det markerade är inte animerat än.<br>Tryck på Animera, så finns det kurvor att forma.</p></div>`
+    if (gl !== l.id) { gl = l.id; if (!l.tr[gp]) gp = firstProp(l) }
+    const p = gp, k = l.tr[p] || [], id = esc(l.id)
+    const left = `<div class="kgl"><b title="${esc(layerName(slide(), l))}">${esc(layerName(slide(), l))}</b>${PROPS.map(q => `<div class="trow p${q === p ? ' now' : ''}" data-cl="${id}" data-cp="${q}">${chan(l, q)}</div>`).join('')}${p === 'pos' && k.length ? '<p class="kleg"><span class="c0">I sidled</span><span class="c1">Höjdled</span></p>' : ''}</div>`
+    const wrap = html => `<div class="kgr" style="height:${H}px">${left}<div class="kgg" data-cl="${id}" data-cp="${p}">${html}</div></div>`
+    if (!k.length) return wrap(`<div class="kge">${PROP_NAMES[p]} är inte animerad än.<button class="b" data-a="t-watch" data-v="${p}" data-l="${id}">Starta stoppuret</button></div>`)
+    if (!gv || !td) gv = scale(l, p, k, H)
+    const { y, lo, hi } = gv, f1 = n => n.toFixed(1), num = v => String(Math.round(shown(p, v) * 10) / 10).replace('.', ',') + UNIT[p]
+    // Linjer med jämna värden
+    const raw = (shown(p, hi) - shown(p, lo)) / 3, mag = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 5, 10].find(q => q * mag >= raw) * mag
+    let svg = '', dots = ''
+    for (let i = Math.ceil(shown(p, lo) / st - 0.001); i * st <= shown(p, hi) + 0.001; i++) { const v = p === 'sc' ? i * st / 100 : i * st; svg += `<line class="ax" x1="0" x2="${W}" y1="${f1(y(v))}" y2="${f1(y(v))}"/><text x="${W - 8}" y="${f1(y(v) - 4)}" text-anchor="end">${num(v)}</text>` }
+    for (const x of axes(p)) {
+      let d = `M0 ${f1(y(vx(k[0].v, x)))}H${f1(px(k[0].t))}`
+      for (let i = 1; i < k.length; i++) {
+        const a = k[i - 1], b = k[i]
+        if (!handles(a.e)) { d += `H${f1(px(b.t))}V${f1(y(vx(b.v, x)))}`; continue }
+        const n = Math.round(clamp((b.t - a.t) * pps / 4, 12, 60))
+        for (let j = 1; j <= n; j++) { const t = a.t + (b.t - a.t) * j / n; d += `L${f1(px(t))} ${f1(y(vx(j === n ? b.v : val(l, p, t), x)))}` }
+      }
+      svg += `<path class="cv c${x || 0}" d="${d}H${W}"/>`
+      k.forEach((q, i) => { dots += `<i class="kkf${ks && ks.l === l.id && (!ks.p || ks.p === p) && Math.abs(ks.t - q.t) < 0.01 ? ' on' : ''}" data-i="${i}" data-x="${x ?? ''}" style="left:${px(q.t)}px;top:${y(vx(q.v, x))}px" title="${sec(q.t)}, ${num(vx(q.v, x))}"></i>` })
+    }
+    // Handtagen: runt den markerade keyframen, eller alla om de är få. Står värdet still finns det ingen kurva att forma.
+    const s = ks && ks.l === l.id && (!ks.p || ks.p === p) ? k.findIndex(q => Math.abs(q.t - ks.t) < 0.01) : -1
+    for (let i = 1; i < k.length; i++) {
+      if (s >= 0 ? i !== s && i - 1 !== s : k.length > 4) continue
+      const a = k[i - 1], b = k[i], z = handles(a.e), x = mainAxis(p, a, b), v0 = vx(a.v, x), d = vx(b.v, x) - v0
+      if (!z || Math.abs(d) < 0.001) continue
+      for (const [e, q] of [[0, a], [1, b]]) {
+        const hx = px(a.t + (b.t - a.t) * z[e * 2]), hy = y(v0 + d * z[e * 2 + 1])
+        svg += `<line class="hl" x1="${f1(px(q.t))}" y1="${f1(y(vx(q.v, x)))}" x2="${f1(hx)}" y2="${f1(hy)}"/>`
+        dots += `<i class="khd" data-i="${i - 1}" data-e="${e}" style="left:${hx}px;top:${hy}px" title="Dra för att forma kurvan. Dubbelklicka för mjuk."></i>`
+      }
+    }
+    return wrap(`<svg>${svg}</svg>${dots}`)
+  }
+  const graphY = e => e.clientY - (grid.querySelector('.kgg')?.getBoundingClientRect().top || 0)
+  // Dra en keyframe: tid i sidled och värde i höjdled (Skift låser till en av dem). Dra ett handtag: forma kurvan.
+  function dragGraph(e, x) {
+    const p = td.p, k = td.l.tr[p] || [], q = td.q, i = k.indexOf(q); if (i < 0) { td = null; return }
+    if (td.m === 'gk') {
+      let dt = x - td.x, dv = gv.v(graphY(e)) - gv.v(td.y)
+      if (e.shiftKey) { if (Math.abs(e.clientX - td.cx) > Math.abs(e.clientY - td.cy)) dv = 0; else dt = 0 }
+      q.t = r5(clamp(near(td.t0 + dt, [q]), i ? k[i - 1].t + 0.05 : 0, k[i + 1] ? k[i + 1].t - 0.05 : 99))
+      const w = vx(td.v0, td.ax) + dv, v = p === 'sc' ? clamp(Math.round(w * 100) / 100, 0.05, 8) : p === 'op' ? clamp(Math.round(w), 0, 100) : p === 'rot' ? Math.round(w) : Math.round(w * 2) / 2
+      if (td.ax == null) q.v = v; else { q.v = [...td.v0]; q.v[td.ax] = v }
+      ks.t = q.t
+    } else {
+      const b = k[i + 1]; if (!b) { td = null; return }
+      const ax = mainAxis(p, q, b), v0 = vx(q.v, ax), d = vx(b.v, ax) - v0, z = [...(handles(q.e) || handles('mjuk'))], r = n => Math.round(n * 100) / 100
+      z[td.e * 2] = r(clamp((x - q.t) / (b.t - q.t), 0, 1)); z[td.e * 2 + 1] = e.shiftKey ? td.e : r(clamp((gv.v(graphY(e)) - v0) / d, -2, 3))
+      q.e = z
+    }
+    drawTl(); poseNow(); host.drawSel()
+  }
+
+  // ---------- Högerklick ----------
+  const ci = (a, icon, text, { v = '', off = false, on = false, more = '' } = {}) => `<button data-a="t-${a}" data-v="${v}" role="menuitem" class="${on ? 'on' : ''}" ${off ? 'disabled' : ''}><span class="ci">${ic(icon)}${text}</span>${more}</button>`
+  // Raderna för att lägga en keyframe vid tiden t, för alla egenskaper eller bara en
+  function addMenu(t, one = null) {
+    cmT = r5(t); const l = layer()
+    return `<small class="ch">Lägg keyframe vid ${sec(cmT)}</small>${(one ? [one] : PROPS).map(p => ci('cadd', 'keyf', PROP_NAMES[p], { v: p, off: !!l && !!keyAt(l, p, cmT) })).join('')}${one ? '' : ci('cadd', 'keyf', 'Alla fyra')}`
+  }
+  function context(e) {
+    if (!open || !slide()) return
+    e.preventDefault(); halt(); td = null
+    const slider = e.target.closest('.av')?.querySelector('[data-av]')?.dataset.av
+    if (slider) { host.ctx(e, addMenu(T, slider === 'x' || slider === 'y' ? 'pos' : slider)); return }
+    const f = e.target.closest('.fl'), k = e.target.closest('.k,.kkf'), c = e.target.closest('[data-cl]')
+    if (f) { ks = { stop: 1, t: A().stops[+f.dataset.s] }; refresh(); host.ctx(e, ci('delk', 'trash', 'Ta bort klickstoppet', { more: '<kbd>Delete</kbd>' })); return }
+    const l = c && byId(c.dataset.cl); if (!l) return
+    const one = c.dataset.cp || null, t = tx(e)
+    ks = !k ? null : k.dataset.t != null ? { l: l.id, p: k.dataset.p || null, t: +k.dataset.t } : { l: l.id, p: gp, t: l.tr[gp][+k.dataset.i].t }
+    const at = e.target.closest('.tr,.kgg') ? clamp(near(t, []), 0, 99) : T
+    select(l.items); refresh()
+    if (!ks) { host.ctx(e, addMenu(at, one)); return }
+    const e0 = keysOf(ks)[0]?.e
+    host.ctx(e, `<small class="ch">Keyframe vid ${sec(ks.t)}</small>${Object.entries(EASE).map(([v, n]) => ci('ease', `e_${v}`, n, { v, on: e0 === v })).join('')}${ci('graph1', 'graph', 'Forma kurvan själv', { on: Array.isArray(e0) })}<hr>${ci('delk', 'trash', 'Ta bort keyframen', { more: '<kbd>Delete</kbd>' })}`)
+  }
+  root.addEventListener('contextmenu', context)
+
   // Slajden får alltid minst 160 px kvar i höjd
   function size() {
     root.hidden = grip.hidden = !open; if (!open) return
     if (matchMedia('(max-width:860px)').matches) { root.style.height = ''; return }
     const show = root.parentElement.querySelector('.eshow').offsetHeight, now = root.offsetHeight
-    root.style.height = `${clamp(h || 230, 120, Math.max(120, show + now - 160))}px`
+    root.style.height = `${clamp(Math.max(h || 230, graph ? 330 : 0), 120, Math.max(120, show + now - 160))}px`
   }
   function draw() { sync(); size(); drawTl(); drawList() }
 
@@ -241,6 +365,22 @@ export function createTimeline(host) {
         if (k) { l.tr[v] = l.tr[v].filter(q => q !== k); if (!l.tr[v].length) delete l.tr[v]; ks = null } else { holdKey(l, v, T); ks = { l: l.id, p: v, t: T } }
       })
     },
+    watch(p, b) {
+      edit(() => {
+        const l = byId(b.dataset.l); T = r5(T); gp = p; select(l.items)
+        if (l.tr[p]) { dropProp(A(), l, p); ks = null; toast(`Keyframes för ${PROP_NAMES[p].toLowerCase()} är borta. Ångra med Ctrl+Z.`) }
+        else { holdKey(l, p, T); ks = { l: l.id, p, t: T }; toast('Stoppuret går. Flytta den röda linjen och ändra värdet.') }
+      })
+    },
+    kprev(p, b) { hop(byId(b.dataset.l), [p], -1) }, knext(p, b) { hop(byId(b.dataset.l), [p], 1) },
+    graph() { halt(); graph = !graph; gv = null; if (graph && ks?.p) gp = ks.p; refresh() },
+    // Kurvan för den markerade keyframen
+    graph1() { const l = byId(ks?.l); if (l) { gl = l.id; gp = ks.p || PROPS.find(p => keyAt(l, p, ks.t)) || firstProp(l) } graph = false; ACT.graph() },
+    chan(p, b) { const l = byId(b.dataset.l); halt(); select(l.items); if (ks?.p !== p) ks = null; gl = l.id; gp = p; graph = true; refresh() },
+    cadd(p) {
+      if (!ids().length) return
+      edit(() => { const l = layerFor(need(), ids()); T = cmT; for (const q of p ? [p] : PROPS) holdKey(l, q, T); if (p) gp = p; wide.add(l.id); ks = { l: l.id, p: p || null, t: T } })
+    },
     exp(v) { if (wide.has(v)) wide.delete(v); else wide.add(v); drawTl() },
     lay(v) { halt(); ks = null; select(byId(v).items); refresh() },
     dell(v) { edit(() => { dropLayer(A(), v); T = Math.min(T, dur(A())); ks = null }); toast('Animationen är borta, det du animerade är kvar') },
@@ -254,9 +394,18 @@ export function createTimeline(host) {
   // Fäst mot klickstopp, den röda linjen och andra keyframes som är nära
   const near = (t, own) => { for (const x of [...A().stops, T, ...allKeys(A()).filter(k => !own.includes(k)).map(k => k.t)]) if (Math.abs(x - t) * pps < 6) return x; return t }
   box.addEventListener('pointerdown', e => {
-    if (e.button || !e.isPrimary || !slide() || e.target.closest('.nm')) return
+    if (e.button || !e.isPrimary || !slide() || e.target.closest('.nm,.kgl,button')) return
     const k = e.target.closest('.k'), f = e.target.closest('.fl'), b = e.target.closest('.bar'), x = tx(e)
     halt()
+    const g = e.target.closest('.kkf,.khd')
+    if (g) {
+      const l = byId(g.closest('.kgg').dataset.cl), q = l.tr[gp][+g.dataset.i]
+      // Dubbelklick på ett handtag: tillbaka till mjuk. (Raderna ritas om vid första trycket, så webbläsarens dblclick når aldrig handtaget.)
+      if (g.matches('.khd')) { if (last.q === q && e.timeStamp - last.at < 400) { last.q = null; edit(() => { q.e = 'mjuk' }); return } last = { q, at: e.timeStamp } }
+      box.setPointerCapture(e.pointerId); select(l.items); if (g.matches('.kkf')) ks = { l: l.id, p: gp, t: q.t }
+      td = { m: g.matches('.kkf') ? 'gk' : 'gh', l, q, p: gp, e: +g.dataset.e, ax: g.dataset.x ? +g.dataset.x : null, x, y: graphY(e), cx: e.clientX, cy: e.clientY, t0: q.t, v0: structuredClone(q.v) }
+      refresh(); return
+    }
     if (!k && !f && !b && !e.target.closest('.ru') && e.pointerType === 'touch') { td = { m: 'tap', x: e.clientX, y: e.clientY }; return }   // låt fingret rulla
     box.setPointerCapture(e.pointerId)
     if (k) { const l = byId(k.dataset.l); ks = { l: l.id, p: k.dataset.p || null, t: +k.dataset.t }; td = { m: 'k', x, l, g: keysOf(ks), t0: ks.t }; select(l.items) }
@@ -269,8 +418,9 @@ export function createTimeline(host) {
     if (!td || td.m === 'tap') return
     const x = tx(e), a = A()
     if (td.m === 's') { T = r5(near(clamp(x, 0, (grid.clientWidth - nameW() - 30) / pps), [])); head(); poseNow(); host.drawSel(); return }
-    if (!td.moved) { if (Math.abs(x - td.x) * pps < 4) return; td.moved = true; snap() }
+    if (!td.moved) { if (td.m[0] === 'g' ? Math.hypot(e.clientX - td.cx, e.clientY - td.cy) < 3 : Math.abs(x - td.x) * pps < 4) return; td.moved = true; snap() }
     if (td.l && !a.layers.includes(td.l)) { td = null; return }   // den andra värden ändrade slajden under tiden
+    if (td.m[0] === 'g') { dragGraph(e, x); return }
     if (td.m === 'k') { const t = r5(near(td.t0 + x - td.x, td.g)); td.g.forEach(k => { k.t = t }); ks.t = t; for (const p of PROPS) td.l.tr[p]?.sort((p1, p2) => p1.t - p2.t) }
     if (td.m === 'b') { const first = Math.min(...td.o), d = r5(near(Math.max(0, first + x - td.x), td.g)) - first; td.g.forEach((k, i) => { k.t = r5(td.o[i] + d) }) }
     if (td.m === 'f') { const t = r5(near(td.t0 + x - td.x, [])); if (!a.stops.some((s, i) => i !== td.i && Math.abs(s - t) < 0.01)) { a.stops[td.i] = t; a.stops.sort((p, q) => p - q); td.i = a.stops.indexOf(t); ks.t = t } }
@@ -291,7 +441,7 @@ export function createTimeline(host) {
 
   // Handtaget ovanför tidslinjen: dra för att ändra höjden
   let gd = null
-  const setH = v => { h = v; if (h) localStorage.setItem(HKEY, h); else localStorage.removeItem(HKEY); size() }
+  const setH = v => { h = v; if (h) localStorage.setItem(HKEY, h); else localStorage.removeItem(HKEY); size(); if (graph) drawTl() }
   grip.addEventListener('pointerdown', e => { if (e.button) return; gd = { y: e.clientY, h: root.offsetHeight }; grip.setPointerCapture(e.pointerId); grip.classList.add('on') })
   grip.addEventListener('pointermove', e => { if (gd) setH(Math.round(clamp(gd.h + gd.y - e.clientY, 120, 700))) })
   grip.addEventListener('lostpointercapture', () => { gd = null; grip.classList.remove('on') })
@@ -301,7 +451,7 @@ export function createTimeline(host) {
 
   return {
     get open() { return open }, get rec() { return rec }, get busy() { return !!(stop || waiting) },
-    layer, layerOf: id => open ? layerOf(A(), id) : null, at, frame, pose: poseNow, press, grab, pull, nudge, panel, menu, draw, slideTo, slideEnd, halt,
+    layer, layerOf: id => open ? layerOf(A(), id) : null, at, frame, pose: poseNow, press, grab, pull, nudge, panel, menu, draw, context, addMenu: () => layer() || ids().length ? addMenu(T) : '', slideTo, slideEnd, halt,
     act: (a, v, b) => ACT[a]?.(v, b),
     // En annan slajd är framme, eller slajden har ändrats: visa hur den ser ut när allt är klart
     entered() { halt(); ks = null; zoom = 1; T = dur(A()) },
@@ -309,6 +459,8 @@ export function createTimeline(host) {
     key(e) {   // tangenter som gäller tidslinjen när den är öppen. Svarar om tangenten togs om hand.
       if (!open) return false
       if (e.key === ' ' && !e.target.closest('button:not(#tlplay)')) { e.preventDefault(); play(); return true }
+      if (e.key === 'F3' && e.shiftKey) { e.preventDefault(); ACT.graph(); return true }
+      if (/^[jk]$/i.test(e.key) && layer()) { hop(layer(), graph ? [gp] : PROPS, e.key.toLowerCase() === 'j' ? -1 : 1); return true }   // som i After Effects
       if (ks && ['Delete', 'Backspace'].includes(e.key)) { e.preventDefault(); ACT.delk(); return true }
       if (e.key === 'Escape' && (stop || waiting || ks)) { halt(); ks = null; refresh(); return true }
       return false

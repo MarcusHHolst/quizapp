@@ -5,7 +5,8 @@
 //     layers: [ { id, items: ['id', 'id'],     (sakerna som rör sig tillsammans, med sina id:n)
 //                 tr: { pos: [{ t, v: [x, y], e }], sc: [{ t, v, e }], rot: […], op: […] } } ] }
 // t är sekunder från början. pos är hur långt från sin plats laget är, i procent av slajden. sc är storleken (1 = som
-// ritad), rot är grader och op är synligheten i procent. e är hur rörelsen går till nästa keyframe (se EASE).
+// ritad), rot är grader och op är synligheten i procent. e är hur rörelsen går till nästa keyframe: ett namn ur EASE,
+// eller en egen kurva [x1, y1, x2, y2] med två handtag, som i After Effects (x = andel av tiden, y = andel av vägen).
 //
 // Klickstoppen delar tidslinjen i steg. Steg 0 är allt före första stoppet och spelas av sig självt när slajden visas.
 // Varje klick i Kör quiz (ett delmoment) spelar nästa steg. Vilket steg som visas ligger i quizets display:
@@ -27,6 +28,17 @@ const EF = {
   studs: u => 1 + 2.7 * Math.pow(u - 1, 3) + 1.7 * Math.pow(u - 1, 2),
   direkt: () => 0
 }
+// De färdiga rörelserna som handtag, så att man kan börja från dem i kurvredigeraren. "Hoppa direkt" har inga.
+const HANDLES = { mjuk: [0.65, 0, 0.35, 1], jamn: [0.33, 0.33, 0.67, 0.67], studs: [0.34, 1.56, 0.64, 1] }
+const isCurve = e => Array.isArray(e) && e.length === 4 && e.every(Number.isFinite)
+export const handles = e => isCurve(e) ? e : HANDLES[e] || (e === 'direkt' ? null : HANDLES.mjuk)
+// Hur långt rörelsen har kommit (0 till 1) när andelen u av tiden har gått
+function bezier([x1, y1, x2, y2], x) {
+  let lo = 0, hi = 1, u = x
+  for (let i = 0; i < 22; i++) { u = (lo + hi) / 2; if (3 * x1 * u * (1 - u) ** 2 + 3 * x2 * u * u * (1 - u) + u ** 3 < x) lo = u; else hi = u }
+  return 3 * y1 * u * (1 - u) ** 2 + 3 * y2 * u * u * (1 - u) + u ** 3
+}
+const ease = (e, u) => isCurve(e) ? bezier(e, u) : (EF[e] || EF.mjuk)(u)
 export const r5 = t => Math.max(0, Math.round(t * 20) / 20)   // tider hamnar på hela tjugondelar
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const n0 = v => Number.isFinite(Number(v)) ? Number(v) : 0
@@ -42,7 +54,7 @@ export function val(l, p, t) {
   if (!k?.length) return DEF[p]
   if (t <= k[0].t) return k[0].v
   for (let i = 1; i < k.length; i++) if (t < k[i].t) {
-    const a = k[i - 1], b = k[i], u = (EF[a.e] || EF.mjuk)((t - a.t) / (b.t - a.t)), m = (x, y) => x + (y - x) * u
+    const a = k[i - 1], b = k[i], u = ease(a.e, (t - a.t) / (b.t - a.t)), m = (x, y) => x + (y - x) * u
     return p === 'pos' ? [m(a.v[0], b.v[0]), m(a.v[1], b.v[1])] : m(a.v, b.v)
   }
   return k.at(-1).v
@@ -183,20 +195,24 @@ export function sortKeys(l) {
   }
 }
 export const keyAt = (l, p, t) => (l.tr[p] || []).find(k => Math.abs(k.t - t) < 0.026)
+// En ny keyframe rör sig som den före. En egen kurva är formad för sin sträcka och ärvs inte.
+const easeBefore = (k, t) => { const e = k.filter(q => q.t < t).at(-1)?.e; return isCurve(e) ? 'mjuk' : e }
 // Sätt ett värde vid tiden t. Är det lagets första keyframe för egenskapen får steget också en i början, så att det blir en rörelse.
 export function setKey(a, l, p, t, v) {
   t = r5(t)
   const k = l.tr[p] ||= [], s = r5(segStart(a, segAt(a, t))), e = keyAt(l, p, t)
   if (e) e.v = v
-  else { if (!k.length && t > s) k.push(key(s, structuredClone(DEF[p]))); k.push(key(t, v, k.filter(q => q.t < t).at(-1)?.e)) }
+  else { if (!k.length && t > s) k.push(key(s, structuredClone(DEF[p]))); k.push(key(t, v, easeBefore(k, t))) }
   sortKeys(l)
 }
 // Frys värdet som det är just vid tiden t
 export function holdKey(l, p, t) {
   if (keyAt(l, p, t)) return
   const v = structuredClone(val(l, p, t)), k = l.tr[p] ||= []
-  k.push(key(r5(t), v, k.filter(q => q.t < t).at(-1)?.e)); sortKeys(l)
+  k.push(key(r5(t), v, easeBefore(k, t))); sortKeys(l)
 }
+// Stoppuret av: egenskapen slutar röra sig. Klickstopp som blir tomma försvinner.
+export function dropProp(a, l, p) { const had = filled(a); delete l.tr[p]; clean(a, had) }
 // Flytta allt från tiden at och framåt
 export function shift(a, at, d) {
   a.stops = a.stops.map(s => s >= at - EPS ? r5(s + d) : s)
