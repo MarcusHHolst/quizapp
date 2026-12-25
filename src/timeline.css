@@ -4,7 +4,7 @@
 body.pres .tlrow{flex:none;display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:4px 12px;background:var(--bg);color:var(--ink);border:1px solid var(--lin2);border-radius:10px;font-size:15px;font-weight:400;text-align:left}
 body.pres .tlrow:hover{background:var(--soft2)}
 .tlrow span{margin-left:auto;font-size:14px;color:var(--mut)}.tlrow svg.i.i{width:18px;height:18px}
-body.pres .tlrow[aria-expanded=true]{border-radius:10px 10px 0 0;border-bottom:0;margin-bottom:-10px}.tlrow[aria-expanded=true]+.tl{border-radius:0 0 10px 10px}
+body.pres .tlrow[aria-expanded=true]{border-radius:10px 10px 0 0;border-bottom:0}.eunder:has(.tlrow[aria-expanded=true]){margin-bottom:-10px}.eunder:has(.tlrow[aria-expanded=true])+.tl{border-radius:0 10px 10px 10px}
 .tl[hidden]{display:none}
 .tl{flex:none;display:flex;flex-direction:column;min-height:0;height:230px;background:var(--bg);border:1px solid var(--lin2);border-radius:10px;overflow:hidden}
 .tl button{min-height:36px}

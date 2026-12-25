@@ -64,9 +64,10 @@ export async function presenterView(app, quiz, user) {
     <div class="etools" id="tools" role="toolbar" aria-label="Verktyg"></div>
     <div class="ework">
       <aside class="eside" aria-label="Slajderna"><div class="thumbs" id="thumbs"></div><div id="slacts"></div></aside>
-      <section class="emid" aria-label="Slajden"><div class="eshow"><div class="fit"><div class="ed-stage" id="stage"></div></div><div class="phone" id="phone" hidden></div></div>
+      <section class="emid" aria-label="Slajden"><div class="eshow"><div class="fit" id="fit"><div class="zview" id="zview"><div class="ed-stage" id="stage"></div></div></div><div class="phone" id="phone" hidden></div></div>
         <div id="tlsize" class="hgrip" role="separator" aria-orientation="horizontal" aria-controls="tl" aria-label="Höjd på tidslinjen" tabindex="0" title="Dra för att ändra höjden. Dubbelklicka för att återställa." hidden></div>
-        <button id="tlrow" class="tlrow" data-a="t-row" aria-controls="tl" hidden></button>
+        <div class="eunder"><button id="tlrow" class="tlrow" data-a="t-row" aria-controls="tl" hidden></button>
+          <div id="zoom" class="zoomer" role="group" aria-label="Zooma i redigeraren">${ib('zo', 'minus', 'Zooma ut (Ctrl och −)')}<button data-a="z1" title="Tillbaka till 100 % (Ctrl+0)" id="zpct">100 %</button>${ib('zi', 'plus', 'Zooma in (Ctrl och +)')}</div></div>
         <section id="tl" class="tl" aria-label="Tidslinjen" hidden></section>
         <div id="nsize" class="hgrip" role="separator" aria-orientation="horizontal" aria-controls="notes" aria-label="Höjd på anteckningarna" tabindex="0" title="Dra för att ändra höjden. Dubbelklicka för att återställa."></div>
         <textarea id="notes" rows="1" placeholder="Anteckningar till er, syns i Kör quiz" aria-label="Anteckningar till värden"></textarea></section>
@@ -370,7 +371,7 @@ export async function presenterView(app, quiz, user) {
       ${off ? '' : cropping && it ? cropTools(it) : lk ? ib('lock', 'unlock', 'Lås upp') : its.length ? `${it ? itemTools(it, colors) : `<b class="cntsel">${its.length} markerade</b>${grouped ? ib('ungroup', 'ungroup', 'Dela upp gruppen (Ctrl+Skift+G)') : ib('group', 'group', 'Gruppera (Ctrl+G)')}`}
           ${it?.type === 'video' ? '' : sep}${ib('front', 'front', 'Lägg längst fram')}${ib('back', 'back', 'Lägg längst bak')}${ib('center', 'middleon', 'Centrera på slajden')}${ib('lock', 'lock', 'Lås, så att det inte följer med när ni drar i annat')}${ib('rm', 'trash', 'Ta bort (Delete)')}`
       : `${colorPop({ key: 'bg', label: 'Slajdens bakgrund', of: { ...s, bg: s.bg || DEFAULT_BG }, open: pop === 'c-bg', stop, colors, face: ic('fill') })}${ib('bgimg', 'bgimg', s.bgImage ? 'Byt bakgrundsbild' : 'Bakgrundsbild')}${s.bgImage ? ib('bgoff', 'bgoff', 'Ta bort bakgrundsbilden') : ''}`}
-      <span class="last">${ib('mob', 'phone', 'Visa mobilen bredvid', { on: mobile })}<span class="popwrap">${ib('pop', 'help', 'Tips och kortkommandon', { v: 'tips', attr: `aria-expanded="${pop === 'tips'}"` })}${pop === 'tips' ? `<span class="popmenu tips">${[['Dubbelklicka', 'skriv i en text eller form, beskär en bild'], ['Markera några ord', 'ändra bara dem'], ['Ctrl-klicka, dra en ruta', 'markera flera saker, eller flera slajdar i listan'], ['Skift när du drar', 'rakt i sidled eller höjdled'], ['Alt när du drar', 'inga hjälplinjer'], ['Högerklicka', 'fler val, och keyframes när tidslinjen är öppen'], ['J och K', 'förra och nästa keyframe'], ['Dra in eller klistra in', 'bilder, ljud, video och länkar'], ['Ctrl+Z, Ctrl+D', 'ångra, duplicera']].map(([a, b]) => `<span><b>${a}</b> ${b}</span>`).join('')}</span>` : ''}</span></span>`
+      <span class="last">${ib('mob', 'phone', 'Visa mobilen bredvid', { on: mobile })}<span class="popwrap">${ib('pop', 'help', 'Tips och kortkommandon', { v: 'tips', attr: `aria-expanded="${pop === 'tips'}"` })}${pop === 'tips' ? `<span class="popmenu tips">${[['Dubbelklicka', 'skriv i en text eller form, beskär en bild'], ['Markera några ord', 'ändra bara dem'], ['Ctrl-klicka, dra en ruta', 'markera flera saker, eller flera slajdar i listan'], ['Skift när du drar', 'rakt i sidled eller höjdled'], ['Alt när du drar', 'inga hjälplinjer'], ['Ctrl och + eller −', 'zooma slajden, Ctrl+0 går tillbaka'], ['Mellanslag och dra', 'flytta runt när du har zoomat in'], ['Högerklicka', 'fler val, och keyframes när tidslinjen är öppen'], ['J och K', 'förra och nästa keyframe'], ['Dra in eller klistra in', 'bilder, ljud, video och länkar'], ['Ctrl+Z, Ctrl+D', 'ångra, duplicera']].map(([a, b]) => `<span><b>${a}</b> ${b}</span>`).join('')}</span>` : ''}</span></span>`
   }
 
   // Panelen till höger när något är markerat: texten, rutan bakom, kanten och effekterna
@@ -424,7 +425,7 @@ export async function presenterView(app, quiz, user) {
   // Handtagen runt det markerade räknas i pixlar, så de ritas om när slajden byter storlek
   new ResizeObserver(() => { if (slide() && !drag) drawSel() }).observe($('stage'))
   // Klick bredvid slajden avmarkerar
-  app.querySelector('.eshow').addEventListener('pointerdown', e => { if (sels.length && e.target.matches('.fit, .eshow')) desel() })
+  app.querySelector('.eshow').addEventListener('pointerdown', e => { if (sels.length && e.target.matches('.fit, .zview, .eshow')) desel() })
   function desel() { sels = []; cropping = null; pop = null; tl.pose(); drawSel(); drawTools() }
 
   // ---------- Tidslinjen (src/timeline.js) ----------
@@ -1226,7 +1227,7 @@ export async function presenterView(app, quiz, user) {
   const dropFiles = (files, at = null) => uploadFiles(files, { what: 'add', sid: slide().id, at })
 
   // Dra in filer från datorn, eller en bild från en annan webbsida
-  const stagePos = e => { const r = $('stage').querySelector('.stage')?.getBoundingClientRect(); return r ? { x: (e.clientX - r.left) / r.width * 100, y: (e.clientY - r.top) / r.height * 100 } : null }
+  const stagePos = e => { const r = $('stage').querySelector('.stage')?.getBoundingClientRect(); return r ? { x: clamp((e.clientX - r.left) / r.width * 100, 0, 100), y: clamp((e.clientY - r.top) / r.height * 100, 0, 100) } : null }
   $('stage').addEventListener('dragover', e => {
     if (dragFrom != null || !slide()) return
     const t = [...e.dataTransfer.types]
@@ -1384,11 +1385,96 @@ export async function presenterView(app, quiz, user) {
   window.addEventListener('blur', closeCtx)
   window.addEventListener('scroll', closeCtx, true)
 
+  // ---------- Zooma i arbetsytan ----------
+  // 100 % är hela slajden i sin ram (#zview). Inzoomat är ramen lika stor och slajden (#stage) större än den.
+  // Utzoomat krymper slajden, och det som ligger utanför den syns runt om. Slajden får på riktigt en annan
+  // bredd (ingen transform), så allt som räknar om muspekaren till en plats på slajden stämmer som vanligt.
+  // Zoomen gäller bara den här fliken: den sparas inte och skickas inte till någon annan.
+  const Z_MIN = 0.25, Z_MAX = 4, Z_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
+  const fit = $('fit'), zview = $('zview')
+  let zoom = 1, zraw = 1, zx = 0.5, zy = 0.5   // zx, zy: punkten på slajden (0–1) som ligger mitt i ramen
+  let hand = null, panning = null              // mellanslag är nertryckt, och draget som flyttar slajden
+  function drawZoom() {
+    const m = 0.5 / zoom, st = $('stage').style
+    zx = zoom > 1 ? clamp(zx, m, 1 - m) : 0.5; zy = zoom > 1 ? clamp(zy, m, 1 - m) : 0.5
+    st.width = `${zoom * 100}%`; st.left = `${(0.5 - zx * zoom) * 100}%`; st.top = `${(0.5 - zy * zoom) * 100}%`
+    fit.classList.toggle('zin', zoom > 1); fit.classList.toggle('zout', zoom < 1)
+    const b = $('zoom').querySelectorAll('button')
+    b[0].disabled = zoom <= Z_MIN; b[2].disabled = zoom >= Z_MAX
+    b[1].textContent = `${Math.round(zoom * 100)} %`; b[1].classList.toggle('on', zoom !== 1)
+  }
+  // at: platsen i ramen (0–1) som ska ligga still, till exempel under muspekaren
+  function setZoom(z, at = [0.5, 0.5]) {
+    if (drag || panning || !slide()) return
+    z = clamp(z, Z_MIN, Z_MAX)
+    const d = 1 / zoom - 1 / z
+    zx += (at[0] - 0.5) * d; zy += (at[1] - 0.5) * d
+    zoom = zraw = z; drawZoom()
+  }
+  // Knapparna och tangenterna går ett steg i taget. Är något markerat zoomar man in mot det.
+  function stepZoom(dir) {
+    const z = dir > 0 ? Z_STEPS.find(v => v > zoom + 0.001) : Z_STEPS.findLast(v => v < zoom - 0.001)
+    if (!z) return
+    const its = picks()
+    if (dir > 0 && z > 1 && its.length && !drag && !panning) { const b = bounds(its.map(tl.at)); zx = (b.x + b.w / 2) / SW; zy = (b.y + b.h / 2) / SH }
+    setZoom(z)
+  }
+  // Nyp och Ctrl+rulla går steglöst men fastnar lite vid 100 %
+  function smoothZoom(raw, e) {
+    const r = zview.getBoundingClientRect(); raw = clamp(raw, Z_MIN, Z_MAX)
+    setZoom(Math.abs(raw - 1) < 0.04 ? 1 : raw, [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height])
+    zraw = raw
+  }
+  function panBy(dx, dy) { zx += dx / (zview.clientWidth * zoom); zy += dy / (zview.clientHeight * zoom); drawZoom() }
+  $('zoom').addEventListener('mousedown', e => e.preventDefault())   // markören stannar i texten, och mellanslag hamnar inte på knappen
+  $('zoom').addEventListener('click', e => { const a = e.target.closest('[data-a]')?.dataset.a; if (a === 'z1') setZoom(1); else if (a) stepZoom(a === 'zi' ? 1 : -1) })
+  fit.addEventListener('wheel', e => {
+    const px = e.deltaMode === 1 ? 16 : 1
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); smoothZoom(zraw * Math.exp(-clamp(e.deltaY * px, -25, 25) / 100), e) }
+    else if (zoom > 1 && !cropping && !drag && !panning) { e.preventDefault(); panBy(e.deltaX * px, e.deltaY * px) }
+  }, { passive: false })
+  // Safari på Mac har egna händelser för att nypa på styrplattan
+  let pinch0 = 1
+  fit.addEventListener('gesturestart', e => { e.preventDefault(); pinch0 = zraw })
+  fit.addEventListener('gesturechange', e => { e.preventDefault(); smoothZoom(pinch0 * e.scale, e) })
+  // Flytta runt: håll mellanslag (eller mittknappen) och dra. Med fingret: dra på en tom yta.
+  const canPan = e => zoom > 1 && !drag && !editing && (hand || e.button === 1 || (e.pointerType === 'touch' && !cropping && !e.target.closest('.si:not(.lockd), .hdl')))
+  fit.addEventListener('pointerdown', e => {
+    if (panning) { e.stopPropagation(); return }
+    if (!canPan(e)) return
+    e.preventDefault(); e.stopPropagation()
+    panning = { id: e.pointerId, x: e.clientX, y: e.clientY, tap: e.pointerType === 'touch', d: 0 }
+    if (hand) hand.used = true
+    try { fit.setPointerCapture(e.pointerId) } catch {}
+    fit.classList.add('grab')
+  }, true)
+  window.addEventListener('pointermove', e => {
+    const p = panning; if (e.pointerId !== p?.id) return
+    const dx = p.x - e.clientX, dy = p.y - e.clientY
+    p.x = e.clientX; p.y = e.clientY; p.d += Math.hypot(dx, dy); panBy(dx, dy)
+  })
+  const endPan = e => {
+    const p = panning; if (e.pointerId !== p?.id) return
+    panning = null; fit.classList.remove('grab')
+    if (p.tap && p.d < 6 && sels.length) desel()   // ett tryck på en tom yta avmarkerar, som annars
+  }
+  window.addEventListener('pointerup', endPan)
+  window.addEventListener('pointercancel', endPan)
+  const dropHand = () => { hand = null; fit.classList.remove('hand') }
+  document.addEventListener('keyup', e => {
+    if (e.key !== ' ' || !hand) return
+    const h = hand; dropHand()
+    if (h.used) e.preventDefault()   // annars trycks knappen som har fokus
+    else if (!h.btn && Date.now() - h.at < 400) tl.key(e)   // ett kort tryck spelar tidslinjen som vanligt
+  })
+  window.addEventListener('blur', dropHand)
+  drawZoom()
+
   // ---------- Markera, dra, ändra storlek och skriva ----------
   const stage = $('stage')
   let drag = null
   const NEAR = 7   // så många skärmpixlar bort snäpper det mot en hjälplinje. Håll ner Alt för att slippa.
-  stage.addEventListener('pointerdown', e => {
+  const press = e => {
     if (editing || drag || e.button !== 0 || !slide()) return   // högerklick sköts av menyn
     if (tl.press(e)) return   // animationen spelas: trycket pausar eller fortsätter
     const its = slide().items, h = e.target.dataset?.h, add = e.ctrlKey || e.metaKey || e.shiftKey
@@ -1430,7 +1516,10 @@ export async function presenterView(app, quiz, user) {
       return
     }
     start('move', { list: list.map(x => ({ it: x, x: x.x, y: x.y })), b: bounds(list), only: had && !add ? group : null })
-  })
+  }
+  stage.addEventListener('pointerdown', press)
+  // Utzoomat går det att dra en ruta från ytan runt slajden också, för att nå det som ligger utanför
+  fit.addEventListener('pointerdown', e => { if (zoom < 1 && !stage.contains(e.target) && e.pointerType !== 'touch') press(e) })
   window.addEventListener('pointermove', e => {
     if (!drag || e.pointerId !== drag.id) return
     const d = drag, dx = (e.clientX - d.sx) * d.k, dy = (e.clientY - d.sy) * d.k
@@ -1524,7 +1613,7 @@ export async function presenterView(app, quiz, user) {
   // Rulla för att zooma i bilden man beskär
   let wheelT = null
   stage.addEventListener('wheel', e => {
-    const it = item(); if (!cropping || !it?.crop) return
+    const it = item(); if (!cropping || !it?.crop || e.ctrlKey || e.metaKey) return
     e.preventDefault()
     if (!wheelT) snap()
     clearTimeout(wheelT); wheelT = setTimeout(() => { wheelT = null; drawThumb(cur) }, 500)
@@ -1665,6 +1754,8 @@ export async function presenterView(app, quiz, user) {
 
   // ---------- Tangentbordet ----------
   document.addEventListener('keydown', e => {
+    const zk = (e.ctrlKey || e.metaKey) && !e.altKey && { '+': 1, '=': 1, '-': -1, 0: 0 }[e.key]
+    if (typeof zk === 'number' && slide() && !document.querySelector('dialog[open]')) { e.preventDefault(); if (zk) stepZoom(zk); else setZoom(1); return }
     if (editing) {
       if (e.key === 'Escape') { endWrite(); return }
       if (!ed || document.activeElement !== ed.tx || !(e.ctrlKey || e.metaKey)) return
@@ -1678,6 +1769,12 @@ export async function presenterView(app, quiz, user) {
     if (e.key === 'Escape' && pop) { pop = null; drawTools(); return }
     if (e.target.closest('input, textarea, [contenteditable]')) return
     const mod = e.ctrlKey || e.metaKey
+    // Inzoomat: håll mellanslag och dra för att flytta runt. Ett kort tryck når tidslinjen när man släpper (keyup).
+    if (e.key === ' ' && !mod && zoom > 1) {
+      const btn = !!e.target.closest('button, select, a, summary')
+      if (!btn) e.preventDefault()
+      hand ||= { at: Date.now(), btn, used: false }; fit.classList.add('hand'); return
+    }
     if (!mod && !cropping && tl.key(e)) return
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(e.shiftKey); return }
     if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); undo(true); return }
