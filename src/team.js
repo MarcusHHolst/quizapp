@@ -47,10 +47,10 @@ export async function teamApp(app, quizCode, teamCode) {
   // Laget avgör vilket quiz det gäller, oavsett vad som står i adressen
   let team = null
   if (teamCode) {
-    const { data, error } = await sb.from('teams').select('id, name, join_code, quiz_id, quizzes(join_code)').eq('join_code', teamCode).maybeSingle()
+    const { data, error } = await sb.rpc('team_by_code', { p_code: teamCode })
     if (error) throw error   // dålig uppkoppling är inte samma sak som att laget är borta
     team = data
-    if (team?.quizzes?.join_code) quizCode = team.quizzes.join_code
+    if (team?.quiz) quizCode = team.quiz
   }
   // Lagets adress, men laget finns inte längre. Var telefonen med i det är quizet slut, annars är koden fel.
   if (teamCode && !team && new URLSearchParams(location.search).has('lag')) {
@@ -61,6 +61,15 @@ export async function teamApp(app, quizCode, teamCode) {
   const me = await call('my_team', { p_quiz_code: quizCode })
   if (me && (!team || me.team_id === team.id)) return teamView(app, me, user)
   if (team) return joinView(app, team)
+  // Har telefonen bett om att få gå med i ett lag väntar den vidare, även efter en omladdning
+  const wanted = new URLSearchParams(location.search).get('be')
+  const { data: st } = await sb.rpc('join_status', { p_quiz_code: quizCode })
+  if (st?.ask && (st.ask.status === 'waiting' || st.ask.team_id === wanted)) return waitView(app, quizCode, st.ask)
+  if (wanted) {
+    const { data: t, error } = await sb.from('teams').select('id, name, quiz_id').eq('id', wanted).maybeSingle()
+    if (error) throw error
+    if (t) return joinView(app, t, quizCode)
+  }
   // Telefonen minns ett lag som inte finns längre (quizet nollställt): glöm det och visa startsidan
   if (teamCode) forgetTeam()
   if (teamCode || new URLSearchParams(location.search).has('app')) { const { startPage } = await import('./start.js'); return startPage(app) }
@@ -113,13 +122,13 @@ async function teamPicker(app, quizCode) {
     if (document.hidden) return
     const { data: z } = await sb.from('quizzes').select('id, team_max').eq('join_code', quizCode).maybeSingle()
     if (!z) return
-    const { data: teams } = await sb.from('teams').select('id, name, join_code, flag').eq('quiz_id', z.id).order('created_at')
+    const { data: teams } = await sb.from('teams').select('id, name, flag').eq('quiz_id', z.id).order('created_at')
     if (!teams?.length) return
     const { data: mem } = await sb.from('members').select('team_id').in('team_id', teams.map(t => t.id))
     if (!mem || !box.isConnected) return
     const n = t => mem.filter(m => m.team_id === t.id).length
-    const h = `<h1>Är ditt lag redan här?</h1><p class="mut">Tryck på laget för att gå med.</p>
-      <div class="teamlist">${teams.map(t => `<a href="?lag=${encodeURIComponent(t.join_code)}">${flagSVG(t.flag, t.name, 'fsmall')}<span>${esc(t.name)}</span><small>${n(t) >= z.team_max ? 'Fullt' : `${n(t)} av ${z.team_max}`}</small></a>`).join('')}</div>`
+    const h = `<h1>Är ditt lag redan här?</h1><p class="mut">Tryck på laget och be om att få gå med. Eller skanna lagets QR-kod, så är du med direkt.</p>
+      <div class="teamlist">${teams.map(t => `<a href="?quiz=${encodeURIComponent(quizCode)}&be=${t.id}">${flagSVG(t.flag, t.name, 'fsmall')}<span>${esc(t.name)}</span><small>${n(t) >= z.team_max ? 'Fullt' : `${n(t)} av ${z.team_max}`}</small></a>`).join('')}</div>`
     if (h === shown) return
     shown = h; box.innerHTML = h
     h1.textContent = 'Annars: skapa ett nytt lag'; h1.classList.add('second')
@@ -128,10 +137,11 @@ async function teamPicker(app, quizCode) {
   await draw().catch(() => {})
 }
 
-// ---------- Gå med via lagets QR ----------
+// ---------- Gå med via lagets QR, eller be om att få gå med ----------
 // Den som redan är med men har bytt webbläsare, rensat eller öppnat appen från hemskärmen
 // trycker på sitt namn och får tillbaka sin plats, med roll och allt laget har gjort.
-async function joinView(app, team) {
+// Utan lagets kod (askQuiz = quizets kod) skickas en fråga till laget i stället.
+async function joinView(app, team, askQuiz) {
   if (!team) {
     app.innerHTML = `<h1>Hittar inte laget</h1><p>QR-koden verkar inte stämma. Be kaptenen visa den igen.</p>
       <a class="pri btn" href="/?app">Till startsidan</a>`
@@ -143,9 +153,9 @@ async function joinView(app, team) {
   const { data: z } = await sb.from('quizzes').select('team_max').eq('id', team.quiz_id).maybeSingle()
   const max = z?.team_max || 5, full = members.length >= max
   app.innerHTML = `
-    <p class="kick">Du har scannat lagets QR-kod</p>
+    <p class="kick">${askQuiz ? 'Be om att få gå med' : 'Du har scannat lagets QR-kod'}</p>
     <h1>${full ? '' : 'Gå med i '}${esc(team.name)}</h1>
-    ${members.length ? `<div class="card backcard"><p><b>Redan med i laget?</b> Tryck på ditt namn så kommer du tillbaka till din plats.</p>
+    ${members.length ? `<div class="card backcard"><p><b>Redan med i laget?</b> Tryck på ditt namn så ${askQuiz ? 'frågar vi laget om du får din plats tillbaka' : 'kommer du tillbaka till din plats'}.</p>
       <div class="backlist">${members.map(m => `<button class="sec" data-m="${m.id}" data-here="${here(m) ? 1 : ''}">${esc(m.name)}${here(m) ? ' <span class="mut">(inne nu)</span>' : ''}</button>`).join('')}</div>
       <p class="mut" id="backmsg"></p></div>` : ''}
     ${full ? `<p class="mut">Laget är fullt, max ${max} i varje lag.</p>` : `
@@ -153,22 +163,67 @@ async function joinView(app, team) {
       ${members.length ? '<h2>Ny i laget?</h2>' : ''}
       <label for="name">Ditt namn</label>
       <input id="name" maxlength="30" autocomplete="given-name" required>
-      <button class="pri" id="go">Gå med</button>
+      <button class="pri" id="go">${askQuiz ? 'Be om att få gå med' : 'Gå med'}</button>
       <div id="msg"></div>
-    </form>`}`
+    </form>`}
+    ${askQuiz ? `<p class="mut">Kaptenen eller styrmannen släpper in dig. Sitter ni bredvid varandra går det snabbare att skanna lagets QR-kod.</p>
+      <a class="sec btn" href="?quiz=${encodeURIComponent(askQuiz)}">Tillbaka</a>` : ''}`
+  const ask = async args => { await call('ask_join', { p_team: team.id, ...args }); return waitView(app, askQuiz, { team: team.name, team_id: team.id, status: 'waiting' }) }
   let armed = null
   app.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', async () => {
     const m = members.find(x => x.id === b.dataset.m)
     // Någon är inne som den personen just nu: fråga en gång till, så man inte råkar ta någon annans plats
     if (b.dataset.here && armed !== m.id) {
       armed = m.id
-      document.getElementById('backmsg').textContent = `${m.name} är inne på en annan telefon just nu. Är det du? Tryck på namnet igen, så flyttar du hit.`
+      document.getElementById('backmsg').textContent = `${m.name} är inne på en annan telefon just nu. Är det du? Tryck på namnet igen, så ${askQuiz ? 'frågar vi laget' : 'flyttar du hit'}.`
       return
     }
     b.disabled = true
+    if (askQuiz) return ask({ p_name: m.name, p_member: m.id }).catch(() => { b.disabled = false })
     try { done(app, await call('reclaim_member', { p_team_code: team.join_code, p_member: m.id })) } catch { b.disabled = false }
   }))
-  if (!full) form(app, () => call('join_team', { p_team_code: team.join_code, p_member_name: val('name') }))
+  if (full) return
+  if (!askQuiz) return form(app, () => call('join_team', { p_team_code: team.join_code, p_member_name: val('name') }))
+  const f = document.getElementById('f'), go = document.getElementById('go')
+  f.onsubmit = e => { e.preventDefault(); go.disabled = true; ask({ p_name: val('name') }).catch(() => { go.disabled = false }) }
+}
+
+// Väntar på att laget svarar. Sidan fortsätter att titta även efter ett nej, för värdarna kan släppa in ändå.
+function waitView(app, quizCode, ask) {
+  const home = `?quiz=${encodeURIComponent(quizCode)}`
+  history.replaceState(null, '', `${location.pathname}${home}&be=${ask.team_id}`)
+  let shown = null, busy = false
+  const draw = status => {
+    if (status === shown) return
+    shown = status
+    app.innerHTML = status === 'waiting' ? `<p class="kick">Be om att få gå med</p>
+        <h1>Väntar på ${esc(ask.team)}</h1>
+        <p>Kaptenen och styrmannen ser din fråga i sina mobiler. Du kommer in så fort någon av dem släpper in dig.</p>
+        <p class="waitdots" aria-hidden="true"><i></i><i></i><i></i></p>
+        <p class="mut">Har du bråttom? Skanna lagets QR-kod, så är du med direkt.</p>
+        <button class="sec" id="undoask">Ångra och välj ett annat lag</button>`
+      : `<p class="kick">Be om att få gå med</p>
+        <h1>${esc(ask.team)} sa nej den här gången</h1>
+        <p>Blev det fel? Skanna lagets QR-kod, eller säg till Marcus eller Simon. De kan släppa in dig, och då kommer du in här av dig själv.</p>
+        <a class="pri btn" href="${home}">Välj ett annat lag</a>`
+    const u = document.getElementById('undoask')
+    if (u) u.onclick = async () => { u.disabled = true; try { await call('cancel_join', { p_quiz_code: quizCode }); stop(); location.href = home } catch { u.disabled = false } }
+  }
+  const look = async () => {
+    if (busy || document.hidden) return
+    busy = true
+    const { data, error } = await sb.rpc('join_status', { p_quiz_code: quizCode })
+    busy = false
+    if (error || !data || over) return
+    if (data.me) { stop(); done(app, data.me); return }
+    if (!data.ask) { stop(); location.replace(home); return }   // laget eller frågan finns inte längre
+    if (data.ask.team_id === ask.team_id) draw(data.ask.status)
+  }
+  let over = false
+  const timer = setInterval(look, 3000)
+  const stop = () => { over = true; clearInterval(timer); document.removeEventListener('visibilitychange', look) }
+  document.addEventListener('visibilitychange', look)
+  draw(ask.status)
 }
 
 const val = id => document.getElementById(id).value.trim()
@@ -200,6 +255,7 @@ function teamView(app, me, user) {
   app.innerHTML = `
     <div id="conn" class="conn" hidden></div>
     <div id="bar"><button id="barb" aria-haspopup="dialog" aria-label="Visa laget"></button><button id="pic" hidden>${PICICON}</button></div>
+    <div id="ask" role="status" hidden></div>
     <div id="install"></div>
     <div id="testtag" class="testtag" hidden>🧪 Test</div>
     <div id="crew"><div class="crewin">
@@ -237,6 +293,8 @@ function teamView(app, me, user) {
     document.body.classList.toggle('game', on); crewOpen(false); edge()
     const to = $(on ? 'crewx' : 'tail')
     ;['instlink', 'home', 'reset'].forEach(id => to.append($(id)))
+    // Under quizet ligger frågan om att gå med ovanpå lagraden, så att inget på sidan flyttar sig medan någon svarar
+    on ? $('bar').append($('ask')) : $('bar').after($('ask'))
   }
   edge()
   $('barb').onclick = () => crewOpen(true)
@@ -263,15 +321,18 @@ function teamView(app, me, user) {
 
   // --- Hämta data ---
   async function loadTeam() {
-    const { data } = await sb.from('teams').select('id, name, join_code, quiz_id, flag, flag_open, flag_ready, roster_rev').eq('id', me.team_id).single()
-    S.team = data
+    const { data } = await sb.from('teams').select('id, name, quiz_id, flag, flag_open, flag_ready, roster_rev').eq('id', me.team_id).single()
+    const { data: code, error } = await sb.rpc('team_code', { p_team: me.team_id })
+    if (error) throw error
+    S.team = data; S.lag = code
     await loadOthers()
-    const { data: z } = await sb.from('quizzes').select('join_code, reactions_on, test_mode, team_max').eq('id', data.quiz_id).single()
+    const { data: z } = await sb.from('quizzes').select('join_code, reactions_on, test_mode, team_max, teams_rev').eq('id', data.quiz_id).single()
     S.code = z?.join_code
     S.reactOn = z?.reactions_on !== false
     S.max = z?.team_max || S.max || 5
+    S.teamsRev = z?.teams_rev
     setTest(z?.test_mode)
-    saveTeam(S.code, data.join_code, data.name); teamUrl(data.join_code)
+    if (code) { saveTeam(S.code, code, data.name); teamUrl(code) }
   }
   // Vad storbilden visar just nu (används för att visa ställningen i mobilen)
   async function loadDisplay() {
@@ -292,9 +353,12 @@ function teamView(app, me, user) {
     S.others = (data || []).filter(t => t.id !== me.team_id)
   }
   async function loadMembers() {
-    const { data } = await sb.from('members').select('id, name, joined_at, ashore, user_id').eq('team_id', me.team_id).order('joined_at')
+    const [{ data }, { data: seat }, { data: asks }] = await Promise.all([
+      sb.from('members').select('id, name, joined_at, ashore').eq('team_id', me.team_id).order('joined_at'),
+      sb.rpc('my_seat', { p_member: me.member_id }), sb.rpc('team_requests', { p_team: me.team_id })])
     S.members = data || []
-    checkMoved()
+    S.asks = asks || []
+    if (seat === false) seatMoved()
     if (data && !S.members.some(m => m.id === me.member_id)) checkHostMoved()
   }
   // Testläget: bara då syns "Börja om på den här telefonen" (och ett litet Test-märke)
@@ -312,32 +376,45 @@ function teamView(app, me, user) {
       // Inget lag alls: är laget borttaget är quizet slut. Ett fel på nätet räknas inte.
       const { data: left, error: off } = await sb.from('teams').select('id').eq('id', me.team_id).maybeSingle()
       if (off || left || moved) return
+      const { data: more } = await sb.from('teams').select('id').eq('quiz_id', S.team.quiz_id).limit(1)
+      if (moved) return
       moved = true
       try { sb.removeChannel(S.ch) } catch {}
-      leaveView(); endedView(app)
+      leaveView(); more?.length ? removedView() : endedView(app)
       return
     }
-    const { data: t } = await sb.from('teams').select('name, join_code').eq('id', now.team_id).maybeSingle()
-    if (!t || moved) return
+    const [{ data: t }, { data: lag }] = await Promise.all([sb.from('teams').select('name').eq('id', now.team_id).maybeSingle(), sb.rpc('team_code', { p_team: now.team_id })])
+    if (!t || !lag || moved) return
     moved = true
     try { sb.removeChannel(S.ch) } catch {}
     leaveView()
-    saveTeam(S.code, t.join_code, t.name)
+    saveTeam(S.code, lag, t.name)
     app.innerHTML = `<p class="kick">Quizahoy</p><h1>Du har bytt lag</h1>
       <p>Värdarna har flyttat dig till <b>${esc(t.name)}</b>. Välkommen ombord!</p>
-      <a class="pri btn" href="?lag=${encodeURIComponent(t.join_code)}">Till ${esc(t.name)}</a>`
-    setTimeout(() => { location.href = location.pathname + '?lag=' + encodeURIComponent(t.join_code) }, 2500)
+      <a class="pri btn" href="?lag=${encodeURIComponent(lag)}">Till ${esc(t.name)}</a>`
+    setTimeout(() => { location.href = location.pathname + '?lag=' + encodeURIComponent(lag) }, 2500)
+  }
+  // Värdarna har tagit bort laget mitt under quizet. Ångrar de sig är man tillbaka av sig själv.
+  function removedView() {
+    app.innerHTML = `<p class="kick">Quizahoy</p><h1>Laget är borttaget</h1>
+      <p>Värdarna har tagit bort <b>${esc(S.team.name)}</b> från quizet. Blev det fel? Säg till dem, så kommer laget tillbaka här av sig självt.</p>
+      <a class="pri btn" href="?quiz=${encodeURIComponent(S.code)}">Välj ett annat lag</a>`
+    setInterval(async () => {
+      if (document.hidden) return
+      const { data } = await sb.rpc('my_team', { p_quiz_code: S.code })
+      if (data) location.reload()
+    }, 5000)
   }
   // Har jag fortsatt på en annan telefon (eller i appen på hemskärmen)? Då lämnar den här sidan över.
   let moved = false
-  function checkMoved(uid = S.members.find(m => m.id === me.member_id)?.user_id) {
-    if (moved || !uid || !user || uid === user.id) return
+  function seatMoved() {
+    if (moved) return
     moved = true
     try { sb.removeChannel(S.ch) } catch {}
     leaveView()
     app.innerHTML = `<p class="kick">Quizahoy</p><h1>Du fortsätter på en annan skärm</h1>
       <p>Din plats i laget har flyttats till en annan telefon eller till appen på hemskärmen. Allt laget har gjort finns kvar där.</p>
-      <a class="pri btn" href="?lag=${encodeURIComponent(S.team?.join_code || '')}">Fortsätt här i stället</a>`
+      <a class="pri btn" href="?lag=${encodeURIComponent(S.lag || '')}">Fortsätt här i stället</a>`
   }
   async function loadRounds() {
     const { data } = await sb.from('rounds').select('id, position, title, status').eq('quiz_id', S.team.quiz_id).order('position')
@@ -353,7 +430,7 @@ function teamView(app, me, user) {
     // den öppna rundans, eller alla stängda (så att avslöjandet hittar rätt fråga, vilken runda den än låg i)
     const show = r.status === 'open' ? [r] : S.rounds.filter(x => x.status === 'closed')
     const [{ data: all }, { data: qs }] = await Promise.all([
-      sb.from('questions').select('id, round_id, position').in('round_id', S.rounds.map(x => x.id)),
+      sb.rpc('question_slots', { p_quiz: S.team.quiz_id }),
       sb.from('questions').select('id, round_id, position, kind, label, fields, options, layout, live, revealed_at').in('round_id', show.map(x => x.id))
     ])
     const nrs = Object.fromEntries(numberQuestions(S.rounds, all || []).map(q => [q.id, q.nr]))
@@ -404,7 +481,7 @@ function teamView(app, me, user) {
         ${m.id === cap ? '<span class="role">Kapten</span>' : m.id === sty ? '<span class="role">Styrman</span>' : ''}
         ${m.id === me.member_id ? '<span class="me">(du)</span>' : ''}${m.ashore ? '<span class="me">⚓ i land</span>' : isOn(m) ? '' : '<span class="me">borta</span>'}
       </li>`).join('')
-    drawShip(); drawBar()
+    drawShip(); drawBar(); drawAsk()
     // Kaptenen är den som visar lagets kod för resten av laget, så där står det extra tydligt
     const capNow = cap === me.member_id
     $('qrbox').classList.toggle('capqr', capNow)
@@ -416,6 +493,26 @@ function teamView(app, me, user) {
     $('qrtext').textContent = capNow
       ? `Lagkamraterna skannar den här koden med mobilkameran, inte storbilden. ${S.members.length <= S.max ? `${S.members.length} av ${S.max}` : S.members.length} i laget.`
       : `Lagkamrater scannar den här koden för att gå med. ${S.members.length <= S.max ? `${S.members.length} av ${S.max}` : S.members.length} i laget.`
+  }
+
+  // --- Någon vill gå med: kaptenen och styrmannen släpper in eller säger nej, först till kvarn ---
+  let askSeen = '', askBusy = false
+  function drawAsk() {
+    const el = $('ask'), r = S.asks?.[0], mine = active().slice(0, 2).some(m => m.id === me.member_id)
+    el.hidden = !r || !mine
+    if (el.hidden) { put(el, ''); return }
+    if (askSeen !== r.id) { askSeen = r.id; vibb() }
+    const more = S.asks.length - 1
+    put(el, `<span class="askt"><b>${esc(r.name)}</b><small>${r.back ? r.here ? 'vill byta telefon, men är inne på en annan nu' : 'vill komma tillbaka på en ny telefon' : 'vill gå med i laget'}${more ? ` (${more} till väntar)` : ''}</small></span>
+      <button class="sec" data-join="0" data-r="${r.id}" aria-label="Nej till ${esc(r.name)}">Nej</button><button class="pri" data-join="1" data-r="${r.id}" aria-label="Släpp in ${esc(r.name)}">Släpp in</button>`)
+  }
+  $('ask').onclick = async e => {
+    const b = e.target.closest('[data-join]'); if (!b || askBusy) return
+    askBusy = true
+    const ok = b.dataset.join === '1', id = b.dataset.r, who = S.asks.find(x => x.id === id)?.name
+    try { await call('answer_join', { p_request: id, p_ok: ok }); S.asks = S.asks.filter(x => x.id !== id); if (ok) toast(`${who} är med i laget`) } catch {}
+    askBusy = false
+    await loadMembers(); if (!moved) drawHeader()
   }
 
   // --- Lämna skutan: kaptenen går i land och styrman tar rodret direkt ---
@@ -1276,7 +1373,7 @@ function teamView(app, me, user) {
     // Förslaget om hemskärmen: bara när ingen runda är öppen och ingen timer går
     S.drawInstall = installCard($('install'), () => current()?.status !== 'open' && !['reveal', 'scores', 'podium'].includes(S.display?.mode) && !S.timers.some(t => timerState(t) === 'run'))
     installLink($('instlink'))
-    QRCode.toDataURL(`${location.origin}/?lag=${S.team.join_code}`, { margin: 1, width: 280 }).then(u => { $('qr').src = u })
+    QRCode.toDataURL(`${location.origin}/?lag=${S.lag}`, { margin: 1, width: 280 }).then(u => { $('qr').src = u })
     await refreshAll()
 
     const ch = sb.channel(`lag-${me.team_id}`, { config: { presence: { key: me.member_id } } })
@@ -1287,14 +1384,13 @@ function teamView(app, me, user) {
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'members', filter: `team_id=eq.${me.team_id}` }, p => {
         // Bara när någon går i land eller kommer tillbaka (inte varje "jag är här")
         const m = S.members.find(x => x.id === p.new?.id)
-        if (p.new?.id === me.member_id) checkMoved(p.new.user_id)
         if (m && m.ashore !== p.new.ashore) { m.ashore = p.new.ashore; drawHeader(); updateAll() }
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rounds', filter: `quiz_id=eq.${S.team.quiz_id}` }, async () => { await loadRounds(); await loadPlay(); if (moved) return; drawPlay(); drawFlag(); S.drawInstall?.() })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'teams', filter: `quiz_id=eq.${S.team.quiz_id}` }, p => {
         const row = p.new; if (!row?.id) return
         if (row.id === me.team_id) {
-          // Någon har flyttats in i eller ut ur laget av värdarna
+          // Laget har ändrats: någon har flyttats, bytt telefon eller bett om att få gå med
           if (row.roster_rev !== undefined && row.roster_rev !== S.team.roster_rev) loadMembers().then(() => { if (!moved) { drawHeader(); updateAll() } })
           S.team = { ...S.team, ...row, flag: flagPending ? S.team.flag : row.flag }
         }
@@ -1322,6 +1418,8 @@ function teamView(app, me, user) {
         if (p.new && 'reactions_on' in p.new) S.reactOn = p.new.reactions_on !== false
         if (p.new && 'test_mode' in p.new) setTest(p.new.test_mode)
         if (p.new?.team_max) S.max = p.new.team_max
+        // Ett lag har tagits bort eller kommit tillbaka. Var det mitt?
+        if (p.new?.teams_rev !== S.teamsRev) { S.teamsRev = p.new?.teams_rev; loadOthers(); loadMembers() }
         await Promise.all([loadDisplay(), loadTimers()]); updateAll(); S.drawInstall?.()
         // En nollställning går alltid tillbaka till lobbyn. Finns laget kvar?
         if (S.display?.mode === 'lobby') loadMembers()

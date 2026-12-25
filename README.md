@@ -42,6 +42,12 @@ Var rättningen börjar väljer ni i redigeraren: högerklicka på en slajd i li
 
 Hur många som får vara med i varje lag väljer ni per quiz under Meny i Kör quiz (1 till 10, från början 5). Sänks gränsen får alla som redan är med vara kvar. Databasen håller gränsen, se `supabase/migrations/038_max_per_lag.sql`.
 
+## Be om att gå med, och fönstret Lagen
+
+Den som trycker på ett lag i listan ber om att få gå med, och kaptenen eller styrmannen svarar i sin mobil. Med lagets QR-kod är man med direkt, som förut. Under Meny i Kör quiz ligger **Lagen**: där ser ni alla lag och alla som väntar, även de som fått nej. Dra en person till ett lag, eller tryck på personen och sedan på laget. Högerklick eller ⋯ ger valen för laget: lägg till medlem, visa QR-koden, bonus, flaggan och ta bort. Ett borttaget lag går att ta tillbaka med svar och poäng tills ni nollställer. Fönstret finns i `src/lagen.js` och databasdelen i `supabase/migrations/041_be_om_att_ga_med.sql`.
+
+Kör 041 innan appen publiceras och `042_vem_far_lasa.sql` först när den är ute. 042 bestämmer vilka kolumner och frågor appen får läsa direkt. En ny kolumn i `teams` eller `members` behöver därför en egen `grant select (kolumn)`.
+
 ## Flervalsfrågor med bilder och flera rätta
 
 Ett alternativ kan vara text, en bild eller båda, upp till åtta per fråga. Släpp bilder direkt på raderna i redigeraren eller välj ur biblioteket. **Flera kan vara rätt** ger 1 poäng per rätt val och aldrig minus. Ni väljer själva hur många laget får markera, och med **Allt måste vara rätt för att ge poäng** blir det full pott eller noll. Ett alternativ räknas som lagets svar när mer än hälften har markerat det, och står det lika avgör kaptenen. En bild utan text heter Bild A, Bild B och så vidare, så att varken namnet eller filen avslöjar svaret. Koden som delas av alla vyer finns i `src/mc.js` och databasdelen i `supabase/migrations/039_bildsvar_och_flera_ratt.sql`. Den måste köras innan koden publiceras.

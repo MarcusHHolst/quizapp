@@ -2,6 +2,7 @@
 //   /                 -> skapa ett lag i testquizet
 //   /?quiz=KOD        -> skapa ett lag i quizet med den koden
 //   /?lag=KOD         -> gå med i ett lag (dit lagets QR-kod pekar). Lagets medlemmar har alltid den här adressen.
+//   /?quiz=KOD&be=LAG -> be om att få gå med i laget (från listan över lagen)
 //   /?vard            -> värdvyn för Marcus och Simon
 //   /?storbild        -> storbilden som publiken ser
 //   /?fjarr=KOD       -> koppla en platta eller mobil så att den kan styra Kör quiz (värdarna)

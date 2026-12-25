@@ -303,11 +303,14 @@ export async function bigScreen(app, quizCode) {
   // Quizets frågor med sina löpande nummer
   async function loadQs(id) {
     // Frågorna och lagen hämtas om högst var 20:e sekund (de ändras sällan under kvällen)
-    if (Date.now() - qsAt > 20000) {
+    // Innehållet går att läsa först när rundan har öppnats. Saknas det för frågan som visas hämtas allt på nytt.
+    const ref = shown?.mode === 'slide' ? shown.slide?.ref : null
+    const now = ref?.q && allQs.find(x => ref.n ? x.nr === ref.n : x.r === ref.r && x.position === ref.q)
+    if (Date.now() - qsAt > (shown?.mode === 'reveal' && allQs.some(x => x.label === undefined) || now && now.label === undefined ? 300 : 20000)) {
       qsAt = Date.now()
-      const [r, t] = await Promise.all([sb.from('rounds').select('id, position, title, status').eq('quiz_id', id), sb.from('teams').select('id, name, flag').eq('quiz_id', id).order('created_at')])
-      const rs = r.data || [], q = rs.length ? await sb.from('questions').select('id, round_id, position, label, layout').in('round_id', rs.map(x => x.id)) : { data: [] }
-      allQs = numberQuestions(rs, q.data || []).map(x => ({ ...x, r: rs.find(y => y.id === x.round_id)?.position }))
+      const [r, slots, t] = await Promise.all([sb.from('rounds').select('id, position, title, status').eq('quiz_id', id), sb.rpc('question_slots', { p_quiz: id }), sb.from('teams').select('id, name, flag').eq('quiz_id', id).order('created_at')])
+      const rs = r.data || [], q = rs.length ? await sb.from('questions').select('id, label, layout').in('round_id', rs.map(x => x.id)) : { data: [] }
+      allQs = numberQuestions(rs, slots.data || []).map(x => ({ ...x, ...(q.data || []).find(y => y.id === x.id), r: rs.find(y => y.id === x.round_id)?.position }))
       buzzQs = allQs.filter(x => x.layout?.buzz)
       buzzTeams = t.data || buzzTeams
     }

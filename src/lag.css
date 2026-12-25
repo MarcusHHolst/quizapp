@@ -168,3 +168,14 @@ body.game #toast{top:calc(62px + env(safe-area-inset-top));bottom:auto;z-index:4
 /* Frågan eller alternativen har inte kommit fram på storbilden än */
 .card.hushq>*:not(.qtop,.soon),.card.husho>:is(.opts,.qfoot){display:none!important}
 .card .soon{margin:0;padding:22px 0;font-size:20px;font-weight:700;text-align:center;color:var(--mut);text-wrap:balance}
+
+/* Någon vill gå med i laget. Före quizet ett kort, under quizet ovanpå lagraden så att inget flyttar sig. */
+#ask{display:flex;align-items:center;gap:8px;background:#ffcf33;color:#1a0d10;border-radius:12px;padding:10px 12px;margin:0 0 14px}
+#ask[hidden]{display:none}
+#ask .askt{flex:1;min-width:0;line-height:1.25}#ask .askt b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#ask .askt small{display:block;font-size:13px}
+body.team #ask button{flex:none;width:auto;margin:0;min-height:44px;padding:0 14px;border:0;border-radius:10px;font-weight:700}
+body.team #ask .pri{background:#1a0d10;color:#fff}body.team #ask .sec{background:#fff;color:#1a0d10}
+body.game #ask{position:absolute;inset:0;margin:0;border-radius:0;padding:0 16px}
+.waitdots{display:flex;gap:8px;margin:20px 0}.waitdots i{width:12px;height:12px;border-radius:50%;background:var(--red);animation:waitdot 1.2s infinite ease-in-out}
+.waitdots i:nth-child(2){animation-delay:.2s}.waitdots i:nth-child(3){animation-delay:.4s}@keyframes waitdot{0%,60%,100%{opacity:.25}30%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.waitdots i{animation:none}}
