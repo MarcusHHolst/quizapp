@@ -40,6 +40,8 @@ const STORES = {
     async remove(paths) { for (const p of paths) await r2('DELETE', `/f/${p}`) }
   }
 }
+// Är det en adress till en av våra egna filer?
+export const isOurs = url => typeof url === 'string' && Object.values(STORES).some(s => url.startsWith(s.url('')))
 const storeFor = kind => kind === 'image' ? 'supabase' : 'r2'   // mobilerna laddar bilderna, så de ligger kvar hos Supabase
 
 // Anropa lagringen hos Cloudflare med värdens inloggning. Försöker några gånger om nätet hackar.
@@ -159,7 +161,8 @@ async function findSame(kind, hash, blob) {
 
 // Ladda upp en fil, eller hitta den i biblioteket. Ger raden med url, och known: true om den redan fanns.
 // only: 'image' om bara en bild duger, t.ex. som bakgrund.  folder: mappen i biblioteket som en ny fil hamnar i
-export async function uploadMedia(file, quizId, { only = null, folder = null, onStep = () => {} } = {}) {
+// exact: ladda upp bilden precis som den är, t.ex. ur en quizfil där den redan är krympt
+export async function uploadMedia(file, quizId, { only = null, folder = null, exact = false, onStep = () => {} } = {}) {
   const kind = kindOfFile(file)
   if (only === 'image' && kind !== 'image') throw new Error('Det där är ingen bild')
   if (!kind) throw new Error(`${file.name} är varken bild, ljud eller video`)
@@ -168,6 +171,7 @@ export async function uploadMedia(file, quizId, { only = null, folder = null, on
   const name = nameOf(file)
   onStep(`Kollar ${name}…`)
   const img = kind === 'image' ? await readImage(file) : null
+  if (img && exact) Object.assign(img, { blob: file, type: typeOf(file), ext: extOf(file) })
   const blob = img?.blob || file, type = img?.type || typeOf(file), ext = img?.ext || extOf(file) || type.split('/')[1].replace(/\W.*/, '').slice(0, 5)
   if (tooBig(blob)) throw new Error(`Bilden är större än ${max} MB`)
   const hash = await sha(file)

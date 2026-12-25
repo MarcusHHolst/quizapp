@@ -258,3 +258,11 @@ Sökningen ber Klipy om det strängaste innehållsfiltret (`high`). I Klipys Par
 - Bild-, ljud- och videofilerna ingår inte i kopian. Filer som används av ett quiz i papperskorgen går inte att ta bort ur biblioteket.
 
 Koden finns i `src/backup.js`. Lägger ni till en ny tabell som hör till ett quiz ska den in i listan `quiz_parts` i databasen, annars följer den inte med ur papperskorgen.
+
+## Quizet som en fil på datorn
+
+Högerklicka på ett quiz i Mina quiz (eller tryck på de tre prickarna) och välj **Spara som fil**. Allt hamnar i en fil som slutar på `.quizahoy`: slajder, frågor, facit, anteckningar, bilder, ljud och video. Lag, namn och svar följer inte med. YouTube, Vimeo och GIF:ar är länkar och behöver nät.
+
+**Ladda upp quizfil** längst ner till vänster gör ett nytt quiz av filen. Det som finns kvar i biblioteket används igen, resten laddas upp. Facit ligger i filen, så låt inte lagen få tag på den.
+
+Filen är en vanlig zip. Byter man namn på den till `.zip` går det att öppna den och ta ut bilderna. Koden finns i `src/quizfile.js`. Ingen databasändring behövs utöver 040.
