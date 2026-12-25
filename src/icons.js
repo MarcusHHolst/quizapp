@@ -41,6 +41,7 @@ const PATHS = {
   mc: '<path d="M3 6l2 2 3-4M11 6h10M3 13l2 2 3-4M11 13h10M11 20h10M4 20h3"/>',
   tf: '<path d="M3 12l4 4 6-8M15 9l6 7M21 9l-6 7"/>',
   seg: '<path d="M4 4h16v16H4zM4 9.5h16M4 15h16M12 4v16"/>',
+  pair: '<circle cx="5" cy="6" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.5 6c6 0 3 12 9 12M7.5 18c6 0 3-12 9-12"/>',
   ord: '<path d="M7 4v16M3 16l4 4 4-4M14 6h7M14 12h5M14 18h3"/>',
   sld: '<path d="M3 12h18"/><circle cx="14" cy="12" r="4" fill="currentColor"/>',
   pin: '<path d="M12 21s7-6.5 7-11.5A7 7 0 005 9.5C5 14.5 12 21 12 21z"/><circle cx="12" cy="9.5" r="2"/>',

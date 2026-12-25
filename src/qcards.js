@@ -48,6 +48,11 @@ export function cardHTML(q, label, nr) {
     <div class="card" id="c-${q.id}">${ql}
       <div class="sldwrap" id="o-${q.id}"></div>
       <div class="qfoot"><p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div></div>`
+  if (q.layout?.pair) return `
+    <div class="card pairc" id="c-${q.id}">${ql}
+      ${q.layout.all ? '<p class="mut segnote">Allt måste vara rätt för att ge poäng.</p>' : ''}
+      <div class="kp-board" id="o-${q.id}"></div>
+      <div class="qfoot"><p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div></div>`
   if (q.layout?.order) return `
     <div class="card" id="c-${q.id}">${ql}
       <p class="mut segnote">Dra i ≡ eller använd pilarna. Överst = först.</p>

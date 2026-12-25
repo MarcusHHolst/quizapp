@@ -1064,3 +1064,54 @@ body.big .betrev .facit{animation:none!important}
 @keyframes betin{from{opacity:0}to{opacity:1}}
 body.big .betrev .ra.bet{grid-template-columns:minmax(0,28vw) minmax(0,1fr) auto;padding:.8vw 1.5vw;margin:.6vw 0}
 body.big .ra.bet>b:first-of-type{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* ---------- Para ihop (src/pair.js) ---------- */
+/* Kopplingsschemat i mobilen. Mellanrummet i mitten går att bläddra i, på rutorna drar man linjer. */
+.kp-board{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:76px;margin:8px 0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.kp-col{display:flex;flex-direction:column;justify-content:center;gap:7px}
+.kp-w{position:relative;flex:1 1 46px;min-height:46px;max-height:92px;display:flex;touch-action:none;cursor:grab}
+.kp-w:has(.pic){flex-basis:54px;min-height:54px;max-height:110px}
+.kp-it{flex:1;min-width:0;min-height:0;position:relative;display:flex;align-items:center;gap:7px;padding:2px 14px 2px 12px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-weight:700;font-size:16px;line-height:1.12;text-align:left;touch-action:none;cursor:inherit}
+.kp-it:disabled{opacity:1;cursor:default}
+.kp-w.r .kp-it{justify-content:center;text-align:center;padding:2px 12px 2px 14px}
+.kp-it span{overflow-wrap:break-word;hyphens:auto;min-width:0;overflow:hidden}
+.kp-it img{pointer-events:none;object-fit:contain;min-width:0;max-width:100%;position:absolute;inset:3px 14px;width:calc(100% - 28px);height:calc(100% - 6px);border-radius:6px}
+.kp-it:has(img):has(span) img{position:static;flex:0 1 46%;width:46%;height:100%;max-height:100%}
+.kp-it:has(img) span{font-size:14px}
+.kp-n{position:absolute;top:50%;translate:0 -50%;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font:800 14px/1 Rubik,system-ui,sans-serif;background:var(--bg);border:2px solid var(--line);color:var(--mut);z-index:2;pointer-events:none}
+.kp-w.l .kp-n{right:-12px}.kp-w.r .kp-n{left:-12px}
+.kp-w.on .kp-it{border-color:var(--c)}.kp-w.on .kp-n{background:var(--c);border-color:var(--c);color:#1a0d10}
+.kp-w.sel .kp-it{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink)}
+.kp-w.snap .kp-it{border-color:var(--ink);background:var(--yel);color:#1a0d10}
+.kp-board svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.kp-board path{fill:none;stroke-width:5;stroke-linecap:round}.kp-board path.cas{stroke:var(--bg);stroke-width:9}
+.kp-board rect{fill:var(--ink)}.kp-board text{fill:var(--bg);font:700 13px Rubik,system-ui,sans-serif}
+.phone .kp-board{column-gap:52px}.phone .kp-w,.phone .kp-w:has(.pic){flex-basis:34px;min-height:34px;max-height:52px}.phone .kp-it{font-size:12px;border-radius:8px}.phone .kp-it:has(img) span{font-size:11px}.phone .kp-n{width:19px;height:19px;font-size:11px}.phone .kp-w.l .kp-n{right:-9px}.phone .kp-w.r .kp-n{left:-9px}.phone .kp-board path{stroke-width:4}
+.kp-th{width:56px;height:42px}
+/* Storbilden: frågeslajden och avslöjandet */
+.kp-big{display:grid;grid-template-columns:34% 1fr 34%;width:100%;height:100%;min-height:0;font-family:Rubik,system-ui,sans-serif;text-align:left}
+.kp-bcol{display:flex;flex-direction:column;min-height:0}
+.kp-bw{flex:1;min-height:0;padding:.35cqw 0;display:flex}
+.kp-b{flex:1;min-width:0;min-height:0;display:flex;align-items:center;gap:1cqw;padding:.2cqw 1.4cqw;background:#fff;color:#1a0d10;border-radius:.8cqw;font-weight:700;font-size:2.1cqw;line-height:1.05;overflow:hidden}
+.kp-b>i{font-style:normal;color:#8a6d73;flex:none}.kp-b>span{min-width:0;overflow-wrap:break-word}
+.kp-b>img{height:100%;min-width:0;flex:0 1 auto;max-width:70%;object-fit:contain}
+.kp-b>em{margin-left:auto;flex:none;display:flex;gap:.4cqw;font-style:normal}
+.kp-mid{position:relative}
+.kp-mid svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.kp-mid path{fill:none;stroke-width:.55cqw;vector-effect:non-scaling-stroke}
+.kp-mid svg.new{animation:kpdraw .9s ease-out both}
+@keyframes kpdraw{from{clip-path:inset(-9% 100% -9% 0)}to{clip-path:inset(-9% 0 -9% 0)}}
+body.big .kp-rev{container-type:inline-size;height:calc(100vh - 7vw);display:flex;flex-direction:column;gap:1.2vw}
+body.big .kp-rev .sub{margin:0}
+body.big .kp-rev .kp-big{flex:1}
+.kp-b.hit{background:#c9f2da}.kp-b.fake{opacity:.38}
+.kp-b.hit.new{animation:kphit .4s .7s both}@keyframes kphit{from{background:#fff}to{background:#c9f2da}}
+.kp-b.new em{animation:pop .5s .8s cubic-bezier(.2,1.6,.4,1) both}
+body.big .kp-b .flag{height:1.9cqw;width:auto;margin:0}
+body.big .kp-teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(16vw,1fr));gap:.8vw}
+body.big .kp-teams>div{display:flex;align-items:center;gap:.8vw;padding:.8vw 1.1vw;border-radius:.8vw;background:#ffffff14;font-size:1.7vw;font-weight:700}
+body.big .kp-teams span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.big .kp-teams .flag{height:1.8vw;width:auto;margin:0}
+body.big .kp-teams b{font-size:2.2vw;white-space:nowrap}
+body.big .kp-teams .right{background:#14894f;color:#fff}body.big .kp-teams .half{background:#94601a;color:#fff}
+body.big .kp-teams.new b{animation:pop .5s cubic-bezier(.2,1.6,.4,1) both}
+@media(prefers-reduced-motion:reduce){.kp-mid svg.new,.kp-b.new,.kp-b.new em,body.big .kp-teams.new b{animation:none}}

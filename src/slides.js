@@ -23,6 +23,7 @@ import { stripNo, isSolo, soloTitle } from './numbers.js'
 import { esc } from './ui.js'
 import { FMT, hasRuns, retext } from './richtext.js'
 import { SW, SH, SHAPES, isShape, shapeSVG, maskCSS } from './shapes.js'
+import { blankPair, pairToQuiz, pairFromQuiz, slidePair, slidePairHTML } from './pair.js'
 import { LETTERS, mcToQuiz, mcFromQuiz, gridOf, gridHTML } from './mc.js'
 
 export const DEFAULT_BG = '#6e0a1d'
@@ -127,7 +128,7 @@ function itemHTML(it, i) {
   }
   const bw = num(it.borderW, 0)
   const box = `${color(it.fill, '') ? `background:${paint(it.fill, it.fill2, it.ga)};` : ''}${bw && color(it.border, '') ? `border:${bw / 10}cqw solid ${it.border};` : ''}${color(it.fill, '') || bw ? 'padding:.6cqw 1cqw;border-radius:.6cqw;' : ''}`
-  return `<div class="si st-text" data-i="${i}" style="${pos}${fxCSS(it)}${box}${textCSS(it)}">${Array.isArray(it.grid) ? gridHTML(it.grid) : txHTML(it)}</div>`
+  return `<div class="si st-text" data-i="${i}" style="${pos}${fxCSS(it)}${box}${textCSS(it)}">${it.pair ? slidePairHTML(it.pair) : Array.isArray(it.grid) ? gridHTML(it.grid) : txHTML(it)}</div>`
 }
 
 // Typsnitten som går att välja. De hämtas från Google Fonts första gången de används.
@@ -163,6 +164,7 @@ export const QTYPES = [
   ['tf', '⚖️', 'Sant/falskt', 'Två stora knappar, majoriteten vinner'],
   ['seg', '▦', 'Segment', 'Ett rutnät av rutor, t.ex. 8 låtar med artist och låt'],
   ['ord', '↕️', 'Ordning', 'Laget sorterar saker i rätt ordning'],
+  ['pair', '🔗', 'Para ihop', 'Laget drar linjer mellan saker som hör ihop, t.ex. maträtt och bild'],
   ['sld', '🎚️', 'Reglage', 'Laget gissar ett tal, t.ex. ett årtal, på ett reglage'],
   ['pin', '📍', 'Fäst svar', 'Laget sätter en nål på en bild, t.ex. en karta'],
   ['brain', '💡', 'Kasta in', 'Laget kastar in hur många förslag som helst, t.ex. artisterna i kakafonin. En poäng per träff'],
@@ -174,12 +176,14 @@ export const SEG_MAX_ROWS = 10, SEG_MAX_COLS = 4
 // Sant/falskt är ett flerval med två fasta alternativ, så lagen och rättningen behandlar det som flerval
 export const TF = ['Sant', 'Falskt']
 export const isChoice = q => q?.kind === 'mc' || q?.kind === 'tf'
+const hasOptions = q => isChoice(q) || q?.kind === 'pair'   // slajden får en ruta för alternativen
 export const blankQ = (kind = 'text', label = '') => kind === 'mc'
   ? { kind: 'mc', label, fields: [], facit: '', options: ['', '', ''] }
   : kind === 'tf' ? { kind: 'tf', label, fields: [], facit: '', options: [...TF] }
   : kind === 'pin' ? { kind: 'pin', label, fields: [], options: [], facit: '', img: '', ar: 0.75, x: null, y: null, green: 4, yellow: 10 }
   : kind === 'sld' ? { kind: 'sld', label, fields: [], options: [], facit: '', min: 1950, max: 2025, step: 1, unit: '', answer: '', green: 0, yellow: 2 }
   : kind === 'ord' ? { kind: 'ord', label, fields: [], options: [], facit: '', items: ['', '', ''], all: false }
+  : kind === 'pair' ? blankPair(label)
   : kind === 'brain' ? { kind: 'brain', label, fields: [], options: [], facit: '', items: ['', '', ''], max: '', bonus: 1 }
   : kind === 'buzz' ? { kind: 'buzz', label, fields: [], options: [], facit: '', answer: '', mode: 'shout', pts: 1 }
   : kind === 'live' ? { kind: 'live', label, fields: [], options: [], facit: '', bonus: 2 }
@@ -236,6 +240,7 @@ function plainToQuiz(q) {
     const items = (q.items || []).map(x => String(x).trim()).filter(Boolean)
     return { kind: 'text', label: q.label, fields: items.map((_, i) => String(i + 1)), facit: items, options: shuffled(items), layout: { order: true, all: !!q.all } }
   }
+  if (q.kind === 'pair') return pairToQuiz(q, shuffled)
   if (q.kind === 'tf') return { kind: 'mc', label: q.label, fields: [], facit: q.facit || '', options: [...TF] }
   if (q.kind === 'mc') return mcToQuiz(q)
   return { kind: 'text', label: q.label, fields: [...q.fields], facit: [...q.facit], options: [] }
@@ -271,8 +276,9 @@ export function setKind(s, kind) {
   const empty = !s.items.length
   if (kind === 'question') {
     s.q ||= blankQ()
-    if (empty) s.items.push(nrItem(), labelItem(isChoice(s.q)))
-    if (isChoice(s.q) && !s.items.some(i => i.bind === 'options') && s.items.some(i => i.bind === 'label')) s.items.push(optItem())
+    if (empty) s.items.push(nrItem(), labelItem(hasOptions(s.q)))
+    if (hasOptions(s.q) && !s.items.some(i => i.bind === 'options') && s.items.some(i => i.bind === 'label')) s.items.push(optItem())
+    if (s.q.kind === 'pair') placeOptions(s, true)
   }
   if (kind === 'round' && empty) s.items.push(titleItem())
 }
@@ -307,7 +313,8 @@ export function applyBinds(deck) {
     if (it.bind === 'options' && s.q) {
       const g = s.q.kind === 'mc' && gridOf(s.q)
       if (g) it.grid = g; else delete it.grid
-      retext(it, s.q.kind === 'tf' ? 'Sant eller falskt?' : g ? g.map(x => `${x.l}. ${x.t}`.trim()).join('\n') : s.q.kind === 'mc' ? s.q.options.filter(o => o.trim()).map((o, k) => `${LETTERS[k]}. ${o}`).join('\n') : '')
+      if (s.q.kind === 'pair') it.pair = slidePair(s.q, shuffled); else delete it.pair
+      retext(it, s.q.kind === 'pair' ? 'Dra linjer mellan sakerna som hör ihop' : s.q.kind === 'tf' ? 'Sant eller falskt?' : g ? g.map(x => `${x.l}. ${x.t}`.trim()).join('\n') : s.q.kind === 'mc' ? s.q.options.filter(o => o.trim()).map((o, k) => `${LETTERS[k]}. ${o}`).join('\n') : '')
     }
     if (it.bind === 'nr') retext(it, s.kind === 'question' && s.ref?.n ? `Fråga ${s.ref.n}` : 'Fråga')
     if (it.bind === 'title' && s.kind === 'round') retext(it, s.title || 'Rundans namn')
@@ -357,6 +364,7 @@ export function slidesFromQuiz(rounds) {
         : q.layout?.pin ? { kind: 'pin', label, fields: [], options: [], facit: '', img: q.layout.pin.img, ar: q.layout.pin.ar, x: q.facit[0], y: q.facit[1], green: q.facit[2], yellow: q.facit[3] }
         : q.layout?.slider ? { kind: 'sld', label, fields: [], options: [], facit: '', ...q.layout.slider, answer: q.facit[0], green: q.facit[1], yellow: q.facit[2] }
         : q.layout?.order ? { kind: 'ord', label, fields: [], options: [], facit: '', items: [...q.facit], all: !!q.layout.all }
+        : q.layout?.pair ? pairFromQuiz(q, label)
         : q.layout?.buzz ? { kind: 'buzz', label, fields: [], options: [], facit: '', answer: q.facit[0] || '', mode: q.layout.buzz.mode, pts: q.layout.buzz.pts ?? 1 }
         : q.layout?.brain ? { kind: 'brain', label, fields: [], options: [], facit: '', items: [...q.facit], max: q.layout.brain.max ?? '', bonus: q.layout.brain.bonus ?? 0 }
         : q.kind === 'mc' && deckQ(q) === 'mc' ? mcFromQuiz(q, label)
@@ -373,7 +381,7 @@ export function slidesFromQuiz(rounds) {
 }
 
 // Alla bildadresser i en presentation, för att kunna ladda dem i förväg
-export const imageUrls = deck => [...new Set((deck?.slides || []).flatMap(s => [s.bgImage, ...(s.items || []).flatMap(i => (i.grid || []).map(g => g.img)), ...(s.items || []).filter(i => i.type === 'image' || i.type === 'video').map(i => i.type === 'video' ? i.poster : i.src)]).filter(u => url(u)))]
+export const imageUrls = deck => [...new Set((deck?.slides || []).flatMap(s => [s.bgImage, ...(s.items || []).flatMap(i => [...(i.grid || []).map(g => g.img), ...(i.pair?.layout.pair.limgs || []), ...(i.pair?.layout.pair.rimgs || [])]), ...(s.items || []).filter(i => i.type === 'image' || i.type === 'video').map(i => i.type === 'video' ? i.poster : i.src)]).filter(u => url(u)))]
 
 // GIF:ar från Klipy. De får inte sparas på datorn (se src/gifs.js), bara laddas i förväg som vanliga bilder.
 export const gifUrls = deck => imageUrls(deck).filter(u => /^([\w-]+\.)*klipy\.com$/.test(new URL(u).hostname))
