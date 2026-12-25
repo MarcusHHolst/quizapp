@@ -43,7 +43,7 @@ const STORES = {
 const storeFor = kind => kind === 'image' ? 'supabase' : 'r2'   // mobilerna laddar bilderna, så de ligger kvar hos Supabase
 
 // Anropa lagringen hos Cloudflare med värdens inloggning. Försöker några gånger om nätet hackar.
-async function r2(method, path, body) {
+export async function r2(method, path, body) {
   for (let i = 0; ; i++) {
     let r = null
     try {

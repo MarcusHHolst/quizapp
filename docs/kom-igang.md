@@ -247,3 +247,14 @@ Ingen migration behövs, men en nyckel från Klipy. Utan nyckeln fungerar allt a
 3. Publicera om under **Deployments** (de tre prickarna, **Redeploy**), så börjar nyckeln gälla.
 
 Sökningen ber Klipy om det strängaste innehållsfiltret (`high`). I Klipys Partner Panel går det också att blockera egna sökord.
+
+## Papperskorgen och säkerhetskopian
+
+`supabase/migrations/040_papperskorg_och_kopior.sql` ska köras **innan** koden publiceras, och `cloudflare/media-worker.js` ska klistras in på nytt i Workern `quizahoy-media` hos Cloudflare.
+
+- **Papperskorgen:** ett borttaget quiz ligger kvar i 30 dagar med frågor, slajder, lag och poäng. Öppna **Papperskorg och kopior** längst ner till vänster i Mina quiz och tryck **Återställ**.
+- **Säkerhetskopian:** när en värd är inne i Mina quiz eller redigerar sparas alla quiz hos Cloudflare, utan lag, namn och svar. Det blir en kopia per dag. Kopiorna ligger kvar i 60 dagar, och de tio senaste alltid. Bara inloggade värdar kan hämta dem.
+- **Få tillbaka ett quiz ur en kopia:** välj dag i samma ruta och tryck **Hämta tillbaka**. Det blir ett nytt quiz, så inget skrivs över.
+- Bild-, ljud- och videofilerna ingår inte i kopian. Filer som används av ett quiz i papperskorgen går inte att ta bort ur biblioteket.
+
+Koden finns i `src/backup.js`. Lägger ni till en ny tabell som hör till ett quiz ska den in i listan `quiz_parts` i databasen, annars följer den inte med ur papperskorgen.

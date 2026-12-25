@@ -49,6 +49,7 @@ export async function hostApp(app, quizCode) {
   if (p.has('redigera') || p.has('presentation')) {
     const { data: quiz } = await sb.from('quizzes').select('id, title, quiz_date, join_code').eq('join_code', quizCode).maybeSingle()
     if (!quiz) { app.innerHTML = `<h1>Hittar inget quiz med koden ${esc(quizCode)}</h1><a class="link" href="/?vard">Till Mina quiz</a>`; return }
+    import('./backup.js').then(m => m.keepBackingUp()).catch(() => {})
     const { presenterView } = await import('./presenter.js'); return presenterView(app, quiz, session.user)
   }
   hostView(app, quizCode, session.user)
