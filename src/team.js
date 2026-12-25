@@ -1,6 +1,6 @@
 // Lagets vy i mobilen: skapa eller gå med i ett lag, och spela rundorna tillsammans.
 import QRCode from 'qrcode'
-import { sb, ensurePlayer } from './supabase.js'
+import { sb, ensurePlayer, joinPrivate } from './supabase.js'
 import { esc, nice, toast, call, qlabel, vibb } from './ui.js'
 import { numberQuestions, revealedQuestion, findRevealed, stripNo } from './numbers.js'
 import { fx, linesTxt, isOrd, isSld, isPin, isBrain, isBuzz, isPair, brainBonus, norm, sldFmt } from './grade.js'
@@ -96,6 +96,9 @@ const temaLabel = () => `<svg viewBox="0 0 24 24" width="20" height="20" fill="n
   : '<path d="M20 14A8 8 0 1110 4a7 7 0 0010 10z"/>'}</svg>${isDark() ? 'Byt till ljust läge' : 'Byt till mörkt läge'}`
 const picIsOff = () => { try { return Date.now() - Number(localStorage.getItem(PICOFF)) < 12 * 3600e3 } catch { return false } }
 
+// Står vid namnfältet. Länken öppnas i en egen flik, så att det som är ifyllt ligger kvar.
+const nameInfo = '<p class="mut small nameinfo" id="nameinfo">Vi sparar ditt namn och lagets svar i 30 dagar. Ett smeknamn går lika bra. <a href="/?uppgifter" target="_blank" rel="noopener">Läs mer</a></p>'
+
 // ---------- Skapa lag ----------
 function createView(app, quizCode) {
   app.innerHTML = `
@@ -105,7 +108,8 @@ function createView(app, quizCode) {
       <label for="team">Lagnamn</label>
       <input id="team" maxlength="40" autocomplete="off" required>
       <label for="name">Ditt namn</label>
-      <input id="name" maxlength="30" autocomplete="given-name" required>
+      <input id="name" maxlength="30" autocomplete="given-name" aria-describedby="nameinfo" required>
+      ${nameInfo}
       <button class="pri" id="go">Skapa lag</button>
       <div id="msg"></div>
     </form>
@@ -171,7 +175,8 @@ async function joinView(app, team, askQuiz) {
     <form id="f">
       ${members.length ? '<h2>Ny i laget?</h2>' : ''}
       <label for="name">Ditt namn</label>
-      <input id="name" maxlength="30" autocomplete="given-name" required>
+      <input id="name" maxlength="30" autocomplete="given-name" aria-describedby="nameinfo" required>
+      ${nameInfo}
       <button class="pri" id="go">${askQuiz ? 'Be om att få gå med' : 'Gå med'}</button>
       <div id="msg"></div>
     </form>`}
@@ -395,14 +400,14 @@ function teamView(app, me, user) {
       const { data: more } = await sb.from('teams').select('id').eq('quiz_id', S.team.quiz_id).limit(1)
       if (moved) return
       moved = true
-      try { sb.removeChannel(S.ch) } catch {}
+      leaveLive()
       leaveView(); more?.length ? removedView() : endedView(app)
       return
     }
     const [{ data: t }, { data: lag }] = await Promise.all([sb.from('teams').select('name').eq('id', now.team_id).maybeSingle(), sb.rpc('team_code', { p_team: now.team_id })])
     if (!t || !lag || moved) return
     moved = true
-    try { sb.removeChannel(S.ch) } catch {}
+    leaveLive()
     leaveView()
     saveTeam(S.code, lag, t.name)
     app.innerHTML = `<p class="kick">Quizahoy</p><h1>Du har bytt lag</h1>
@@ -423,10 +428,11 @@ function teamView(app, me, user) {
   }
   // Har jag fortsatt på en annan telefon (eller i appen på hemskärmen)? Då lämnar den här sidan över.
   let moved = false
+  const leaveLive = () => { for (const c of [S.ch, S.room]) try { sb.removeChannel(c) } catch {} }
   function seatMoved() {
     if (moved) return
     moved = true
-    try { sb.removeChannel(S.ch) } catch {}
+    leaveLive()
     leaveView()
     app.innerHTML = `<p class="kick">Quizahoy</p><h1>Du fortsätter på en annan skärm</h1>
       <p>Din plats i laget har flyttats till en annan telefon eller till appen på hemskärmen. Allt laget har gjort finns kvar där.</p>
@@ -1193,7 +1199,7 @@ function teamView(app, me, user) {
   // Berätta för lagkamraterna direkt vad jag skriver (snabbare än att vänta på databasen)
   let lastSend = 0, trail
   function sendTyping(q, k, v) {
-    const go = () => { lastSend = Date.now(); S.ch?.send({ type: 'broadcast', event: 'typing', payload: { m: me.member_id, q, k, v } }) }
+    const go = () => { lastSend = Date.now(); if (S.roomOn) S.room.send({ type: 'broadcast', event: 'typing', payload: { m: me.member_id, q, k, v } }) }
     clearTimeout(trail)
     if (Date.now() - lastSend > 150) go(); else trail = setTimeout(go, 150)
   }
@@ -1341,7 +1347,7 @@ function teamView(app, me, user) {
   // Visa lagkompisarna var fingret är medan linjen dras
   let penAt = 0, penTrail
   function sendPen(q, p) {
-    const go = () => { penAt = Date.now(); S.ch?.send({ type: 'broadcast', event: 'pen', payload: { m: me.member_id, q, p } }) }
+    const go = () => { penAt = Date.now(); if (S.roomOn) S.room.send({ type: 'broadcast', event: 'pen', payload: { m: me.member_id, q, p } }) }
     clearTimeout(penTrail)
     if (!p || Date.now() - penAt > 80) go(); else penTrail = setTimeout(go, 80)
   }
@@ -1511,12 +1517,9 @@ function teamView(app, me, user) {
     QRCode.toDataURL(`${location.origin}/?lag=${S.lag}`, { margin: 1, width: 280 }).then(u => { $('qr').src = u })
     await refreshAll()
 
-    const ch = sb.channel(`lag-${me.team_id}`, { config: { presence: { key: me.member_id } } })
+    const ch = sb.channel(`lag-${me.team_id}`)
     S.ch = ch
-    ch.on('broadcast', { event: 'typing' }, ({ payload }) => onTyping(payload))
-      .on('broadcast', { event: 'pen' }, ({ payload }) => onPen(payload))
-      .on('presence', { event: 'sync' }, () => { S.online = new Set(Object.keys(ch.presenceState())); S.synced = true; drawHeader(); updateAll() })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'members', filter: `team_id=eq.${me.team_id}` }, async () => { await loadMembers(); drawHeader(); updateAll() })
+    ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'members', filter: `team_id=eq.${me.team_id}` }, async () => { await loadMembers(); drawHeader(); updateAll() })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'members', filter: `team_id=eq.${me.team_id}` }, p => {
         // Bara när någon går i land eller kommer tillbaka (inte varje "jag är här")
         const m = S.members.find(x => x.id === p.new?.id)
@@ -1570,9 +1573,21 @@ function teamView(app, me, user) {
         if (S.display?.mode === 'lobby') loadMembers()
       })
       .subscribe(status => {
-        if (status === 'SUBSCRIBED') { setConn(true); ch.track({ at: Date.now() }); refreshAll() }
+        if (status === 'SUBSCRIBED') { setConn(true); refreshAll() }
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') setConn(false)
       })
+
+    // Lagets eget rum: vad någon skriver just nu och vilka som är inne. Det är privat, så bara laget kommer in.
+    // Svaren går via databasen ovan, så de fungerar även om rummet krånglar. Då räknas alla som inne.
+    const room = S.room = sb.channel(`lagrum-${me.team_id}`, { config: { private: true, presence: { key: me.member_id } } })
+    room.on('broadcast', { event: 'typing' }, ({ payload }) => onTyping(payload))
+      .on('broadcast', { event: 'pen' }, ({ payload }) => onPen(payload))
+      .on('presence', { event: 'sync' }, () => { S.online = new Set(Object.keys(room.presenceState())); S.synced = true; drawHeader(); updateAll() })
+    joinPrivate(room, status => {
+      S.roomOn = status === 'SUBSCRIBED'
+      if (S.roomOn) room.track({ at: Date.now() })
+      else if (S.synced) { S.synced = false; drawHeader(); updateAll() }
+    })
 
     // Spaken och kön i snabbhetsfrågan
     listenBuzz(S.team.quiz_id, async () => { await loadBuzz(); S.questions.filter(isBuzz).forEach(updateCard); updateAll() }, `spak-lag-${me.team_id}`)

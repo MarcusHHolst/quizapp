@@ -7,6 +7,7 @@
 //   /?storbild        -> storbilden som publiken ser
 //   /?fjarr=KOD       -> koppla en platta eller mobil så att den kan styra Kör quiz (värdarna)
 //   /?kamera=KOD      -> en telefon skickar sin kamerabild till storbilden
+//   /?uppgifter       -> vad vi sparar om deltagarna, och hur länge
 //   /?app             -> hemskärmsikonen: laget ikväll, annars kvällens quiz, skanna QR eller skriv kod
 import { configured } from './supabase.js'
 import { esc, nice } from './ui.js'
@@ -21,11 +22,15 @@ const params = new URLSearchParams(location.search)
 // Utan kod i adressen (t.ex. appen på hemskärmen): använd kvällens lag som telefonen kommer ihåg
 let saved = null
 try { const s = JSON.parse(localStorage.getItem('quizahoy-lag')); if (s && Date.now() - s.at < 12 * 3600e3) saved = s } catch {}
-const plain = !['quiz', 'lag', 'vard', 'storbild', 'kamera', 'fjarr'].some(k => params.has(k))
+const plain = !['quiz', 'lag', 'vard', 'storbild', 'kamera', 'fjarr', 'uppgifter'].some(k => params.has(k))
 const quizCode = params.get('quiz') || (plain && saved?.quiz) || 'test'
 const teamCode = params.get('lag') || (plain && saved?.lag) || null
 
 async function start() {
+  if (params.has('uppgifter')) {
+    const { privacyPage } = await import('./uppgifter.js')
+    return privacyPage(app)
+  }
   if (!configured) {
     app.innerHTML = `<h1>Nästan klart</h1><p>Appen hittar inte Supabase. Lägg in <b>VITE_SUPABASE_URL</b> och <b>VITE_SUPABASE_KEY</b> i Vercel och publicera igen.</p>`
     return
