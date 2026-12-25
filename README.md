@@ -48,6 +48,10 @@ Den som trycker på ett lag i listan ber om att få gå med, och kaptenen eller 
 
 Kör 041 innan appen publiceras och `042_vem_far_lasa.sql` först när den är ute. 042 bestämmer vilka kolumner och frågor appen får läsa direkt. En ny kolumn i `teams` eller `members` behöver därför en egen `grant select (kolumn)`.
 
+## Trappan
+
+Ledtrådarna kommer en i taget och poängen faller för varje steg: med fem ledtrådar 5, 4, 3, 2, 1. Ledtrådarna är text, en bild som blir skarpare eller en låt som spelas längre. Laget väljer själv när det låser, och när nästa ledtråd har visats går låset inte att ångra. Fel svar ger 0, aldrig minus. Storbilden visar lagens flaggor på steget där de låste. I Kör quiz visar den gula knappen (eller högerpilen) nästa ledtråd, och har frågan en timer startar den först efter den sista. Ledtrådar som inte har visats lämnar aldrig databasen, och de suddiga bilderna är egna små filer så att den skarpa inte går att läsa i förväg. Koden finns i `src/trap.js` och databasdelen i `supabase/migrations/043_trappan.sql`. Den måste köras innan koden publiceras.
+
 ## Flervalsfrågor med bilder och flera rätta
 
 Ett alternativ kan vara text, en bild eller båda, upp till åtta per fråga. Släpp bilder direkt på raderna i redigeraren eller välj ur biblioteket. **Flera kan vara rätt** ger 1 poäng per rätt val och aldrig minus. Ni väljer själva hur många laget får markera, och med **Allt måste vara rätt för att ge poäng** blir det full pott eller noll. Ett alternativ räknas som lagets svar när mer än hälften har markerat det, och står det lika avgör kaptenen. En bild utan text heter Bild A, Bild B och så vidare, så att varken namnet eller filen avslöjar svaret. Koden som delas av alla vyer finns i `src/mc.js` och databasdelen i `supabase/migrations/039_bildsvar_och_flera_ratt.sql`. Den måste köras innan koden publiceras.

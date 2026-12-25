@@ -341,7 +341,7 @@ export function addPreset(s, name, sets, { click = true, dir = 'le' } = {}) {
 }
 
 // ---------- Namn ----------
-const BIND = { label: 'Frågan', options: 'Alternativen', nr: 'Frågenumret', title: 'Rubriken' }
+const BIND = { label: 'Frågan', options: 'Alternativen', nr: 'Frågenumret', title: 'Rubriken', trap: 'Trappan' }
 export function itemName(it, s) {
   if (!it) return ''
   if (BIND[it.bind]) return BIND[it.bind]

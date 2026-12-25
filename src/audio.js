@@ -117,7 +117,8 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
     onState()
     if (busy) { dirty = true; return }
     const all = [...clips.values()]
-    const here = all.filter(c => c.slide === slideId)
+    // Låten i en trappa har egna knappar vid ledtrådarna. Här syns den bara om den spelar när man har gått vidare.
+    const here = all.filter(c => c.slide === slideId && !c.trap)
     const other = all.filter(c => c.slide !== slideId && !c.el.paused)
     const vid = videoHTML()
     if (!all.length && !vid) { panel.innerHTML = volPanel.innerHTML = ''; return }
@@ -152,6 +153,14 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
       vol = v; localStorage.setItem('ljud-volym', vol); clips.forEach(setVol); out?.({ cmd: 'vol', vol }); onVolume(vol); return draw()
     }
     if (!c) return
+    clearInterval(c.snip)
+    // Trappan: spela de första v sekunderna och stanna sedan av sig själv
+    if (cmd === 'snip') {
+      if (!(v > 0)) return
+      gainFor(c); c.el.currentTime = 0
+      c.snip = setInterval(() => { if (c.el.currentTime >= v) { clearInterval(c.snip); c.el.pause() } }, 20)
+      return c.el.play().then(() => { blocked = false }, e => { clearInterval(c.snip); blocked = e?.name === 'NotAllowedError'; draw() })
+    }
     // Webbläsaren vägrar spela ljud innan någon har klickat på sidan. Då får plattan veta det.
     if (cmd === 'toggle') { if (c.el.paused) { gainFor(c); c.el.play().then(() => { blocked = false }, e => { blocked = e?.name === 'NotAllowedError'; draw() }) } else c.el.pause() }
     if (cmd === 'restart') { c.el.currentTime = 0; tick(c) }
@@ -189,7 +198,7 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
   function unplayed() {
     const v = (slideObj?.obj.items || []).findIndex((it, i) => it.type === 'video' && !it.autoplay && !vstate[i])
     if (v >= 0) return { kind: 'video', i: v, name: slideObj.obj.items[v].name || 'Visas på storbilden' }
-    const here = [...clips.values()].filter(c => c.slide === slideId && c.state !== 'error')
+    const here = [...clips.values()].filter(c => c.slide === slideId && !c.trap && c.state !== 'error')
     if (!here.length || here.some(c => !c.el.paused || c.el.currentTime > 0)) return null
     return here[0].state === 'loading' ? null : { kind: 'audio', id: here[0].id, name: here[0].name }
   }
@@ -197,5 +206,6 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
     const m = unplayed(); if (!m) return
     if (m.kind === 'video') { vstate[m.i] = 'play'; draw(); onVideo(m.i, 'play') } else run('toggle', clips.get(m.id))
   }
-  return { panel, volPanel, unplayed, playNext, load, setOut, playHere, setSlide, setMedia, state, command: m => run(m.cmd, clips.get(m.id), m.v), get size() { return clips.size }, get busy() { return busy }, get volume() { return vol } }
+  const playing = id => !!clips.get(id) && !clips.get(id).el.paused
+  return { playing, panel, volPanel, unplayed, playNext, load, setOut, playHere, setSlide, setMedia, state, command: m => run(m.cmd, clips.get(m.id), m.v), get size() { return clips.size }, get busy() { return busy }, get volume() { return vol } }
 }

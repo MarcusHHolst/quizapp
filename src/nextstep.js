@@ -12,6 +12,7 @@
 //   sel     frågan som är vald i rättningen (id)
 //   doubts  hur många tveksamma svar den har
 //   buzz    { open, turn, right, all }  spaken på frågan som syns, eller null
+//   trap    { step, n, all, next }  trappan som syns, eller null. all = alla lag har låst, next = nästa ledtråd
 //   media   { kind, name } ljud eller video på slajden som inte har spelats än, eller null
 //   live    { sent, none, missing } livefrågan som syns, eller null. missing = det som saknas innan den går att skicka
 //   nofacit frågan som är vald i rättningen har inget facit än (bara livefrågor)
@@ -127,6 +128,9 @@ export function nextStep(c) {
         if (!b.all) return { label: 'Väntar på ett drag', sub: 'Spaken är fri', wait: true }
       }
     } else if (c.media && !c.over) return { label: c.media.kind === 'video' ? 'Spela videon' : 'Spela ljudet', sub: c.media.name, act: 'mplay', d: {} }
+    // Trappan: en ledtråd i taget tills alla har visats eller alla lag har låst
+    const T = c.trap
+    if (T && !c.over && T.step < T.n && !(T.step && T.all)) return { label: T.step ? `Visa ledtråd ${T.step + 1}` : 'Visa första ledtråden', sub: `${T.n - T.step} p${T.next ? `: ${T.next.length > 40 ? T.next.slice(0, 39) + '…' : T.next}` : ''}`, act: 'trap', d: { q: s.q.id }, wait: T.step > 0 }
     const L = c.live
     if (L && !L.sent && !L.none) return L.missing ? { label: L.missing === 'Skriv frågan' ? 'Skriv frågan' : 'Skriv klart frågan', sub: L.missing === 'Skriv frågan' ? 'Lagen ser den inte än' : L.missing, act: 'lwrite', d: {}, wait: true }
         : { label: 'Skicka frågan', sub: s.q.draft, act: 'lsend', d: { q: s.q.id } }
