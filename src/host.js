@@ -2,7 +2,8 @@
 import QRCode from 'qrcode'
 import { sb } from './supabase.js'
 import { esc, nice, toast, call } from './ui.js'
-import { suggest, fx, show, close, linesTxt, norm, lev, segMatch, isSeg, isOrd, isSld, isPin, isBrain, isBuzz, maxPoints, sldFmt } from './grade.js'
+import { suggest, fx, show, close, linesTxt, norm, lev, segMatch, isSeg, isOrd, isSld, isPin, isBrain, isBuzz, isPair, maxPoints, sldFmt } from './grade.js'
+import { pairPics, pairFacitHTML, leftPic, leftText, rightPic, rightText } from './pair.js'
 import { isMulti, hasPics, chipsHTML, listTxt } from './mc.js'
 import { fullPoints, hasParts, isAllOrd, marksOf, marksPoints, nextMark, markCls, markSign, markWord, brainMissing } from './facit.js'
 import { fetchBuzz, listenBuzz, buzzInfo, fmtMs, buzzSuggest, buzzTextOk, SOUND_NAMES } from './buzz.js'
@@ -486,7 +487,7 @@ async function hostView(app, quizCode, user, device = null) {
   function doubt(q, t, facit) {
     const g = grade(t, q), f = g?.final
     if (isBuzz(q)) { const m = buzzInfo(S.buzz, q.id), me = m.queue.find(x => x.team_id === t.id); return me && !me.result && !m.right ? 'Drog i spaken men blev inte bedömt' : null }
-    if (!f || !facit || q.kind !== 'text' || isPin(q) || isSld(q) || isOrd(q)) return null
+    if (!f || !facit || q.kind !== 'text' || isPin(q) || isSld(q) || isOrd(q) || isPair(q)) return null
     const s = suggest(q, f, facit)
     if (/Stavfel/.test(s.note)) return 'Troligt stavfel'
     const near = isSeg(q) ? segMatch(q, f, facit).some((row, r) => row.cells.some((c, j) => !c.ok && like(f[r * row.cells.length + j], facit[row.to * row.cells.length + j])))
@@ -507,7 +508,7 @@ async function hostView(app, quizCode, user, device = null) {
       return `${a.length ? `<h3 class="gh">Behöver dina ögon</h3>${a.map((x, i) => x.replace('class="gr', `data-why="${why.filter(Boolean)[i]}" class="gr hot`)).join('')}` : ''}
         ${b.length ? `<h3 class="gh">${nf ? 'Lagens svar' : a.length ? 'De här är självklara, redan ifyllda' : 'Allt är självklart och redan ifyllt'}</h3>${b.join('')}` : ''}` }
     const body = `
-      ${q.live && !locked ? liveFacitEdit(q) : hasPics(q) && facit ? `<div>Facit:${chipsHTML(q, [facit].flat())}</div>` : `<p${big && facitTxt.includes('\n') ? ' class="flines"' : ''}>Facit: <b>${esc(facitTxt) || 'inget'}</b></p>`}
+      ${q.live && !locked ? liveFacitEdit(q) : pairPics(q) && facit ? `<div>Facit:${pairFacitHTML(q, facit)}</div>` : hasPics(q) && facit ? `<div>Facit:${chipsHTML(q, [facit].flat())}</div>` : `<p${big && facitTxt.includes('\n') ? ' class="flines"' : ''}>Facit: <b>${esc(facitTxt) || 'inget'}</b></p>`}
       ${isPin(q) && facit ? `<div class="pingrade">${pinBoardHTML(q.layout, facit, S.teams.map(t => { const f = grade(t, q)?.final; return { label: t.name, x: f?.[0], y: f?.[1] } }))}</div>` : ''}
       ${groups(S.teams.map(t => {
         const g = grade(t, q), s = sugg(q, t, g, facit)
@@ -547,8 +548,8 @@ async function hostView(app, quizCode, user, device = null) {
   // Delarna i ett svar (rutor, rader eller förslag) som knappar: ✓ grön = rätt, ½ gul = halvt rätt, ✗ röd = fel.
   // Ett klick byter till nästa: rätt, halvt rätt, fel och tillbaka. Lagens mobiler visar samma färger vid avslöjandet.
   const marks = (q, g, facit) => marksOf(q, g?.final, facit || [], g?.marks)
-  const partBtn = (q, t, k, m, text, facitTxt, typo, locked) => `<button class="sgc ${markCls(m)}${typo ? ' typo' : ''}" data-act="part" data-t="${t.id}" data-q="${q.id}" data-k="${k}"
-      title="${facitTxt ? `Facit: ${esc(facitTxt)}. ` : ''}Klicka för rätt, halvt rätt eller fel" aria-label="${esc(text)}: ${markWord(m)}. Klicka för att ändra" ${locked ? 'disabled' : ''}><b>${markSign(m)}</b> ${esc(text)}${m < 1 && facitTxt && layoutNow() !== 'desk' ? `<small>${esc(facitTxt)}</small>` : ''}</button>`   // på en platta finns ingen muspekare att hålla över, så facit står i rutan
+  const partBtn = (q, t, k, m, text, facitTxt, typo, locked, html = '') => `<button class="sgc ${markCls(m)}${typo ? ' typo' : ''}" data-act="part" data-t="${t.id}" data-q="${q.id}" data-k="${k}"
+      title="${facitTxt ? `Facit: ${esc(facitTxt)}. ` : ''}Klicka för rätt, halvt rätt eller fel" aria-label="${esc(text)}: ${markWord(m)}. Klicka för att ändra" ${locked ? 'disabled' : ''}><b>${markSign(m)}</b> ${html || esc(text)}${m < 1 && facitTxt && layoutNow() !== 'desk' ? `<small>${esc(facitTxt)}</small>` : ''}</button>`   // på en platta finns ingen muspekare att hålla över, så facit står i rutan
   const PART_HINT = '<small class="parthint">Tryck på en ruta: ✓ rätt, ½ halvt rätt, ✗ fel.</small>'
   const gradeInfo = (g, s) => `<small>${g?.graded ? 'Rättat' : `Förslag: ${fx(s.points)} p`}${s.note && s.note !== 'Blankt' ? ' · ' + esc(s.note) : ''}</small>`
   // Genväg till noll eller full poäng, bredvid −½ och +½
@@ -570,6 +571,8 @@ async function hostView(app, quizCode, user, device = null) {
 
   // Ordning och fritext med flera fält: en knapp per del, och poängknapparna bredvid
   function partGrade(q, t, g, facit, locked) {
+    if (isPair(q)) return `<div class="bchips">${marks(q, g, facit).map((m, k) => { const v = g.final[k]
+      return partBtn(q, t, k, m, `${q.fields[k]}: ${v || 'ingen linje'}`, facit?.[k], false, locked, `${leftPic(q, k)}${esc(leftText(q, k))} – ${v ? rightPic(q, v) + esc(rightText(q, v)) : 'ingen linje'}`) }).join('')}</div>${locked ? '' : PART_HINT}`
     return `<div class="bchips">${marks(q, g, facit).map((m, k) => partBtn(q, t, k, m, isOrd(q) ? `${k + 1}. ${g.final[k] || '–'}` : `${q.fields[k]}: ${g.final[k] || '–'}`, facit?.[k], false, locked)).join('')}</div>${locked ? '' : PART_HINT}`
   }
 
@@ -787,7 +790,7 @@ async function hostView(app, quizCode, user, device = null) {
   const facitText = (q, facit, sep) => facit == null ? '' : q.kind === 'mc' ? listTxt(facit) : isPin(q) ? 'Punkten på bilden' : isSld(q) ? sldFmt(q.layout, facit[0]) : q.layout ? linesTxt(q.layout, facit, sep) : facit.join(sep)
 
   // ---------- Den gula knappen ----------
-  const typeName = q => q.live ? 'Livefråga' : isBuzz(q) ? 'Snabbhetsfråga' : isBrain(q) ? 'Kasta in' : isSeg(q) ? 'Segment' : isOrd(q) ? 'Ordning' : isSld(q) ? 'Reglage' : isPin(q) ? 'Fäst svar' : q.kind === 'mc' ? 'Flerval' : 'Skriv svaret'
+  const typeName = q => q.live ? 'Livefråga' : isBuzz(q) ? 'Snabbhetsfråga' : isBrain(q) ? 'Kasta in' : isSeg(q) ? 'Segment' : isOrd(q) ? 'Ordning' : isPair(q) ? 'Para ihop' : isSld(q) ? 'Reglage' : isPin(q) ? 'Fäst svar' : q.kind === 'mc' ? 'Flerval' : 'Skriv svaret'
   const nameOfSlide = s => s?.items?.find(x => x.type === 'text' && x.text?.trim())?.text.trim().split('\n')[0].slice(0, 40) || ''
   // En video som kommer fram i ett senare delmoment går inte att spela än
   const toPlay = () => { const m = mixer().unplayed(), s = S.deck.slides[slideIdx()]; return m?.kind === 'video' && s?.items?.[m.i] && !seen(s, s.items[m.i], stepNow()) ? null : m }
@@ -805,6 +808,7 @@ async function hostView(app, quizCode, user, device = null) {
       live: d ? { sent: !!q.live.sent, none: liveAsk(d) === 'none', missing: liveMissing(d) } : null, media: toPlay(),
       buzz: B && { open: B.open, turn: B.turn, right: B.right, all: S.teams.length > 0 && B.queue.length >= S.teams.length && !B.turn },
       ready: a && !isBuzz(a) && !isIdle(a) ? { n: S.teams.filter(t => progress(t, a).ok).length, of: S.teams.length } : null,
+      lines: quiz.display?.mode === 'reveal' && quiz.display.step ? { k: quiz.display.step, of: S.questions.find(q => q.id === quiz.display.question)?.fields.length || 0 } : null,
       over: q && timerState(timerOf(q.id)) === 'done', line: lineAt(S.deck), back: MODE_TXT[quiz.display?.back?.mode] || 'QR-koden'
     }
   }
@@ -1358,6 +1362,12 @@ async function hostView(app, quizCode, user, device = null) {
       try { await call('reset_quiz', { p_quiz: quiz.id, p_teams: act === 'resetall' }); S.facit = {}; S.live = {}; sessionStorage.removeItem(stepKey); pane.clear(); gsel = null; dlg.close(); toast('Quizet är nollställt') } catch {}
       await load(); if (S.deck.slides.length) setPrep(0); render(); return   // nästa kväll börjar på första slajden
     }
+    if (act === 'pline') {
+      const { mode, question } = quiz.display || {}, k = Number(b.dataset.k); if (mode !== 'reveal') return
+      b.disabled = true
+      try { await call('set_display', { p_quiz: quiz.id, p_display: { mode, question, ...(k ? { step: k } : {}) } }) } catch {}
+      await load(); render(); return
+    }
     if (['accept', 'reveal'].includes(act)) {
       const q = S.questions.find(q => q.id === b.dataset.q)
       if (q && noFacit(q) && leftOf(q)) { toast('Skriv facit först, eller sätt poängen själv'); return }
@@ -1370,7 +1380,9 @@ async function hostView(app, quizCode, user, device = null) {
         if (act === 'reveal') {
           // Avslöja = godkänn appens förslag för frågans orättade svar, sedan visa
           const n = await approveQuestion(b.dataset.q)
-          await call('set_display', { p_quiz: quiz.id, p_display: { mode: 'reveal', question: b.dataset.q } })
+          // Para ihop: de rätta linjerna ritas en i taget med den gula knappen (inte när facit visas igen)
+          const q = S.questions.find(q => q.id === b.dataset.q), step = isPair(q) && !q.revealed_at ? 1 : undefined
+          await call('set_display', { p_quiz: quiz.id, p_display: { mode: 'reveal', question: b.dataset.q, step } })
         }
         if (act === 'display') {
           if (['scores', 'podium'].includes(b.dataset.m)) setView('scen')

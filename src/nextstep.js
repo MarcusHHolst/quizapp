@@ -16,6 +16,7 @@
 //   live    { sent, none, missing } livefrågan som syns, eller null. missing = det som saknas innan den går att skicka
 //   nofacit frågan som är vald i rättningen har inget facit än (bara livefrågor)
 //   ready   { n, of } hur många lag som är klara
+//   lines   { k, of } facit på Para ihop som ritas upp just nu: k linjer av of är framme, eller null
 //   over    tiden är ute på frågan som syns
 //   line    slajden som linjen "Rättningen börjar" ligger efter, eller -1. Slajderna efter den är avslutningen
 //
@@ -54,6 +55,11 @@ export function nextStep(c) {
   const unseen = () => { const k = slides.findIndex(x => x.kind === 'question' && x.r?.status === 'draft')
     return k < 0 ? null : { label: `Visa fråga ${slides[k].q?.nr ?? ''}`.trim(), sub: 'Den har inte visats än', act: 'slide', d: { n: k } } }
   const grade = () => { const q = closedQs.find(q => q.left) || closedQs.find(q => !q.done); return { label: qs.some(q => q.shown) ? 'Fortsätt rätta' : 'Börja rätta', sub: q ? `Fråga ${q.nr} av ${qs.length}` : '', act: 'view', d: { v: 'ratt' } } }
+
+  // ---------- Para ihop: de rätta linjerna ritas en i taget, sedan kommer poängen ----------
+  if (c.lines && (c.view === 'ratt' || !slides[c.pick])) return c.lines.k < c.lines.of
+    ? { label: `Rita linje ${c.lines.k + 1} av ${c.lines.of}`, sub: 'Visas på storbilden direkt', act: 'pline', d: { k: c.lines.k + 1 } }
+    : { label: 'Visa poängen', sub: 'Lagens mobiler visar facit', act: 'pline', d: { k: 0 } }
 
   // ---------- Rättningen ----------
   if (c.view === 'ratt') {
