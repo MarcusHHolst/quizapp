@@ -6,6 +6,7 @@ import { numberQuestions, revealedQuestion, findRevealed, stripNo } from './numb
 import { fx, linesTxt, isOrd, isSld, isPin, isBrain, isBuzz, brainBonus, norm, sldFmt } from './grade.js'
 import { isMulti, ballot, multiTally, listTxt, chipsHTML, hasPics } from './mc.js'
 import { answerHTML, fullPoints } from './facit.js'
+import { isTrap, fetchTrap, listenTrap, trapView, trapCard, trapPts, trapFull, fillTrap } from './trap.js'
 import { fetchBuzz, listenBuzz, buzzInfo, fmtMs } from './buzz.js'
 import { showSlideIn, liveSlide, slideExtra } from './slides.js'
 import { createPlayer, stepOf, bindSeen, seen } from './anim.js'
@@ -14,7 +15,7 @@ import { fetchTimers, timerState, secsLeft, fmtSecs } from './timer.js'
 import { reactionBar } from './reactions.js'
 import { installCard, installLink } from './install.js'
 import './lag.css'
-import { cardHTML, isIdle, pinEdge, PIN_EDGES, drawOpts, ordHTML, sldHTML, pinHTML, sldSnap, MEMBER_COLORS, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML, leverHTML, queueHTML } from './qcards.js'
+import { cardHTML, isIdle, pinEdge, PIN_EDGES, drawOpts, ordHTML, sldHTML, pinHTML, sldSnap, MEMBER_COLORS, EMPTY_TEXT, EMPTY_TRAP, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML, leverHTML, queueHTML } from './qcards.js'
 
 // Telefonen kommer ihåg vilket lag den är med i, så att man hamnar rätt även om fliken stängs,
 // sidan laddas om eller man öppnar Quizahoy från hemskärmen.
@@ -250,7 +251,7 @@ async function done(app, me) {
 
 // ---------- Lagets vy ----------
 function teamView(app, me, user) {
-  const S = { team: null, members: [], online: new Set(), synced: false, rounds: [], questions: [], answers: {}, votes: [], props: [], built: null, code: null, display: null, timers: [], toff: 0, buzz: null }
+  const S = { team: null, members: [], online: new Set(), synced: false, rounds: [], questions: [], answers: {}, votes: [], props: [], built: null, code: null, display: null, timers: [], toff: 0, buzz: null, trap: null }
   const pending = {}   // fält som jag håller på att skriva i och som inte sparats än
   const timers = {}
   const flushers = {}  // sparningar som väntar; skickas direkt om sidan stängs eller telefonen låses
@@ -473,6 +474,12 @@ function teamView(app, me, user) {
     const b = await fetchBuzz(S.team.quiz_id)
     if (b) S.buzz = b
   }
+  // Trappan: ledtrådarna som har visats, och lagen som har låst
+  async function loadTrap() {
+    const t = await fetchTrap(S.team.quiz_id)
+    if (t) S.trap = t
+  }
+  const trapOf = q => trapView(q, S.trap, id => { const t = id === me.team_id ? S.team : (S.others || []).find(t => t.id === id); return t ? flagSVG(t.flag, t.name, 'fchip') : '' })
   const teamName = id => id === me.team_id ? S.team?.name : (S.others || []).find(t => t.id === id)?.name || 'Ett lag'
 
   // --- Vem är aktiv, kapten och styrman ---
@@ -812,6 +819,8 @@ function teamView(app, me, user) {
     // Animationerna följer storbilden, så att inget syns i mobilen innan det har visats där
     if (key) {
       el.querySelector('.vnote').hidden = !(d.slide.items || []).some(it => it.type === 'video' && seen(d.slide, it, stepNow()))
+      const sq = d.slide.q ? null : (() => { const ref = d.slide.ref; return ref?.n && S.questions.find(x => x.nr === ref.n) })()
+      if (sq && isTrap(sq) && S.trap) fillTrap(el, trapOf(sq))
       player.show(el.querySelector('.stage:not(.leaving)'), d.slide, stepNow())
     }
   }
@@ -839,6 +848,15 @@ function teamView(app, me, user) {
     if (writing() || dragging || sldDrag) S.want = q.id; else setFocus(q.id)
   }
   const d0 = () => S.display?.slide?.id
+
+  // En ny ledtråd: mobilen vibrerar om laget fortfarande har något att bestämma
+  const stepSeen = {}
+  function drawTrap(q) {
+    const el = $(`tp-${q.id}`), v = trapOf(q); if (!el || !S.trap) return
+    put(el, trapCard(v, (S.others?.length || 0) + 1))
+    if (stepSeen[q.id] != null && v.step > stepSeen[q.id] && !S.answers[q.id]?.locked_at) vibb()
+    stepSeen[q.id] = v.step
+  }
 
   function updateAll() {
     if (moved) return
@@ -882,14 +900,14 @@ function teamView(app, me, user) {
       }
     } else if (mode === 'reveal') {
       const q = findRevealed(S.questions, d), row = (d.rows || []).find(x => x.team === S.team.name)
-      const max = fullPoints(d), pts = row?.points == null ? null : Number(row.points)
+      const max = fullPoints(d, row?.final), pts = row?.points == null ? null : Number(row.points)
       if (q && pts != null) {
         revealed[q.id] = { points: pts, max, final: row.final, marks: row.marks, d: { kind: d.kind, fields: d.fields, layout: d.layout, facit: d.facit, options: d.options } }
         try { localStorage.setItem(`avslojat-${me.team_id}`, JSON.stringify(revealed)) } catch {}
       }
       color = pts == null ? '' : pts >= max ? 'right' : pts > 0 ? 'half' : 'wrong'
       const say = pts == null ? 'Värdarna rättar fortfarande' : pts <= 0 ? 'Inte den här gången' : pts < max ? 'Delvis rätt'
-        : isBrain(d) && pts >= max + brainBonus(d.layout) && brainBonus(d.layout) > 0 ? '🎉 Jackpot! Alla rätt' : 'Helt rätt!'
+        : isBrain(d) && pts >= max + brainBonus(d.layout) && brainBonus(d.layout) > 0 ? '🎉 Jackpot! Alla rätt' : isTrap(d) ? 'Rätt!' : 'Helt rätt!'
       key = `reveal:${q?.id || d.label}:${pts}:${(row?.marks || []).join()}`
       top = `<section class="rev"><p class="mut">${esc(q ? qlabel(q) : d.label)}</p>
         ${pts == null ? '' : `<p class="big">${pts > 0 ? '+' : ''}${fx(pts)}<small> p</small></p>`}<p class="say">${say}</p>
@@ -924,7 +942,7 @@ function teamView(app, me, user) {
       txt = m ? `⚡ Drog som ${nth(i)} (${fmtMs(m.ms)})${m.result === 'right' ? ' · Rätt!' : m.result === 'wrong' ? ' · Fel' : ''}` : 'Drog inte i spaken'
     }
     else if (isSld(q) || isPin(q)) { const v = sldFinal(q); if (v != null) txt = isPin(q) ? '📍 Nålen är satt' : sldFmt(q.layout, v[0]) }
-    else if (q.kind === 'text') { const v = S.answers[q.id]?.vals || []; if (v.some(x => x.trim())) txt = q.layout ? linesTxt(q.layout, v, ' · ') : q.fields.map((f, k) => `${f}: ${v[k] || '–'}`).join(' · ') }
+    else if (q.kind === 'text') { const v = S.answers[q.id]?.vals || []; if (v.some(x => x.trim())) txt = isTrap(q) && S.answers[q.id].trap_step ? `${v[0]} · låst på ${trapFull(q, [0, S.answers[q.id].trap_step])} p` : q.layout ? linesTxt(q.layout, v, ' · ') : q.fields.map((f, k) => `${f}: ${v[k] || '–'}`).join(' · ') }
     else { const res = mcResult(q), a = S.answers[q.id], v = a?.locked_at ? isMulti(q) ? a.vals : a.vals?.[0] : res.ans; if (v?.length) { txt = listTxt(v); if (hasPics(q)) pics = chipsHTML(q, [v].flat()) } }
     const rv = revealed[q.id]
     const cls = !rv ? '' : rv.points >= rv.max ? ' c-right' : rv.points > 0 ? ' c-half' : ' c-wrong'
@@ -996,20 +1014,23 @@ function teamView(app, me, user) {
       put(bt, (ok.includes(me.member_id) ? '' : okBtn(q, 'Godkänn ordningen')) + vetoBtn(q, 'Veto: lås ordningen nu'))
       return
     }
+    if (isTrap(q)) drawTrap(q)
     if (q.kind === 'text') {
-      const locked = !!a.locked_at
+      const locked = !!a.locked_at, trap = isTrap(q) ? trapOf(q) : null, worth = trap && trapPts(trap.n, trap.step)
+      if (locked && trap && a.trap_step < trap.step) delete vetoAt[q.id]   // en ny ledtråd har visats, då går det inte att ångra
       q.fields.forEach((f, k) => {
         const el = $(`f-${q.id}-${k}`)
         if (document.activeElement !== el && !pending[`${q.id}:${k}`]) el.value = a.vals?.[k] || ''
-        el.disabled = locked
+        el.disabled = locked || (trap && !trap.step)
       })
       const has = (a.vals || []).some(v => v.trim())
-      if (locked) { lockedRow(q, st, bt, `✓ Svaret är låst (${esc(a.locked_reason)})`); return }
-      if (!has) { put(st, EMPTY_TEXT); put(bt, ''); return }
+      if (locked) { lockedRow(q, st, bt, `✓ Svaret är låst${trap && a.trap_step ? ` på ${trapPts(trap.n, a.trap_step)} p` : ''} (${esc(a.locked_reason)})`); return }
+      if (trap && !trap.step) { put(st, 'Ni kan svara när första ledtråden har visats.'); put(bt, ''); return }
+      if (!has) { put(st, trap ? EMPTY_TRAP : EMPTY_TEXT); put(bt, ''); return }
       // Skriver någon just nu går det inte att godkänna än, för varje ny bokstav nollställer allas godkännande
       const pen = Object.entries(typing).find(([k]) => k.startsWith(`${q.id}:`))?.[1], ok = a.approved_by || []
       put(st, pen ? `${esc(nameOf(pen.m))} skriver…` : `${a.updated_by ? `Senast skrivet av ${a.updated_by === me.member_id ? 'dig' : esc(nameOf(a.updated_by))}. ` : ''}${waitText(ok)}`)
-      put(bt, (ok.includes(me.member_id) ? '' : okBtn(q, 'Godkänn svaret', !!pen)) + (pen ? '' : vetoBtn(q, 'Veto: lås svaret nu')))
+      put(bt, (ok.includes(me.member_id) ? '' : okBtn(q, trap ? `Godkänn för ${worth} p` : 'Godkänn svaret', !!pen)) + (pen ? '' : vetoBtn(q, trap ? `Veto: lås nu för ${worth} p` : 'Veto: lås svaret nu')))
       return
     }
     // Flerval
@@ -1374,7 +1395,7 @@ function teamView(app, me, user) {
   // --- Live-uppdateringar ---
   async function refreshAll() {
     if (moved) return
-    await Promise.all([loadMembers(), loadRounds(), loadDisplay(), loadFlags(), loadTimers(), loadBuzz()])
+    await Promise.all([loadMembers(), loadRounds(), loadDisplay(), loadFlags(), loadTimers(), loadBuzz(), loadTrap()])
     await loadPlay()
     if (moved) return
     drawHeader(); drawPlay(); S.drawInstall?.()
@@ -1399,7 +1420,7 @@ function teamView(app, me, user) {
         const m = S.members.find(x => x.id === p.new?.id)
         if (m && m.ashore !== p.new.ashore) { m.ashore = p.new.ashore; drawHeader(); updateAll() }
       })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rounds', filter: `quiz_id=eq.${S.team.quiz_id}` }, async () => { await loadRounds(); await loadPlay(); if (moved) return; drawPlay(); drawFlag(); S.drawInstall?.() })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rounds', filter: `quiz_id=eq.${S.team.quiz_id}` }, async () => { await Promise.all([loadRounds(), loadTrap()]); await loadPlay(); if (moved) return; drawPlay(); drawFlag(); S.drawInstall?.() })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'teams', filter: `quiz_id=eq.${S.team.quiz_id}` }, p => {
         const row = p.new; if (!row?.id) return
         if (row.id === me.team_id) {
@@ -1444,6 +1465,9 @@ function teamView(app, me, user) {
 
     // Spaken och kön i snabbhetsfrågan
     listenBuzz(S.team.quiz_id, async () => { await loadBuzz(); S.questions.filter(isBuzz).forEach(updateCard); updateAll() }, `spak-lag-${me.team_id}`)
+
+    // Trappan: en ny ledtråd, eller ett lag som har låst
+    listenTrap(S.team.quiz_id, async () => { await loadTrap(); updateAll() }, `trappa-lag-${me.team_id}`)
 
     // "Jag är här" till databasen var 15:e sekund, och direkt när telefonen vaknar
     const beat = () => sb.rpc('heartbeat', { p_team: me.team_id })

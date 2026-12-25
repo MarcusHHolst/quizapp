@@ -8,6 +8,7 @@
 //     ref: { r: 2, q: 3, n: 9, g: 1 },   (räknas ut: runda och fråga i databasen, frågans löpande nummer
 //                                         genom hela quizet, och vilken rundstart i ordningen den hör till)
 //     solo: true,   (frågan ligger efter en rundstart men hör inte till den: rundan har slutat)
+//       (trappan har kind: 'trap' och egna fält, se src/trap.js. Lagen får aldrig q från slajden)
 //     items: [ { type: 'text',  x, y, w, h, text, size, color, align, bold },
 //                (alternativen till en bildfråga har grid: en bild, bokstav och text per alternativ, se src/mc.js)
 //              { type: 'image', x, y, w, h, src, fit: 'contain' | 'cover', crop: { x, y, z }, mask: 'circle' },
@@ -22,6 +23,7 @@ import { stripNo, isSolo, soloTitle } from './numbers.js'
 import { esc } from './ui.js'
 import { FMT, hasRuns, retext } from './richtext.js'
 import { SW, SH, SHAPES, isShape, shapeSVG, maskCSS } from './shapes.js'
+import { isTrap, blankTrap, trapToQuiz, trapFromQuiz, trapHTML, trapDraft } from './trap.js'
 import { LETTERS, mcToQuiz, mcFromQuiz, gridOf, gridHTML } from './mc.js'
 
 export const DEFAULT_BG = '#6e0a1d'
@@ -104,7 +106,7 @@ function shapeHTML(it, i, pos) {
     + (kind === 'line' ? '' : `<div class="stx" style="inset:${t}% ${r}% ${b}% ${l}%;${textCSS(it)}">${txHTML(it)}</div>`) + '</div>'
 }
 
-function itemHTML(it, i) {
+function itemHTML(it, i, s) {
   const pos = `left:${num(it.x)}%;top:${num(it.y)}%;width:${num(it.w, 20)}%;height:${num(it.h, 10)}%;`
   if (it.type === 'shape') return shapeHTML(it, i, pos)
   if (it.type === 'video') {
@@ -126,6 +128,9 @@ function itemHTML(it, i) {
   }
   const bw = num(it.borderW, 0)
   const box = `${color(it.fill, '') ? `background:${paint(it.fill, it.fill2, it.ga)};` : ''}${bw && color(it.border, '') ? `border:${bw / 10}cqw solid ${it.border};` : ''}${color(it.fill, '') || bw ? 'padding:.6cqw 1cqw;border-radius:.6cqw;' : ''}`
+  // Trappan: i redigeraren syns alla ledtrådar, och Kör quiz skickar med läget just nu (view). På storbilden och i
+  // mobilerna följer frågan inte med, så där ritas trappan tom och fylls i med de ledtrådar som har visats (fillTrap).
+  if (it.trap) return `<div class="si st-text st-trap" data-i="${i}" style="${pos}${fxCSS(it)}${box}${textCSS(it)}">${trapHTML(it.trap.view || (s?.q?.kind === 'trap' ? trapDraft(s.q) : { n: Math.min(6, Math.max(2, num(it.trap.n, 5))), mode: ['img', 'snd'].includes(it.trap.mode) ? it.trap.mode : 'text', step: 0, clues: [], locks: [] }))}</div>`
   return `<div class="si st-text" data-i="${i}" style="${pos}${fxCSS(it)}${box}${textCSS(it)}">${Array.isArray(it.grid) ? gridHTML(it.grid) : txHTML(it)}</div>`
 }
 
@@ -150,7 +155,7 @@ export function slideHTML(s) {
   const img = url(s.bgImage)
   const base = color(s.bg, DEFAULT_BG), layers = [img && `url('${esc(img)}')`, color(s.bg2, '') && paint(base, s.bg2, s.bgA)].filter(Boolean)
   const bg = `background-color:${base};${layers.length ? `background-image:${layers.join(',')};` : ''}`
-  return `<div class="stage" style="${bg}">${(s.items || []).map(itemHTML).join('')}</div>`
+  return `<div class="stage" style="${bg}">${(s.items || []).map((it, i) => itemHTML(it, i, s)).join('')}</div>`
 }
 
 export const textItem = (text, o = {}) => ({ type: 'text', x: 10, y: 38, w: 80, h: 24, text, size: 5, color: '#ffffff', align: 'center', bold: true, ...o })
@@ -166,6 +171,7 @@ export const QTYPES = [
   ['pin', '📍', 'Fäst svar', 'Laget sätter en nål på en bild, t.ex. en karta'],
   ['brain', '💡', 'Kasta in', 'Laget kastar in hur många förslag som helst, t.ex. artisterna i kakafonin. En poäng per träff'],
   ['buzz', '⚡', 'Snabbhet', 'Snabbast vinner: kaptenen drar i spaken när ni släpper den. Ropa ut eller skriv först'],
+  ['trap', '🪜', 'Trappan', 'Ledtrådarna kommer en i taget och poängen faller för varje steg. Laget väljer själv när det låser'],
   ['live', '🎤', 'Live', 'Karaoke och andra lekar på scenen: ni skriver frågan på plats och kan ge bonus till laget som var uppe']]
 export const ORD_MAX = 10, BRAIN_MAX = 50
 export const SEG_MAX_ROWS = 10, SEG_MAX_COLS = 4
@@ -180,6 +186,7 @@ export const blankQ = (kind = 'text', label = '') => kind === 'mc'
   : kind === 'ord' ? { kind: 'ord', label, fields: [], options: [], facit: '', items: ['', '', ''], all: false }
   : kind === 'brain' ? { kind: 'brain', label, fields: [], options: [], facit: '', items: ['', '', ''], max: '', bonus: 1 }
   : kind === 'buzz' ? { kind: 'buzz', label, fields: [], options: [], facit: '', answer: '', mode: 'shout', pts: 1 }
+  : kind === 'trap' ? blankTrap(label)
   : kind === 'live' ? { kind: 'live', label, fields: [], options: [], facit: '', bonus: 2 }
   : kind === 'seg' ? segFix({ kind: 'seg', label, fields: [], options: [], cols: ['Artist', 'Låt'], rows: 8, any: true, facit: [] })
   : { kind: 'text', label, fields: ['Svar'], facit: [''], options: [] }
@@ -220,6 +227,7 @@ export function deckToQuiz(q) {
     return { kind: 'text', label: q.label, fields: ['Svar'], options: [], facit: [String(q.answer || '').trim()],
       layout: { buzz: { mode: q.mode === 'write' ? 'write' : 'shout', pts: String(q.pts ?? '').trim() !== '' && Number.isFinite(p) ? p : 1 } } }
   }
+  if (q.kind === 'trap') return trapToQuiz(q)
   if (q.kind === 'live') {
     // Livefråga: rubriken är det enda lagen ser tills värdarna skickar frågan under kvällen
     const b = Number(String(q.bonus ?? '').trim().replace(',', '.'))
@@ -256,6 +264,8 @@ export function placeOptions(s, pics) {
     if ((pics ? [text, start] : [pic]).some(from => from && Object.keys(from).every(k => it[k] === from[k]))) Object.assign(it, pics ? pic : text)
   }
 }
+// Trappan på slajden: stegen och ledtråden. Går att flytta och ändra storlek på som annat.
+const trapItem = () => textItem('', { x: 5, y: 33, w: 90, h: 63, size: 3.2, bold: false, bind: 'trap', trap: { n: 5, mode: 'text' } })
 const titleItem = () => textItem('', { size: 7, y: 35, h: 30, bind: 'title' })
 
 // Ge en slajd rätt typ. Tomma slajdar får färdiga texter att utgå ifrån.
@@ -265,6 +275,10 @@ export function setKind(s, kind) {
   if (kind === 'question') {
     s.q ||= blankQ()
     if (empty) s.items.push(nrItem(), labelItem(isChoice(s.q)))
+    if (s.q.kind === 'trap') {
+      if (!s.items.some(i => i.bind === 'trap')) s.items.push(trapItem())
+      s.items = s.items.filter(i => i.bind !== 'options'); placeOptions(s, true)
+    } else if (s.items.some(i => i.bind === 'trap')) { s.items = s.items.filter(i => i.bind !== 'trap'); placeOptions(s, false) }
     if (isChoice(s.q) && !s.items.some(i => i.bind === 'options') && s.items.some(i => i.bind === 'label')) s.items.push(optItem())
   }
   if (kind === 'round' && empty) s.items.push(titleItem())
@@ -302,6 +316,7 @@ export function applyBinds(deck) {
       if (g) it.grid = g; else delete it.grid
       retext(it, s.q.kind === 'tf' ? 'Sant eller falskt?' : g ? g.map(x => `${x.l}. ${x.t}`.trim()).join('\n') : s.q.kind === 'mc' ? s.q.options.filter(o => o.trim()).map((o, k) => `${LETTERS[k]}. ${o}`).join('\n') : '')
     }
+    if (it.bind === 'trap' && s.q) { if (s.q.kind === 'trap') { const { n, mode } = trapToQuiz(s.q).layout.trap; it.trap = { n, mode } } else delete it.trap; it.text = '' }
     if (it.bind === 'nr') retext(it, s.kind === 'question' && s.ref?.n ? `Fråga ${s.ref.n}` : 'Fråga')
     if (it.bind === 'title' && s.kind === 'round') retext(it, s.title || 'Rundans namn')
   }
@@ -351,6 +366,7 @@ export function slidesFromQuiz(rounds) {
         : q.layout?.slider ? { kind: 'sld', label, fields: [], options: [], facit: '', ...q.layout.slider, answer: q.facit[0], green: q.facit[1], yellow: q.facit[2] }
         : q.layout?.order ? { kind: 'ord', label, fields: [], options: [], facit: '', items: [...q.facit], all: !!q.layout.all }
         : q.layout?.buzz ? { kind: 'buzz', label, fields: [], options: [], facit: '', answer: q.facit[0] || '', mode: q.layout.buzz.mode, pts: q.layout.buzz.pts ?? 1 }
+        : isTrap(q) ? trapFromQuiz(q, label)
         : q.layout?.brain ? { kind: 'brain', label, fields: [], options: [], facit: '', items: [...q.facit], max: q.layout.brain.max ?? '', bonus: q.layout.brain.bonus ?? 0 }
         : q.kind === 'mc' && deckQ(q) === 'mc' ? mcFromQuiz(q, label)
         : q.layout ? segFix({ kind: 'seg', label, fields: [], options: [], cols: [...q.layout.cols], rows: q.layout.rows, any: !!q.layout.any,
@@ -365,7 +381,7 @@ export function slidesFromQuiz(rounds) {
 }
 
 // Alla bildadresser i en presentation, för att kunna ladda dem i förväg
-export const imageUrls = deck => [...new Set((deck?.slides || []).flatMap(s => [s.bgImage, ...(s.items || []).flatMap(i => (i.grid || []).map(g => g.img)), ...(s.items || []).filter(i => i.type === 'image' || i.type === 'video').map(i => i.type === 'video' ? i.poster : i.src)]).filter(u => url(u)))]
+export const imageUrls = deck => [...new Set((deck?.slides || []).flatMap(s => [s.bgImage, s.q?.kind === 'trap' ? s.q.img : null, ...(s.items || []).flatMap(i => (i.grid || []).map(g => g.img)), ...(s.items || []).filter(i => i.type === 'image' || i.type === 'video').map(i => i.type === 'video' ? i.poster : i.src)]).filter(u => url(u)))]
 
 // GIF:ar från Klipy. De får inte sparas på datorn (se src/gifs.js), bara laddas i förväg som vanliga bilder.
 export const gifUrls = deck => imageUrls(deck).filter(u => /^([\w-]+\.)*klipy\.com$/.test(new URL(u).hostname))
@@ -385,7 +401,9 @@ export function preload(urls) {
 
 // ---------- Ljud ----------
 // Ljudfiler hör till en slajd (slide.audio) och spelas bara från värddatorn, aldrig i mobilerna.
-export const audioClips = deck => (deck?.slides || []).flatMap((s, i) => (s.audio || []).filter(a => url(a.url)).map(a => ({ ...a, slide: s.id, nr: i + 1 })))
+// Låten i en trappa spelas en bit i taget (trap: true), och räknas därför inte som ett ljud att starta.
+export const trapClip = s => s?.q?.kind === 'trap' && s.q.mode === 'snd' && url(s.q.snd?.url) ? { id: 't' + s.id, url: s.q.snd.url, name: s.q.snd.name || 'Låten', trap: true } : null
+export const audioClips = deck => (deck?.slides || []).flatMap((s, i) => [...(s.audio || []).filter(a => url(a.url)), trapClip(s)].filter(Boolean).map(a => ({ ...a, slide: s.id, nr: i + 1 })))
 
 // ---------- Video ----------
 // Egna videofiler eller länkar från YouTube och Vimeo. Videon spelas bara på storbilden.

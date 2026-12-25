@@ -236,3 +236,11 @@ body.pres .mcpic>button.none{border-style:dashed;background:none;color:var(--mut
 body.pres .mcpic .mcoff{position:absolute;right:-7px;top:-7px;width:20px;min-height:0;height:20px;padding:0;border-radius:50%;background:#1a0d10;color:#fff;font-size:11px;line-height:1;display:grid;place-items:center}
 .mcset{display:grid;gap:10px}
 .mcset select{width:auto}
+
+/* Trappan i panelen */
+.trpick{grid-template-columns:repeat(3,1fr)}
+.tpp{flex:none;width:34px;font-weight:700;font-variant-numeric:tabular-nums}
+.tpprev{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.tpprev figure{margin:0;text-align:center;font-size:13px}
+.tpprev img,.tpprev figure>span{display:grid;place-items:center;width:100%;aspect-ratio:1;object-fit:contain;background:var(--soft);border-radius:6px}
+.tpsecs input{width:70px;flex:none}

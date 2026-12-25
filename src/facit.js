@@ -4,6 +4,7 @@ import { esc } from './ui.js'
 import { pinBoardHTML } from './qcards.js'
 import { close, norm, lev, segMatch, brainMatch, brainBonus, fx, linesTxt, isSeg, isOrd, isSld, isPin, isBrain, isBuzz } from './grade.js'
 
+import { isTrap, trapFull } from './trap.js'
 import { isMulti, multiFull, hasPics, chipsHTML, thumb, optText, autoName, listTxt } from './mc.js'
 
 const filled = list => (list || []).filter(x => String(x).trim())
@@ -52,8 +53,8 @@ export function brainMissing(list, facit, marks) {
   return facit.filter((_, j) => !found.has(j))
 }
 
-// Högsta poäng när svaret ska få sin färg (jackpot-bonusen räknas inte in)
-export const fullPoints = d => isMulti(d) ? multiFull(d) : isBuzz(d) ? Number(d.layout.buzz.pts) || 1 : isBrain(d) ? (d.facit || []).length || 1 : d.kind === 'mc' || isPin(d) || isSld(d) ? 1 : (d.fields || []).length || 1
+// Högsta poäng när svaret ska få sin färg (jackpot-bonusen räknas inte in). I Trappan beror den på när laget låste.
+export const fullPoints = (d, final) => isTrap(d) ? trapFull(d, final) : isMulti(d) ? multiFull(d) : isBuzz(d) ? Number(d.layout.buzz.pts) || 1 : isBrain(d) ? (d.facit || []).length || 1 : d.kind === 'mc' || isPin(d) || isSld(d) ? 1 : (d.fields || []).length || 1
 
 // ---------- I mobilen ----------
 // Grönt = rätt, orange = halvt rätt, rött = fel, grått = blankt (och missar i Kasta in). Tecknet säger samma sak som färgen.
@@ -63,7 +64,7 @@ const part = (m, text, o = {}) => `<li class="fp ${m == null ? '' : o.blank || o
 // Lagets svar del för del. d: frågan med facit, final: lagets svar, pts: poängen (null = inte rättat än),
 // saved: värdarnas bedömning per del. small = utan bilden på Fäst svar (kortet i listan).
 export function answerHTML(d, final, pts, saved, small) {
-  const facit = d.facit || [], graded = pts != null, full = fullPoints(d)
+  const facit = d.facit || [], graded = pts != null, full = fullPoints(d, final)
   const one = !graded ? null : pts >= full ? 1 : pts > 0 ? 0.5 : 0
   const list = Array.isArray(final) ? final : [], blank = Array.isArray(final) ? !filled(final).length : final == null || final === ''
   // En tom ruta: blank bara så länge värdarna inte har gett poäng för den
@@ -115,6 +116,7 @@ export function answerHTML(d, final, pts, saved, small) {
   const facitTxt = d.kind === 'mc' ? listTxt(d.facit) : d.layout ? (isBrain(d) ? facit.join(', ') : linesTxt(d.layout, facit)) : (d.fields || []).length > 1 ? d.fields.map((f, i) => `${f}: ${facit[i]}`).join('\n') : facit.join(' · ')
   const pin = isPin(d) && !small ? pinBoardHTML(d.layout, facit, blank ? [] : [{ label: 'Ert svar', x: list[0], y: list[1], cls: one === 1 ? 'right' : one ? 'half' : one === 0 ? 'wrong' : '' }]) : ''
   return `${pin}<p class="rl">Ert svar</p>${ul(part(one, text, { blank: blank && !shout && one === 0, pic: d.kind === 'mc' && !blank ? thumb(d, final) : '' }))}${isPin(d) || !facitTxt || (shout && !facit[0]) ? '' : hasPics(d) ? `<p class="rl">Rätt svar</p>${chipsHTML(d, [d.facit].flat())}` : right(isOrd(d) ? 'Rätt ordning' : 'Rätt svar', facitTxt)}${
+    isTrap(d) && !blank ? `<p class="fpnote">Ni låste på ledtråd ${Number(list[1]) || 1}, värd ${trapFull(d, final)} p.</p>` : ''}${
     // Snabbhet, Skriv först: svaret kan vara rätt fast ett annat lag tog poängen på spaken
     isBuzz(d) && !shout && one === 0 && close(list[0], facit[0]).ok ? '<p class="fpnote">Ni skrev rätt, men spaken avgjorde.</p>' : ''}`
 }

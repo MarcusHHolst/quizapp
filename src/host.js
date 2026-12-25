@@ -6,6 +6,7 @@ import { suggest, fx, show, close, linesTxt, norm, lev, segMatch, isSeg, isOrd, 
 import { isMulti, hasPics, chipsHTML, listTxt } from './mc.js'
 import { fullPoints, hasParts, isAllOrd, marksOf, marksPoints, nextMark, markCls, markSign, markWord, brainMissing } from './facit.js'
 import { fetchBuzz, listenBuzz, buzzInfo, fmtMs, buzzSuggest, buzzTextOk, SOUND_NAMES } from './buzz.js'
+import { isTrap, fetchTrap, listenTrap, trapStep, trapView, trapPts, trapFull, secTxt } from './trap.js'
 import { pinBoardHTML, isIdle } from './qcards.js'
 import { livePanel, liveAsk, liveFacit, liveMissing, liveOptions } from './live.js'
 import { flagSVG } from './flag.js'
@@ -92,7 +93,7 @@ function loginView(app) {
 
 // ---------- Värdvyn ----------
 async function hostView(app, quizCode, user, device = null) {
-  const S = { quiz: null, rounds: [], teams: [], members: [], questions: [], answers: [], votes: [], grades: [], facit: {}, deck: { slides: [] }, timers: [], toff: 0, buzz: null, live: {}, bonuses: [] }
+  const S = { quiz: null, rounds: [], teams: [], members: [], questions: [], answers: [], votes: [], grades: [], facit: {}, deck: { slides: [] }, timers: [], toff: 0, buzz: null, trap: null, live: {}, bonuses: [] }
   const armed = {}   // "Säker?"-läge på stäng-knappen
   // Två flikar: scenen (storbilden) och rättningen. Varje enhet minns sin egen.
   let view = sessionStorage.getItem('kor-vy') === 'ratt' ? 'ratt' : 'scen'
@@ -259,8 +260,9 @@ async function hostView(app, quizCode, user, device = null) {
     const tm = await fetchTimers(quiz.id)
     if (tm) { S.timers = tm.list; S.toff = tm.off }
     S.buzz = await fetchBuzz(quiz.id) || S.buzz
-    // Facit hämtas för stängda rundor, och för öppna rundor med snabbhetsfrågor (för rättningen i dragordning)
-    for (const r of S.rounds.filter(r => (r.status === 'closed' || (r.status === 'open' && S.questions.some(q => q.round_id === r.id && isBuzz(q)))) && !S.facit[r.id])) {
+    if (S.questions.some(isTrap)) S.trap = await fetchTrap(quiz.id) || S.trap
+    // Facit hämtas för stängda rundor, och för öppna rundor med snabbhetsfrågor (för rättningen i dragordning) och trappor (för ledtrådarna)
+    for (const r of S.rounds.filter(r => (r.status === 'closed' || (r.status === 'open' && S.questions.some(q => q.round_id === r.id && (isBuzz(q) || isTrap(q))))) && !S.facit[r.id])) {
       const f = await call('host_facit', { p_round: r.id })
       S.facit[r.id] = Object.fromEntries((f || []).map(x => [x.question_id, x.facit]))
     }
@@ -367,7 +369,7 @@ async function hostView(app, quizCode, user, device = null) {
       }
       const q = questionOf(s)
       const seen = quiz.display?.mode !== 'slide' || quiz.display.slide !== s.id || questionSeen(shownSlide(s), stepNow())   // tiden går inte innan frågan syns
-      if (q && seen && !isIdle(q) && r.status === 'open' && Number(s.timer) > 0 && !timerOf(q.id) && !cancelled().includes(q.id)) {
+      if (q && seen && !isIdle(q) && !(isTrap(q) && trapOf(q).step < trapOf(q).n) && r.status === 'open' && Number(s.timer) > 0 && !timerOf(q.id) && !cancelled().includes(q.id)) {
         await call('start_timer', { p_question: q.id, p_secs: Number(s.timer) }); changed = true
       }
     } catch {}
@@ -388,6 +390,39 @@ async function hostView(app, quizCode, user, device = null) {
       ${auto ? '<p class="mut">Appen kollar svaret…</p>' : ''}
       ${B.last ? `<button class="link" data-act="bzundo" data-q="${q.id}">Ångra senaste ${B.last.result === 'right' ? 'Rätt' : 'Fel'}</button>` : ''}
       ${B.open ? `<button class="${armed['bz' + q.id] ? 'veto small' : 'link'}" data-act="bzreset" data-q="${q.id}">${armed['bz' + q.id] ? 'Säker? Kön töms' : 'Lås spaken och töm kön'}</button>` : ''}`
+  }
+  // ---------- Trappan ----------
+  // En ledtråd i taget: den gula knappen, klickern eller högerpilen visar nästa. Är det en låt spelas den så långt som steget säger.
+  const trapOf = q => trapView(q, S.trap, id => { const t = S.teams.find(t => t.id === id); return t ? flagSVG(t.flag, t.name, 'fchip') : '' })
+  const trapLocked = q => S.teams.length > 0 && S.teams.every(t => progress(t, q).ok)
+  const trapClue = (q, k) => S.facit[q.round_id]?.[q.id]?.[k]   // k = 1 är första ledtråden
+  const clueTxt = (q, k) => { const c = trapClue(q, k); return c?.t || (c?.s ? secTxt(c.s) : q.layout.trap.mode === 'img' ? (k === q.layout.trap.n ? 'Hela bilden' : k === 1 ? 'Suddig bild' : 'Lite skarpare bild') : '') }
+  const slideOf = q => S.deck.slides.find(s => questionOf(s)?.id === q.id)
+  const snip = (q, k) => { const s = trapClue(q, k)?.s, sl = slideOf(q); if (s && sl) mixer().command({ cmd: 'snip', id: 't' + sl.id, v: s }) }
+  // Trappan på slajden som syns, om det finns fler ledtrådar att visa
+  function trapLeft() {
+    const q = quiz.display?.mode === 'slide' && questionOf(S.deck.slides[slideIdx()])
+    return q && isTrap(q) && S.trap && qRound(q).status === 'open' && timerState(timerOf(q.id)) !== 'done' && trapOf(q).step < trapOf(q).n ? q : null
+  }
+  let clueBusy = false
+  async function nextClue(q) {
+    const { step, n } = trapOf(q); if (clueBusy || step >= n) return
+    clueBusy = true
+    try {
+      if (await trapStep(q.id, step, step + 1) !== step + 1) return
+      const inf = S.trap.info[q.id]; if (inf) Object.assign(inf, { step: step + 1, clues: [...inf.clues.slice(0, step), trapClue(q, step + 1)] })
+      snip(q, step + 1)
+      setUndo(`Ledtråd ${step + 1} visades`, async () => { if (timerOf(q.id) && step + 1 === n) await call('timer_ctl', { p_question: q.id, p_action: 'cancel' }); await trapStep(q.id, step + 1, step) })
+      render()
+      if (step + 1 === n && quiz.display?.mode === 'slide') await afterShow(S.deck.slides[slideIdx()])   // sista ledtråden: nu får slajdens timer starta
+    } catch {} finally { clueBusy = false; await load(); render() }
+  }
+  function trapPanel(q) {
+    const v = trapOf(q), left = trapLeft(), k = v.step
+    return `<h3>Ledtrådarna <small>${k} av ${v.n} har visats</small></h3>
+      <ol class="kque ktrap">${Array.from({ length: v.n }, (_, i) => `<li class="${i + 1 === k ? 'turn' : i + 1 < k ? 'was' : ''}"><span class="ktp">${trapPts(v.n, i + 1)} p</span><b>${esc(clueTxt(q, i + 1))}</b><span class="ktf">${v.locks.filter(x => x.step === i + 1).map(x => v.flag(x.team_id)).join('')}</span></li>`).join('')}</ol>
+      ${v.mode === 'snd' && k ? `<button class="ksec" data-act="tpsnip" data-q="${q.id}">Spela klippet igen</button>` : ''}
+      ${left && k && trapLocked(q) ? `<button class="ksec" data-act="trap" data-q="${q.id}">Visa nästa ledtråd ändå</button>` : ''}`
   }
   // Skriv först: appen rättar laget som har turen, en liten stund efter att det blev dess tur
   // (så att storbilden hinner visa flaggan). Ångrar ni ett beslut rättar appen inte det laget igen.
@@ -447,7 +482,11 @@ async function hostView(app, quizCode, user, device = null) {
   const draftOf = q => pane.draft(q.id, S.live[q.id]?.data)
   const upOf = q => (S.live[q.id]?.up || []).filter(id => S.teams.some(t => t.id === id))
   const noFacit = q => !!q.live?.sent && !liveFacit(draftOf(q))
-  const shownSlide = s => { const q = s?.q?.kind === 'live' ? questionOf(s) : null; return q?.live?.sent ? liveSlide(s, q) : s }
+  const shownSlide = s => {
+    // Trappan: så långt som den har kommit. Innan frågan har öppnats syns alla ledtrådar, bara för er.
+    if (s?.q?.kind === 'trap') { const q = questionOf(s); return q && isTrap(q) && S.trap && qRound(q).status !== 'draft' ? { ...s, items: s.items.map(it => it.trap ? { ...it, trap: { ...it.trap, view: trapOf(q) } } : it) } : s }
+    const q = s?.q?.kind === 'live' ? questionOf(s) : null; return q?.live?.sent ? liveSlide(s, q) : s
+  }
   // Facit till en livefråga kan ändras när som helst, så det tas alltid från utkastet
   function liveFacits() {
     for (const q of S.questions) if (q.live?.sent && S.facit[q.round_id]) { const f = liveFacit(draftOf(q)); S.facit[q.round_id][q.id] = q.kind === 'mc' ? f : [f] }
@@ -498,7 +537,7 @@ async function hostView(app, quizCode, user, device = null) {
   // En fråga med facit och alla lagens svar, de tveksamma först.
   function gradeBody(r, q) {
     const facit = S.facit[r.id]?.[q.id]
-    const mx = isBrain(q) || isMulti(q) ? maxPoints(q, facit) : q.kind === 'text' && !isPin(q) ? q.fields.length : 1, steps = []
+    const mx = isBrain(q) || isMulti(q) || isTrap(q) ? maxPoints(q, facit) : q.kind === 'text' && !isPin(q) ? q.fields.length : 1, steps = []
     for (let x = 0; x <= mx; x += 0.5) steps.push(x)   // en knapp per halvpoäng, bara vid högst 2 poäng. Fler tar all bredd från lagets svar, så då visas −½ och +½
     const nf = noFacit(q), locked = done(q) && !unlocked[q.id], big = layoutNow() !== 'desk'   // big = platta eller mobil: större knappar
     const facitTxt = facit == null ? '?' : q.kind === 'mc' ? listTxt(facit) : isPin(q) ? `punkten på bilden (gröna ringen ${fx2(facit[2])} %, gula ${fx2(facit[3])} % av bredden)` : isSld(q) ? `${sldFmt(q.layout, facit[0])} (±${sldFmt(q.layout, facit[1], true)} hel poäng, ±${sldFmt(q.layout, facit[2], true)} halv)` : q.layout ? linesTxt(q.layout, facit, big ? '\n' : '  ') : facit.join(' · ')
@@ -515,11 +554,13 @@ async function hostView(app, quizCode, user, device = null) {
         if (isBuzz(q)) return buzzGrade(q, t, g, s, cur, locked, big)
         if (isSeg(q)) return segGrade(q, t, g, s, cur, mx, locked)
         if (isBrain(q)) return brainGrade(q, t, g, s, cur, mx, locked, facit || [])
+        const top = isTrap(q) && g?.final ? trapFull(q, g.final) : mx   // i Trappan beror det på när laget låste
         const parts = hasParts(q) && !isAllOrd(q) && g?.final?.some(x => String(x).trim())
         return `<div class="gr"><div><b>${esc(t.name)}</b>${parts ? partGrade(q, t, g, facit, locked) : q.layout?.mc && g?.final && facit ? chipsHTML(q, [g.final].flat(), facit) : `<div>${esc(show(q, g?.final ?? null))}</div>`}
             <small>${g?.graded ? 'Rättat' : nf ? 'Väntar på facit' : `Förslag: ${fx(s.points)} p`}${!nf && s.note && s.note !== 'Blankt' ? ' · ' + esc(s.note) : ''}</small></div>
-          ${mx > 2 ? halfBtns(q, t, g, cur ?? s.points, mx, locked, true) : `<div class="pts">${steps.map(x => `<button class="${x === cur ? 'on' : ''}${!g?.graded && !nf && x === s.points ? ' sug' : ''}" data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${x}" aria-label="${fx(x)} poäng" ${locked ? 'disabled' : ''}>${fx(x)}</button>`).join('')}</div>`}</div>`
-      }))}`
+          ${top > 2 ? halfBtns(q, t, g, cur ?? s.points, top, locked, true) : `<div class="pts">${steps.filter(x => x <= top).map(x => `<button class="${x === cur ? 'on' : ''}${!g?.graded && !nf && x === s.points ? ' sug' : ''}" data-act="pt" data-t="${t.id}" data-q="${q.id}" data-v="${x}" aria-label="${fx(x)} poäng" ${locked ? 'disabled' : ''}>${fx(x)}</button>`).join('')}</div>`}</div>`
+      }))}
+      ${isTrap(q) && q.layout.trap.mode === 'snd' ? `<button class="sec" data-act="tpall" data-q="${q.id}">Spela eller pausa låten</button>` : ''}`
     return { facitTxt, body }
   }
 
@@ -613,6 +654,7 @@ async function hostView(app, quizCode, user, device = null) {
     if (r.status === 'closed') {
       const f = S.grades.find(x => x.team_id === t.id && x.question_id === q.id)?.final
       if (f == null) return '<td class="mut">Blankt</td>'
+      if (isTrap(q)) return `<td>${esc(f[0])} (${trapFull(q, f)} p)</td>`
       return `<td>${esc(Array.isArray(f) ? f.filter(Boolean).join(' · ') : f)}</td>`
     }
     if (isBuzz(q)) {
@@ -693,7 +735,8 @@ async function hostView(app, quizCode, user, device = null) {
   function progress(t, q) {
     if (isIdle(q)) return { t: upOf(q).includes(t.id) ? 'På scenen' : 'Väntar på frågan', up: upOf(q).includes(t.id) }
     const a = S.answers.find(a => a.team_id === t.id && a.question_id === q.id), n = S.votes.filter(v => v.team_id === t.id && v.question_id === q.id).length
-    if (a?.locked_at) return { t: 'Klara', ok: true }
+    if (a?.locked_at) { const l = isTrap(q) && trapOf(q).locks.find(x => x.team_id === t.id); return { t: l ? `Låste på ${trapPts(q.layout.trap.n, l.step)} p` : 'Klara', ok: true } }
+    if (isTrap(q) && !trapOf(q).step) return { t: 'Väntar på ledtråden' }
     if (q.kind === 'mc') {
       const on = S.members.filter(m => m.team_id === t.id && alive(m)).length
       return n && n >= on ? { t: 'Klara', ok: true } : { t: n ? `${n} av ${Math.max(on, n)} har röstat` : 'Läser frågan' }
@@ -776,8 +819,8 @@ async function hostView(app, quizCode, user, device = null) {
       return `<div class="kpv"><h2>Prispallen</h2><div class="kpod">${col(b, 2)}${col(a, 1)}${col(c, 3)}</div></div>` }
     if (mode === 'reveal') {
       const q = S.questions.find(q => q.id === quiz.display.question); if (!q) return text('Facit')
-      const facit = S.facit[q.round_id]?.[q.id], full = fullPoints({ ...q, facit })
-      return `<div class="kpv"><p class="k">${q.nr}. ${esc(stripNo(q.label))}</p><h2>${esc(facitText(q, facit, ' · '))}</h2><ul>${S.teams.map(t => { const g = grade(t, q), p = g?.graded ? Number(g.points) : null
+      const facit = S.facit[q.round_id]?.[q.id]
+      return `<div class="kpv"><p class="k">${q.nr}. ${esc(stripNo(q.label))}</p><h2>${esc(facitText(q, facit, ' · '))}</h2><ul>${S.teams.map(t => { const g = grade(t, q), p = g?.graded ? Number(g.points) : null, full = fullPoints({ ...q, facit }, g?.final)
         return row(t, p == null ? '' : p >= full ? 'r' : p > 0 ? 'h' : 'w', p == null ? '' : `${fx(p)} p`) }).join('')}</ul></div>`
     }
     if (mode === 'camera') return cam.live ? '<div class="kcamv" id="kcamv"></div>' : text('Kameran', cam.connected ? 'Livebilden syns på storbilden' : 'Väntar på telefonen')
@@ -787,7 +830,7 @@ async function hostView(app, quizCode, user, device = null) {
   const facitText = (q, facit, sep) => facit == null ? '' : q.kind === 'mc' ? listTxt(facit) : isPin(q) ? 'Punkten på bilden' : isSld(q) ? sldFmt(q.layout, facit[0]) : q.layout ? linesTxt(q.layout, facit, sep) : facit.join(sep)
 
   // ---------- Den gula knappen ----------
-  const typeName = q => q.live ? 'Livefråga' : isBuzz(q) ? 'Snabbhetsfråga' : isBrain(q) ? 'Kasta in' : isSeg(q) ? 'Segment' : isOrd(q) ? 'Ordning' : isSld(q) ? 'Reglage' : isPin(q) ? 'Fäst svar' : q.kind === 'mc' ? 'Flerval' : 'Skriv svaret'
+  const typeName = q => q.live ? 'Livefråga' : isBuzz(q) ? 'Snabbhetsfråga' : isTrap(q) ? 'Trappan' : isBrain(q) ? 'Kasta in' : isSeg(q) ? 'Segment' : isOrd(q) ? 'Ordning' : isSld(q) ? 'Reglage' : isPin(q) ? 'Fäst svar' : q.kind === 'mc' ? 'Flerval' : 'Skriv svaret'
   const nameOfSlide = s => s?.items?.find(x => x.type === 'text' && x.text?.trim())?.text.trim().split('\n')[0].slice(0, 40) || ''
   // En video som kommer fram i ett senare delmoment går inte att spela än
   const toPlay = () => { const m = mixer().unplayed(), s = S.deck.slides[slideIdx()]; return m?.kind === 'video' && s?.items?.[m.i] && !seen(s, s.items[m.i], stepNow()) ? null : m }
@@ -804,6 +847,7 @@ async function hostView(app, quizCode, user, device = null) {
       sel: sel?.id, doubts: sel ? doubts(sel) : 0, nofacit: !!sel && noFacit(sel) && leftOf(sel) > 0,
       live: d ? { sent: !!q.live.sent, none: liveAsk(d) === 'none', missing: liveMissing(d) } : null, media: toPlay(),
       buzz: B && { open: B.open, turn: B.turn, right: B.right, all: S.teams.length > 0 && B.queue.length >= S.teams.length && !B.turn },
+      trap: q && isTrap(q) && S.trap ? { step: trapOf(q).step, n: trapOf(q).n, all: trapLocked(q), next: clueTxt(q, trapOf(q).step + 1) } : null,
       ready: a && !isBuzz(a) && !isIdle(a) ? { n: S.teams.filter(t => progress(t, a).ok).length, of: S.teams.length } : null,
       over: q && timerState(timerOf(q.id)) === 'done', line: lineAt(S.deck), back: MODE_TXT[quiz.display?.back?.mode] || 'QR-koden'
     }
@@ -836,6 +880,10 @@ async function hostView(app, quizCode, user, device = null) {
     if (isBuzz(q)) {
       const B = buzzInfo(S.buzz, q.id), f = facit?.[0] ? `Facit: ${facit[0]}` : pos
       return [B.right ? `${teamName(B.right.team_id)} svarade rätt` : B.turn ? `${teamName(B.turn.team_id)} har turen` : !B.open ? 'Spaken är låst' : B.queue.length ? 'Fel svar, spaken är fri för resten' : 'Vem är snabbast?', f]
+    }
+    if (isTrap(q) && timerState(timerOf(q.id)) !== 'done') {
+      const v = trapOf(q), k = S.teams.filter(t => progress(t, q).ok).length, f = facit?.[0] ? `Facit: ${facit[0]}` : pos
+      return [!v.step ? 'Läs frågan, sedan första ledtråden' : k && k === S.teams.length ? 'Alla lag har låst' : `${k} av ${S.teams.length} lag har låst`, f]
     }
     const w = S.teams.filter(t => !progress(t, q).ok), over = timerState(timerOf(q.id)) === 'done'
     return [over ? 'Tiden är ute' : !S.teams.length ? `Fråga ${q.nr} är öppen` : !w.length ? 'Alla lag är klara' : w.length < 3 ? `Vi väntar på ${names(w.map(t => t.name))}` : `${S.teams.length - w.length} av ${S.teams.length} lag är klara`, over ? 'Svaren på frågan är låsta' : pos]
@@ -1055,7 +1103,7 @@ async function hostView(app, quizCode, user, device = null) {
       `<button data-act="display" data-m="${m}" aria-pressed="${mode === m}">${l}</button>`).join('') + `<button data-act="${mode === 'camera' ? 'camback' : cam.connected ? 'camshow' : 'camera'}" aria-pressed="${mode === 'camera'}">Kamera</button>`
       + (ended ? `<button data-act="display" data-m="podium" aria-pressed="${mode === 'podium'}">Prispall</button>` : ''))
     const i = liveOrPrep(), s = S.deck.slides[i], next = live ? S.deck.slides[i + 1] : s, bq = activeQ()
-    put('kbuzz', bq && isBuzz(bq) ? buzzPanel(bq) : '')
+    put('kbuzz', bq && isBuzz(bq) ? buzzPanel(bq) : bq && isTrap(bq) && S.trap ? trapPanel(bq) : '')
     put('knext', !n ? '<p class="mut">Quizet har ingen presentation än. Bygg den under Meny.</p>' : next ? `<h3>${live ? i === line ? 'Efter prispallen' : 'Härnäst' : `Förberedd: slajd ${i + 1} av ${n}, syns inte än`}</h3><div class="kscreen${live ? '' : ' pre'}" ${live ? '' : 'data-swipe'}>${slideHTML(shownSlide(next))}</div>` : '<h3>Det här är sista slajden</h3>')
     put('knotes', s?.notes?.trim() ? `<h3>Dina anteckningar</h3><p class="knote">${esc(s.notes)}</p>` : '')
     if (ratt) put('kgrade', gradeView())
@@ -1191,7 +1239,7 @@ async function hostView(app, quizCode, user, device = null) {
     const key = [act, id, b.dataset.q, b.dataset.t, b.dataset.m, b.dataset.v].join(), quick = key === lastKey && Date.now() - lastAt < 500
     lastKey = key; lastAt = Date.now()
     if (quick && (['reopen', 'reset', 'resetall', 'bzreset', 'move', 'lback', 'bdrop', 'bgive', 'lbonus', 'lsend'].includes(act) || (act === 'tmr' && b.dataset.v === 'cancel') || (act === 'hflag' && b.dataset.v === 'reset'))) return
-    if (!['tmr', 'tstart', 'prep', 'gsel', 'view', 'menu', 'team', 'shut', 'theme', 'pair', 'mplay', 'undo', 'bonus', 'bpts', 'lup', 'lright', 'lwrite', 'slides', 'pick', 'tmax', 'crew', 'lpick', 'lstop', 'lmenu', 'lqr', 'ladd', 'laddno'].includes(act)) undo = null
+    if (!['tmr', 'tstart', 'prep', 'gsel', 'view', 'menu', 'team', 'shut', 'theme', 'pair', 'mplay', 'undo', 'bonus', 'bpts', 'lup', 'lright', 'lwrite', 'slides', 'pick', 'tmax', 'crew', 'lpick', 'lstop', 'lmenu', 'lqr', 'ladd', 'laddno', 'tpsnip', 'tpall'].includes(act)) undo = null
     if (act === 'view') { if (b.dataset.v !== view) gsel = null; setView(b.dataset.v); render(); if (!wide()) scrollTo(0, 0); return }
     if (crew.act(act, b)) return
     if (act === 'menu' || act === 'team' || act === 'crew') { sheet = { type: act, id: b.dataset.t }; render(); return }
@@ -1214,6 +1262,8 @@ async function hostView(app, quizCode, user, device = null) {
     }
     if (['lup', 'lbonus', 'lsend', 'lback', 'lright'].includes(act)) { await liveAct(act, b); return }
     if (act === 'theme') { setTheme(dark() ? 'light' : 'dark'); render(); return }
+    if (act === 'trap') { const q = trapLeft(); if (q?.id === b.dataset.q) { b.disabled = true; await nextClue(q) } return }
+    if (act === 'tpsnip' || act === 'tpall') { const q = S.questions.find(q => q.id === b.dataset.q); if (!q) return; if (act === 'tpsnip') snip(q, trapOf(q).step); else if (slideOf(q)) mixer().command({ cmd: 'toggle', id: 't' + slideOf(q).id }); return }
     if (act === 'mplay') { mixer().playNext(); return }
     if (act === 'undo') { await runUndo(); return }
     if (act === 'gsel') { if (b.dataset.q) { gsel = b.dataset.q; render() } return }
@@ -1501,6 +1551,7 @@ async function hostView(app, quizCode, user, device = null) {
   addEventListener('online', soon)
   addEventListener('offline', () => { S.offline = true; render() })
   listenBuzz(quiz.id, soon, 'spak-vard')
+  listenTrap(quiz.id, soon, 'trappa-vard')
 
   // Bläddra med piltangenterna eller en klicker när presentationen visas
   document.addEventListener('keydown', e => {
@@ -1529,6 +1580,9 @@ async function hostView(app, quizCode, user, device = null) {
     const live = quiz.display?.mode === 'slide', i = (live ? slideIdx() : prepIdx()) + dir
     // Delmomenten på slajden kommer först, sedan nästa slajd
     if (live && !listOpen() && (dir > 0 ? stepNow() < stepsIn(S.deck.slides[i - 1]) : stepNow() > 0)) { showStep(stepNow() + dir).catch(() => {}); return }
+    // Trappan: klickern visar nästa ledtråd. Har alla lag låst går den vidare till nästa slajd.
+    const tq = live && !listOpen() && dir > 0 && trapLeft()
+    if (tq && !(trapOf(tq).step && trapLocked(tq))) { nextClue(tq); return }
     if (i < 0 || i >= S.deck.slides.length) return
     if (live && dir > 0 && stopHere(i - 1)) { toast('Här börjar rättningen. Avslutningen kommer efter prispallen.'); return }
     if (live) showSlide(i).catch(() => {}); else setPrep(i)
