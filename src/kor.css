@@ -298,3 +298,11 @@ body.kor .lpb[aria-pressed=true]{outline:3px solid var(--yel);outline-offset:-2p
 .lwarn{max-width:270px;margin:6px 10px 8px;line-height:1.4}
 @media(max-width:760px){.lgrid{grid-template-columns:minmax(0,1fr)}}
 .gcard .gr .betline{display:block;margin-top:2px;color:var(--ink)}
+
+/* Trappan: ledtrådarna med lagens flaggor där de låste */
+.ktrap .was{opacity:.6}
+.ktp{flex:none;min-width:2.2em;font-weight:700;font-variant-numeric:tabular-nums}
+.ktf{display:flex;flex-wrap:wrap;gap:4px;flex:none}
+.kor .ktf .flag.fchip{width:24px;height:16px}
+.kor .tps .flag.fchip{width:auto;height:.82em}
+#kbuzz .ksec{margin:0 6px 6px 0}

@@ -20,6 +20,7 @@ import { createHarbor } from './harbor.js'
 import { reactionStream } from './reactions.js'
 import { fetchTimers, timerState, secsLeft, fmtSecs, shipBell, unlockAudio, fanfare, teamSound, wrongBuzz } from './timer.js'
 import { numberQuestions, revealedQuestion, findRevealed, stripNo } from './numbers.js'
+import { fetchTrap, listenTrap, trapView, fillTrap, trapFull } from './trap.js'
 import { fetchBuzz, listenBuzz, buzzInfo, queueOf, fmtMs } from './buzz.js'
 
 export async function bigScreen(app, quizCode) {
@@ -41,7 +42,7 @@ export async function bigScreen(app, quizCode) {
     data.slide = liveSlide(data.slide, data.live)   // en skickad livefråga syns i stället för rubriken
     shown = data
     loadBonus(data.quiz_id)
-    if (quizId) { if (data.mode === 'slide' || data.mode === 'reveal') await loadBuzz(); drawBuzz() }
+    if (quizId) { if (data.mode === 'slide' || data.mode === 'reveal') await Promise.all([loadBuzz(), hasTrap(data.slide) && loadTrap()]); drawBuzz(); drawTrap() }
     if (data.quiz_id) loadTimers(data.quiz_id)
     drawBet(data)
     if (data.quiz_id && data.mode !== 'slide' && data.mode !== 'camera') await loadFlags(data.quiz_id)
@@ -56,7 +57,7 @@ export async function bigScreen(app, quizCode) {
     if (key === last) return
     last = key
     harbor.update(teamList, data.mode === 'lobby')
-    if (!quizId) { quizId = data.quiz_id; listen(); startReactions(); startBuzz(); cameraReceiver(quizId, camVideo, s => camView.classList.toggle('live', s === 'connected')) }
+    if (!quizId) { quizId = data.quiz_id; listen(); startReactions(); startBuzz(); startTrap(); cameraReceiver(quizId, camVideo, s => camView.classList.toggle('live', s === 'connected')) }
     if (!qr) qr = await QRCode.toDataURL(`${location.origin}/${quizCode !== 'test' ? '?quiz=' + quizCode : ''}`, { margin: 1, width: 600 })
     // Animera bara när en ny fråga avslöjas, inte varje gång en poäng ändras
     const fresh = data.mode === 'reveal' && (data.qid || data.label) !== lastQ
@@ -84,7 +85,7 @@ export async function bigScreen(app, quizCode) {
       if (sk !== lastSlideKey) {
         const sid = data.slide && data.slide.id + (isBetting(data) ? ':satsa' : ''), isNew = sid !== lastSlide   // när frågan visas efter satsningen börjar slajden om, med video och allt
         const old = isNew && !!stage()
-        showSlideIn(wrap, data.slide, { animate: isNew })
+        showSlideIn(wrap, data.slide, { animate: isNew }); drawTrap()
         // Animationen börjar när slajdens övergång är klar
         anim.show(stage(), data.slide, stepOf(data.slide, data.media), { fresh: isNew, delay: old && data.slide?.transition && data.slide.transition !== 'none' ? 600 : 0 })
         if (isNew && data.media?.slide === data.slide?.id) takeVol(data.media)
@@ -257,6 +258,15 @@ export async function bigScreen(app, quizCode) {
           ${rows.map((r, i) => { const p = pts(r), k = pos(r), m = queue[k]
             return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${tf(r.team)}${esc(r.team)}</b><span>${m ? `⚡ ${k + 1}:${k < 2 ? 'a' : 'e'} · ${fmtMs(m.ms)}${m.result === 'right' ? ' · Rätt' : m.result === 'wrong' ? ' · Fel' : ''}` : 'Drog inte'}${d.layout.buzz.mode === 'write' && r.final?.[0] ? ` · ”${esc(r.final[0])}”` : ''}</span><b>${p == null ? '' : (p >= (Number(d.layout.buzz.pts) || 1) ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}`
       }
+      // Trappan: facit (och den skarpa bilden), och för varje lag när det låste
+      if (d.layout?.trap) {
+        const pts = r => r.points == null ? null : Number(r.points), has = r => String(r.final?.[0] || '').trim()
+        const cls = r => { const p = pts(r); return p == null ? '' : p >= trapFull(d, r.final) ? 'right' : p > 0 ? 'half' : 'wrong' }
+        const img = d.layout.trap.mode === 'img' && /^https:\/\//.test(d.facit?.at(-1)?.i || '') ? d.facit.at(-1).i : ''
+        return `<p class="sub">${esc(qtitle(d))}</p><div class="trev${img ? ' pic' : ''}">${img ? `<img src="${esc(img)}" alt="">` : ''}<div><div class="facit">${esc(d.facit?.[0] || '')}</div>
+          ${d.rows.map((r, i) => { const p = pts(r)
+            return `<div class="ra ${cls(r)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${tf(r.team)}${esc(r.team)}</b><span>${has(r) ? `${esc(r.final[0])}<small>låste på ${trapFull(d, r.final)} p</small>` : 'Blankt'}</span><b>${p == null ? '' : (p > 0 && cls(r) === 'right' ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}</div></div>`
+      }
       // Segment: facit som en numrerad lista, och för lagen bara hur många rutor de fick rätt
       if (d.layout) {
         const pts = r => r.points == null ? null : Number(r.points)
@@ -377,6 +387,21 @@ export async function bigScreen(app, quizCode) {
     bbox.className = I.open && !I.queue.length ? 'free' : ''
     bbox.innerHTML = `${line}${I.queue.length ? `<ol>${I.queue.map(x => `<li class="${x === I.turn ? 'turn' : ''}${x.result ? ' ' + x.result : ''}${fresh.includes(x) ? ' new' : ''}">
       <span class="bzn">${pos(x)}</span>${bFlag(x.team_id, 'fchip')}<span class="bzt">${esc(bName(x.team_id))}</span><span class="bzms">${fmtMs(x.ms)}</span><span class="bzres">${x.result === 'right' ? '✅' : x.result === 'wrong' ? '❌' : ''}</span></li>`).join('')}</ol>` : ''}`
+  }
+  // ---------- Trappan ----------
+  // Stegen med lagens flaggor och ledtråden ligger på slajden. Här fylls de i när värdarna visar nästa ledtråd
+  // eller när ett lag låser, utan att resten av slajden ritas om.
+  let T = null, trapNr = 0
+  const hasTrap = s => (s?.items || []).some(it => it.trap)
+  const shownQ = () => { const ref = shown?.mode === 'slide' ? shown.slide?.ref : null; return ref?.q ? allQs.find(x => ref.n ? x.nr === ref.n : x.r === ref.r && x.position === ref.q) : null }
+  async function loadTrap() { const nr = ++trapNr, t = await fetchTrap(quizId); if (t && nr === trapNr) T = t }
+  function startTrap() {
+    listenTrap(quizId, async () => { if (hasTrap(shown?.slide)) { await loadQs(quizId); await loadTrap(); drawTrap() } }, 'trappa-storbild')
+    Promise.all([loadQs(quizId), loadTrap()]).then(drawTrap)   // också när storbilden laddas om mitt i en trappa
+  }
+  function drawTrap() {
+    const q = hasTrap(shown?.slide) && shownQ()
+    if (q?.layout?.trap && T) fillTrap(app, trapView(q, T, id => bFlag(id, 'fchip')))
   }
   // Flaggan sveper in stort mitt på skärmen och tonar sedan bort mot kön. Drar flera lag nästan samtidigt
   // kommer de en i taget: den snabbaste får längst tid, de andra går lite fortare.

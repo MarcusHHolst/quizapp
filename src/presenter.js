@@ -11,8 +11,9 @@ import { createCollab } from './collab.js'
 import { issues, check, clean } from './editor.js'
 import { toSave } from './quizformat.js'
 import { MC_MAX, LETTERS, mcRows, setRows } from './mc.js'
+import { TRAP_MODES, TRAP_MIN, TRAP_MAX, trapN, trapPts, trapDraft, trapCard, blurSteps } from './trap.js'
 import { pairBoard, EMPTY_PAIR, PAIR_MIN, PAIR_MAX, FAKE_MAX } from './pair.js'
-import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, pinBoardHTML, EMPTY_TEXT, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML, leverHTML } from './qcards.js'
+import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, pinBoardHTML, EMPTY_TEXT, EMPTY_TRAP, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML, leverHTML } from './qcards.js'
 import { sldFmt } from './grade.js'
 import { stripNo } from './numbers.js'
 import { SHAPES, MASKS, SW, SH, shapeItem } from './shapes.js'
@@ -317,6 +318,7 @@ export async function presenterView(app, quiz, user) {
       }
       else if (q.kind === 'buzz') { $('lv-pv').innerHTML = leverHTML({ qid: 'pv', state: 'ready', big: 'DRA!', msg: '⚡ <b>Spaken är fri!</b> Så här ser kaptenen den. Resten av laget ser den grå.' }); if (q.mode === 'write') $('s-pv').textContent = EMPTY_TEXT }
       else if (q.kind === 'brain') { const z = { ...deckToQuiz(structuredClone(q)), id: 'pv' }; $('o-pv').innerHTML = brainListHTML(z, [], [], { me: 'pv', nameOf: () => '' }); $('s-pv').textContent = EMPTY_BRAIN; $('b-pv').innerHTML = '<button class="sec">✋ Jag är klar</button>' }
+      else if (q.kind === 'trap') { $('tp-pv').innerHTML = trapCard(trapDraft(q)); $('s-pv').textContent = EMPTY_TRAP; $('b-pv').innerHTML = `<button class="pri">Godkänn för ${trapPts(trapN(q), trapN(q))} p</button>` }
       else if (q.kind === 'text' || q.kind === 'seg') $('s-pv').textContent = EMPTY_TEXT
       else { $('o-pv').innerHTML = optsHTML({ ...deckToQuiz(structuredClone(q)), id: 'pv' }, [], null, () => ''); $('s-pv').textContent = q.multi ? '' : EMPTY_MC }
     }
@@ -383,7 +385,7 @@ export async function presenterView(app, quiz, user) {
   }
 
   // Panelen till höger när något är markerat: texten, rutan bakom, kanten och effekterna
-  const NAMES = { label: 'Frågans text', nr: 'Frågans nummer', options: 'Alternativen', title: 'Rundans namn' }
+  const NAMES = { label: 'Frågans text', nr: 'Frågans nummer', options: 'Alternativen', title: 'Rundans namn', trap: 'Trappan' }
   let ipKey = ''
   function drawItem() {
     const s = slide(), its = askImport ? [] : picks(), el = $('ipanel'), was = el.hidden, k = s ? `${s.id} ${its.map(x => x.id).join()}` : ''
@@ -400,7 +402,7 @@ export async function presenterView(app, quiz, user) {
     if (its.every(x => x.lock)) h += `<p class="mut">Låst, så att ${its.length > 1 ? 'de' : 'det'} inte följer med när ni drar i annat.</p><button class="b" data-a="lock">${ic('unlock')} Lås upp</button>`
     else if (cropping) h += '<p class="mut">Dra i bilden för att flytta den, och i kanterna för att beskära. Rulla för att zooma.</p>'
     else {
-      const fixed = it?.bind === 'nr' || it?.bind === 'options', lk = it && locked(s) && ['label', 'title'].includes(it.bind)
+      const fixed = it?.bind === 'nr' || it?.bind === 'options' || it?.bind === 'trap', lk = it && locked(s) && ['label', 'title'].includes(it.bind)
       if (it && (it.type === 'text' || (it.type === 'shape' && !line))) h += fixed ? '<p class="mut">Fylls i av sig själv från frågan. Utseendet bestämmer ni.</p>'
         : `<section><h3>Texten</h3><textarea data-tx rows="2" aria-label="Texten" placeholder="Skriv här" ${lk ? 'disabled' : ''}>${esc(txOf(it))}</textarea>${it.bind === 'label' ? '<p class="mut">Samma text som i frågan, så den ändras i mobilerna också.</p>' : ''}</section>`
       const fitSeg = all => `<div class="seg">${[['contain', all], ['cover', 'Fyll rutan']].map(([v, l]) => `<button class="${(it.fit === 'cover') === (v === 'cover') ? 'on' : ''}" data-a="fit" data-v="${v}">${l}</button>`).join('')}</div>`
@@ -520,6 +522,20 @@ export async function presenterView(app, quiz, user) {
           <label>Rätt svar ${q.mode === 'write' ? '' : '<span class="mut">(bara för er, lagen ser det inte)</span>'}</label>
           <input class="facit" data-f="bzans" value="${esc(q.answer || '')}" placeholder="${q.mode === 'write' ? 'Rätt svar' : 'Valfritt, en lapp till er'}" aria-label="Rätt svar" ${dis}>
           <div class="sldset"><label>Poäng för rätt svar <input data-f="bset" data-p="pts" value="${esc(q.pts)}" inputmode="decimal" ${dis}> p</label></div>`
+        : q.kind === 'trap' ? (() => { const n = trapN(q), rad = (i, x) => `<div class="frow"><span class="tpp">${trapPts(n, i + 1)} p</span>${x}</div>`, steg = f => Array.from({ length: n }, (_, i) => rad(i, f(i))).join('')
+          return `
+          <h3>Ledtrådarna ${hq('trap')}</h3>
+          <div class="tfpick bzpick trpick">${TRAP_MODES.map(([v, l, d]) => `<button class="${q.mode === v ? 'on' : ''}" data-a="tmode" data-v="${v}" aria-pressed="${q.mode === v}" title="${d}" ${dis}>${l}</button>`).join('')}</div>
+          ${ht('trap', `I Kör quiz visar ni en ledtråd i taget. Första är värd ${n} p och sista 1 p. Laget väljer själv när det låser, och sedan går svaret inte att ändra. Fel svar ger 0, aldrig minus. Ledtrådar som inte har visats går inte att läsa i mobilerna.${s.timer ? ' Timern startar när sista ledtråden visas.' : ''}`)}
+          <label class="tpn">Antal <select data-f="tn" ${dis}>${Array.from({ length: TRAP_MAX - TRAP_MIN + 1 }, (_, i) => `<option ${i + TRAP_MIN === n ? 'selected' : ''}>${i + TRAP_MIN}</option>`).join('')}</select></label>
+          ${q.mode === 'img' ? `${q.img ? `<div class="tpprev">${Array.from({ length: n }, (_, i) => { const u = i === n - 1 ? q.img : q.ims?.[i]; return `<figure>${u ? `<img src="${esc(u)}" alt="Steg ${i + 1}" draggable="false">` : '<span class="mut">…</span>'}<figcaption>${trapPts(n, i + 1)} p</figcaption></figure>` }).join('')}</div>` : '<p class="mut">Till exempel ett skivomslag. Appen gör de suddiga stegen åt er.</p>'}
+            ${dis ? '' : `<button class="sec small" data-a="trapimg">${q.img ? 'Byt bild' : 'Välj en bild'}</button>`}`
+          : q.mode === 'snd' ? `${q.snd ? `<div class="arow"><b>${esc(q.snd.name || 'Låten')}</b><audio controls preload="none" src="${esc(q.snd.url)}"></audio></div>` : '<p class="mut">Låten börjar om från början för varje ledtråd och spelas lite längre. Vill ni börja mitt i låten klipper ni filen först.</p>'}
+            ${dis ? '' : `<button class="sec small" data-a="trapsnd">${q.snd ? 'Byt låt' : 'Välj en låt'}</button>`}
+            <div class="tpsecs">${steg(i => `<input data-f="tsec" data-k="${i}" value="${esc(String(q.secs?.[i] ?? '').replace('.', ','))}" inputmode="decimal" aria-label="Sekunder, ledtråd ${i + 1}" ${dis}> <span class="mut">sek</span>`)}</div>`
+          : steg(i => `<input data-f="tclue" data-k="${i}" value="${esc(q.clues?.[i] || '')}" maxlength="300" placeholder="${['Svårast först', '', '', '', '', ''][i] || (i === n - 1 ? 'Lättast sist' : `Ledtråd ${i + 1}`)}" aria-label="Ledtråd ${i + 1}" ${dis}>`)}
+          <h3>Rätt svar ${hq('facit')}</h3>${facitHelp()}
+          <input class="facit" data-f="bzans" value="${esc(q.answer || '')}" placeholder="Rätt svar" aria-label="Rätt svar" ${dis}>` })()
         : q.kind === 'brain' ? (() => { const n = q.items.filter(x => x.trim()).length, bon = Number(String(q.bonus ?? '').replace(',', '.')) || 0, mx = String(q.max ?? '').trim()
           return `
           <h3>Alla rätta svar ${hq('brain')}</h3>${ht('brain', `Till exempel alla artister som hörs. Laget kastar in ett förslag i taget i en gemensam lista. 1 p per träff, fel gissningar ger 0, aldrig minus. ${mx ? 'Taket gäller hela laget tillsammans.' : 'Utan tak får laget gissa hur mycket som helst.'} Facit syns bara här.`)}
@@ -584,7 +600,7 @@ export async function presenterView(app, quiz, user) {
         <section><h3><label class="chk"><input type="checkbox" data-f="timeron" ${s.timer ? 'checked' : ''}> Timer</label> ${hq('timer')}</h3>
           ${s.timer ? `<div class="tmrpick">${[20, 30, 45, 60, 90, 120].map(v => `<button class="${Number(s.timer) === v ? 'on' : ''}" data-a="tmrsec" data-v="${v}">${v < 60 ? v + ' s' : v % 60 ? `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}` : v / 60 + ' min'}</button>`).join('')}
             <label>eller <input type="number" min="5" max="3600" step="5" data-f="timer" value="${Number(s.timer)}" aria-label="Sekunder"> s</label></div>
-          ${ht('timer', `Timern startar när ${q.kind === 'live' ? 'ni skickar frågan' : q.bet ? 'ni trycker Visa frågan' : 'frågan visas på storbilden'}. När tiden är slut låses frågan: lagets låsta svar, annars majoriteten, annars kaptenens och sist styrmannens. Skeppsklockan slår två slag.${s.ref?.g ? '' : ' Sedan stängs frågan av sig själv.'}`)}`
+          ${ht('timer', `Timern startar när ${q.kind === 'live' ? 'ni skickar frågan' : q.bet ? 'ni trycker Visa frågan' : q.kind === 'trap' ? 'den sista ledtråden visas' : 'frågan visas på storbilden'}. När tiden är slut låses frågan: lagets låsta svar, annars majoriteten, annars kaptenens och sist styrmannens. Skeppsklockan slår två slag.${s.ref?.g ? '' : ' Sedan stängs frågan av sig själv.'}`)}`
           : ht('timer', `Utan timer är frågan öppen tills ni stänger ${s.ref?.g ? 'rundan' : 'den'}.`)}
           ${groupBox(s, dis)}</section>`
     }
@@ -826,6 +842,7 @@ export async function presenterView(app, quiz, user) {
     if (a === 'scoladd') return edit(() => { q.cols.push(''); segFix(q) })
     if (a === 'scoldel') return edit(() => { const j = +b.dataset.k; q.cols.splice(j, 1); q.facit.forEach(r => r.splice(j, 1)); segFix(q) })
     if (a === 'tfright') return edit(() => { q.facit = b.dataset.v })
+    if (a === 'tmode') return edit(() => { q.mode = b.dataset.v })
     if (a === 'bzmode') return edit(() => { q.mode = b.dataset.v === 'write' ? 'write' : 'shout' })
     if (a === 'tmrsec') return edit(() => { s.timer = +b.dataset.v })
     if (a === 'oadd') return edit(() => { setRows(q, [...mcRows(q), { t: '', img: '', ok: false }]) })
@@ -923,7 +940,7 @@ export async function presenterView(app, quiz, user) {
     if (f === 'field') q.fields[k] = v
     if (f === 'facit') q.facit[k] = v
     if (f === 'opt') { const r = mcRows(q); r[k].t = v; setRows(q, r) }
-    if (['right', 'mmulti', 'mpick', 'mall'].includes(f)) return   // sparas i change
+    if (['right', 'mmulti', 'mpick', 'mall', 'tn'].includes(f)) return   // sparas i change
     if (f === 'scol') { q.cols[k] = v; drawPanelHead() }
     if (f === 'oitem') q.items[k] = v
     if (f === 'pairt') { const [o, t] = pairAt(q, e.target.dataset.k); o[t] = v }
@@ -932,6 +949,8 @@ export async function presenterView(app, quiz, user) {
     if (f === 'bset') q[e.target.dataset.p] = v
     if (f === 'bzans') q.answer = v
     if (f === 'bet') q.bet[e.target.dataset.p] = e.target.dataset.p === 'max' ? Number(v) : v
+    if (f === 'tclue') (q.clues ||= [])[k] = v
+    if (f === 'tsec') (q.secs ||= [])[k] = v
     if (f === 'sfacit') q.facit[k][+e.target.dataset.j] = v
     if (f === 'srows' || f === 'sany' || f === 'oall') return   // sparas när rutan ändrats klart (change)
     changed(); drawStage(); drawThumb(cur); if (f === 'label') grow(e.target)
@@ -953,6 +972,7 @@ export async function presenterView(app, quiz, user) {
     if (e.target.dataset.f === 'timer') { drawPanel(); return }
     const f = e.target.dataset.f, q = slide()?.q; if (!q) return
     if (f === 'srows') edit(() => { q.rows = e.target.value; segFix(q) })
+    if (f === 'tn') { edit(() => { q.n = Number(e.target.value); q.clues = Array.from({ length: Math.max(q.n, q.clues?.length || 0) }, (_, i) => q.clues?.[i] || ''); q.ims = [] }); if (q.img) makeBlurs(slide().id) }
     if (f === 'sany') edit(() => { q.any = e.target.checked })
     if (f === 'oall') edit(() => { q.all = e.target.checked })
     // Flerval: rätt svar, och hur frågan räknas
@@ -1203,6 +1223,7 @@ export async function presenterView(app, quiz, user) {
     img: { what: 'add', tab: 'image' }, aadd: { what: 'add', tab: 'audio' }, vadd: { what: 'add', tab: 'video' },
     bgimg: { what: 'bg', only: 'image', title: 'Välj bakgrundsbild' }, swapimg: { what: 'swap', only: 'image', title: 'Byt bild' }, pinimg: { what: 'pin', only: 'image', title: 'Välj bild till frågan' },
     optimg: { what: 'opt', only: 'image', title: 'Välj bild till alternativet' },
+    trapimg: { what: 'trapimg', only: 'image', title: 'Välj bild till trappan' }, trapsnd: { what: 'trapsnd', only: 'audio', title: 'Välj låt till trappan' },
     pairimg: { what: 'pair', only: 'image', title: 'Välj bild' }
   }
   const library = createLibrary({
@@ -1211,6 +1232,17 @@ export async function presenterView(app, quiz, user) {
   })
   // En GIF blir en vanlig bild på slajden, men med länken till Klipy i stället för en egen fil
   const gifs = createGifs({ dlg: $('gifs'), onPick: (g, to) => { if (toSlide(to, 'Slajden finns inte kvar')) placeImage(g.url, g.ratio) } })
+  // Trappan: gör de suddiga stegen av bilden. Slajden kan ha ändrats under tiden, så frågan letas upp igen efteråt.
+  async function makeBlurs(sid) {
+    const find = () => deck.slides.find(x => x.id === sid)?.q, q = find(), img = q?.img, n = q && trapN(q)
+    if (q?.kind !== 'trap' || !img) return
+    let ims = null
+    try { ims = await blurSteps(img, n) } catch { toast('Det gick inte att göra bilden suddig. Ladda upp den från datorn i stället.') }
+    const now = find()
+    if (now?.kind !== 'trap' || now.img !== img || trapN(now) !== n) return
+    if (ims) now.ims = ims; else now.img = ''
+    changed(); drawAll()
+  }
   function openLib(a, k) {
     if (!slide()) return
     const { what, ...o } = LIB[a]; pop = null; drawTools()
@@ -1232,6 +1264,7 @@ export async function presenterView(app, quiz, user) {
     const s = deck.slides.find(x => x.id === to.sid)
     if (to.what === 'swap' && !s?.items.some(x => x.id === to.iid)) return toast('Bilden som skulle bytas finns inte kvar')
     if (to.what === 'pin' && s && (s.q?.kind !== 'pin' || locked(s))) return toast('Frågan går inte att ändra längre')
+    if (['trapimg', 'trapsnd'].includes(to.what) && s && (s.q?.kind !== 'trap' || locked(s))) return toast('Frågan går inte att ändra längre')
     if (to.what === 'opt' && s && (s.q?.kind !== 'mc' || locked(s))) return toast('Frågan går inte att ändra längre')
     if (to.what === 'pair' && s && (s.q?.kind !== 'pair' || locked(s) || !pairAt(s.q, to.k)[0])) return toast('Frågan går inte att ändra längre')
     if (!toSlide(to)) return
@@ -1254,6 +1287,8 @@ export async function presenterView(app, quiz, user) {
     }
     if (to.what === 'bg') return edit(() => { slide().bgImage = m.url }, 'stage')
     if (to.what === 'swap') return edit(() => { const x = slide().items.find(z => z.id === to.iid); x.src = m.url; delete x.crop })
+    if (to.what === 'trapimg') { edit(() => { Object.assign(slide().q, { img: m.url, ims: [] }) }); return makeBlurs(to.sid) }
+    if (to.what === 'trapsnd') return edit(() => { slide().q.snd = { url: m.url, name: m.name || 'Låten' } })
     if (to.what === 'pin') return edit(() => { Object.assign(slide().q, { img: m.url, ar: Math.round(1000 / (ratio || 1)) / 1000, x: null, y: null }) })
     if (m.kind === 'image') return placeImage(m.url, ratio || 1.5, to.at)
     if (m.kind === 'video') return addVideo({ src: m.url, poster: m.poster, name: m.name }, ratio || 16 / 9, to.at)
@@ -1274,7 +1309,7 @@ export async function presenterView(app, quiz, user) {
     }
     upl.splice(upl.indexOf(row), 1); drawUpl()
   }
-  const LIB_ONLY = { bg: 'image', swap: 'image', pin: 'image', opt: 'image', pair: 'image' }
+  const LIB_ONLY = { bg: 'image', swap: 'image', pin: 'image', opt: 'image', pair: 'image', trapimg: 'image', trapsnd: 'audio' }
   window.addEventListener('beforeunload', e => { if (upl.length) e.preventDefault() })
   const dropFiles = (files, at = null) => uploadFiles(files, { what: 'add', sid: slide().id, at })
 

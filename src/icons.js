@@ -48,6 +48,7 @@ const PATHS = {
   brain: '<path d="M9 18h6M10 21h4M8 14a6 6 0 118 0c-1 1-1 2-1 4H9c0-2 0-3-1-4z"/>',
   bet: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.700 3.100 3 7 3s7-1.300 7-3V6M5 12v6c0 1.700 3.100 3 7 3s7-1.300 7-3v-6"/>',
   buzz: '<path d="M13 2L5 14h6l-1 8 9-13h-7z"/>',
+  trap: '<path d="M3 5h5v5h5v5h5v5h3"/><path d="M14 5h6v6M20 5l-5 5"/>',
   live: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v4"/>',
   strike: '<path d="M4 12h16M16.5 7.5C15.7 5.6 14 5 12 5 9.5 5 7.5 6.2 7.5 8.3M7.5 16c.6 2 2.3 3 4.7 3 2.7 0 4.5-1.3 4.5-3.5"/>',
   top: '<path d="M4 3h16M8 7h8v6H8z"/>',

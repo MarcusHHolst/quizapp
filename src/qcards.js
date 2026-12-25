@@ -2,6 +2,7 @@
 // så det du ser i 📱 Mobilvy är exakt det lagen får.
 import { esc } from './ui.js'
 import { isBetting, betCardHTML } from './bet.js'
+import { trapCard } from './trap.js'
 import { LETTERS, isMulti, hasPics, ballot, caption } from './mc.js'
 
 // Sant/falskt sparas som ett flerval med just alternativen Sant och Falskt
@@ -44,6 +45,13 @@ export function cardHTML(q, label, nr) {
       <div class="lever" id="lv-${q.id}"></div>
       <ol class="bqueue" id="bq-${q.id}"></ol></div>`
   }
+  if (q.layout?.trap) return `
+    <div class="card trapc" id="c-${q.id}">${ql}
+      <div id="tp-${q.id}">${trapCard({ ...q.layout.trap, step: 0, clues: [], locks: [] })}</div>
+      <label for="f-${q.id}-0">Svar</label>
+      <input id="f-${q.id}-0" data-q="${q.id}" data-k="0" maxlength="100" autocomplete="off" autocapitalize="sentences">
+      <div class="typing" id="t-${q.id}-0"></div>
+      <div class="qfoot"><p class="st" id="s-${q.id}"></p><div class="row" id="b-${q.id}"></div></div></div>`
   if (q.layout?.slider || q.layout?.pin) return `
     <div class="card" id="c-${q.id}">${ql}
       <div class="sldwrap" id="o-${q.id}"></div>
@@ -129,6 +137,7 @@ export function drawOpts(el, q, votes, mine, nameOf) {
 }
 
 export const EMPTY_TEXT = 'Skriv svaret här. Alla i laget ser det direkt.'
+export const EMPTY_TRAP = 'Chansa nu eller vänta på nästa ledtråd? När svaret är låst går det inte att ändra.'
 export const EMPTY_MC = 'Alla markerar det de tror på. Majoriteten vinner.'
 
 // Ordning: listan som laget sorterar

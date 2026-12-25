@@ -80,7 +80,7 @@ export function createRemoteMixer({ player, send, onVideo }) {
   }
   function draw() {
     if (busy) return
-    const here = clips.filter(c => c.slide === slide), other = clips.filter(c => c.slide !== slide && st?.clips?.[c.id]?.p)
+    const here = clips.filter(c => c.slide === slide && !c.trap), other = clips.filter(c => c.slide !== slide && st?.clips?.[c.id]?.p)
     const v = Math.round((st?.vol ?? 1) * 100)
     const vol = clips.length || vids.length ? `<label class="mvolume"><b>Volym</b><input type="range" data-f="vol" min="0" max="100" value="${v}" aria-label="Volym för ljud och video" ${player() ? '' : 'disabled'}><span class="vpct">${v} %</span></label>` : ''
     if (vol !== seenVol) { seenVol = vol; volPanel.innerHTML = vol }
@@ -117,7 +117,7 @@ export function createRemoteMixer({ player, send, onVideo }) {
     const v = vids.find(([it, i]) => !it.autoplay && !vstate[i])
     if (v) return { kind: 'video', i: v[1], name: v[0].name || 'Visas på storbilden' }
     if (!player() || !st) return null
-    const here = clips.filter(c => c.slide === slide), s = c => st.clips?.[c.id] || {}
+    const here = clips.filter(c => c.slide === slide && !c.trap), s = c => st.clips?.[c.id] || {}
     if (!here.length || here.some(c => s(c).p || s(c).t > 0) || !['ready', 'stream'].includes(s(here[0]).s)) return null
     return { kind: 'audio', id: here[0].id, name: here[0].name }
   }
@@ -126,7 +126,7 @@ export function createRemoteMixer({ player, send, onVideo }) {
     if (m.kind === 'video') { vstate[m.i] = 'play'; draw(); onVideo(m.i, 'play') } else cmd({ cmd: 'toggle', id: m.id })
   }
   return {
-    panel, volPanel, unplayed, playNext, draw,
+    panel, volPanel, unplayed, playNext, draw, command: cmd,
     get volume() { return st?.vol }, get busy() { return busy },
     load(list) { clips = list; draw() },
     setState(s) { st = s; draw() },

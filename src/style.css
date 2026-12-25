@@ -1064,6 +1064,54 @@ body.big .betrev .facit{animation:none!important}
 @keyframes betin{from{opacity:0}to{opacity:1}}
 body.big .betrev .ra.bet{grid-template-columns:minmax(0,28vw) minmax(0,1fr) auto;padding:.8vw 1.5vw;margin:.6vw 0}
 body.big .ra.bet>b:first-of-type{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* ---------- Trappan (src/trap.js) ---------- */
+/* På slajden: allt följer textrutans storlek (em) */
+.tp{display:grid;grid-template-columns:34% minmax(0,1fr);gap:.9em;width:100%;height:100%;text-align:left;line-height:1.2}
+.tpl{display:flex;flex-direction:column;gap:.22em;min-height:0}
+.tps{flex:1;min-height:0;margin-left:calc(var(--i)*var(--w,5%));display:flex;align-items:center;gap:.5em;padding:0 .6em;border-radius:.35em;background:rgb(0 0 0/.28);border:.09em solid rgb(255 255 255/.28);color:#fff}
+.tps b{font-weight:800;white-space:nowrap}
+.tps span{display:flex;flex-wrap:wrap;gap:.2em;min-width:0}
+.tps .flag{height:.82em;width:auto;margin:0;box-shadow:0 0 0 1px #0006;animation:tppop .45s cubic-bezier(.2,1.6,.4,1)}
+.tps.was b{opacity:.5}
+.tps.now{background:#ffcf33;border-color:#ffcf33;color:#1a0d10}
+.tpc{min-height:0;min-width:0;display:grid;align-items:center}
+.tpc ol{list-style:none;margin:0;padding:0;display:grid;gap:.45em}
+.tpc li{display:grid;grid-template-columns:1.5em minmax(0,1fr);gap:.5em;align-items:start;opacity:.72;font-size:.82em}
+.tpc li.now{opacity:1;font-size:1.12em;font-weight:800;animation:tpin .45s ease-out}
+.tpc li i{font-style:normal;font-weight:800;font-size:.72em;width:1.6em;height:1.6em;border-radius:50%;display:grid;place-items:center;background:rgb(0 0 0/.3)}
+.tpc li.now i{background:#ffcf33;color:#1a0d10}
+.tpc p{margin:0;overflow-wrap:anywhere}
+.tp.img .tpc{position:relative}
+.tpc>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.tpc :is(.tpw,.tpsnd){text-align:center;font-weight:700}
+.tpw{opacity:.85}
+.tpsnd span{display:block;font-size:3em;line-height:1.2}
+.tpsnd b{font-size:1.5em}
+@keyframes tppop{from{transform:scale(0)}}
+@keyframes tpin{from{opacity:0;transform:translateY(.4em)}}
+/* I lagens mobiler */
+.tpm{margin:2px 0 8px}
+.tpr{display:flex;gap:6px}
+.tpr i{flex:1;font-style:normal;font-weight:800;font-size:18px;text-align:center;padding:7px 0;border-radius:10px;border:2px solid var(--line);color:var(--ink)}
+.tpr i.was{opacity:.4;text-decoration:line-through}
+.tpr i.now{background:#ffcf33;border-color:#ffcf33;color:#1a0d10}
+.tpm ol{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:7px}
+.tpm li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;color:var(--mut);font-size:15px}
+.tpm li p{margin:0;overflow-wrap:anywhere}
+.tpm li i{font-style:normal;font-weight:700;font-size:13px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--soft);color:var(--mut)}
+.tpm li.now{color:var(--ink);font-size:19px;font-weight:700;animation:tpin .4s ease-out}
+.tpm li.now i{background:#ffcf33;color:#1a0d10;margin-top:1px}
+.tpm .tpw{text-align:center;font-weight:700;margin:14px 0 6px}
+.tpimg img{display:block;width:100%;max-height:38vh;max-height:38dvh;object-fit:contain;margin-top:10px;border-radius:10px}
+.tpn{font-size:14px;margin:8px 0 0}
+/* Avslöjandet på storbilden */
+body.big .trev.pic{display:grid;grid-template-columns:minmax(0,34vw) minmax(0,1fr);gap:3vw;align-items:center}
+body.big .trev>img{width:100%;max-height:70vh;object-fit:contain;border-radius:1vw}
+body.big .trev .ra span small{display:block;font-size:.62em;font-weight:500;opacity:.8}
+body.big .trev .ra{grid-template-columns:minmax(0,24vw) minmax(0,1fr) auto}
+body.big .trev.pic .ra{grid-template-columns:minmax(0,19vw) minmax(0,1fr) auto}
+body.big .trev .ra>b:first-child{overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce){.tps .flag,.tpc li.now,.tpm li.now{animation:none}}
 /* ---------- Para ihop (src/pair.js) ---------- */
 /* Kopplingsschemat i mobilen. Mellanrummet i mitten går att bläddra i, på rutorna drar man linjer. */
 .kp-board{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:76px;margin:8px 0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
