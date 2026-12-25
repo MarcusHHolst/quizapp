@@ -7,6 +7,8 @@
 // t är sekunder från början. pos är hur långt från sin plats laget är, i procent av slajden. sc är storleken (1 = som
 // ritad), rot är grader och op är synligheten i procent. e är hur rörelsen går till nästa keyframe: ett namn ur EASE,
 // eller en egen kurva [x1, y1, x2, y2] med två handtag, som i After Effects (x = andel av tiden, y = andel av vägen).
+// Ett lager kan också ha loop: { a, b, m }. Biten mellan a och b (sekunder) spelas en gång som vanligt och går sedan om igen, även
+// medan slajden väntar på ett klick. m är 'om' (om från början) eller 'ft' (fram och tillbaka). Se loopVal.
 //
 // Klickstoppen delar tidslinjen i steg. Steg 0 är allt före första stoppet och spelas av sig självt när slajden visas.
 // Varje klick i Kör quiz (ett delmoment) spelar nästa steg. Vilket steg som visas ligger i quizets display:
@@ -59,6 +61,35 @@ export function val(l, p, t) {
   }
   return k.at(-1).v
 }
+// Loopar egenskapen? Den behöver minst två keyframes i biten som loopar.
+const inLoop = (q, t) => t >= q.a - 0.01 && t <= q.b + 0.01
+const looped = (l, p) => !!l.loop && (l.tr[p] || []).filter(k => inLoop(l.loop, k.t)).length > 1
+export const HELD = -Infinity   // klockan för en loop som ska stå still
+// Värdet för en egenskap vid tiden t, med loopen inräknad. extra är hur länge (sekunder) loopen har gått medan tidslinjen
+// stod still. Har egenskapen en senare keyframe slutar loopen där: den glider dit i steget där den keyframen ligger.
+export function loopVal(l, p, t, stops = [], extra = 0) {
+  const q = l.loop
+  if (!looped(l, p) || t < q.b - EPS) return val(l, p, t)
+  const n = l.tr[p].find(k => k.t > q.b + 0.01); if (n && t >= n.t) return val(l, p, t)
+  const len = q.b - q.a, x = t + extra - q.b, m = x % (2 * len)
+  const v = val(l, p, !(x > 0) ? q.b : q.m === 'ft' ? (m < len ? q.b - m : q.a + m - len) : q.a + x % len)
+  const from = n && Math.max(q.b, ...stops.filter(s => s < n.t - EPS))
+  if (!n || t <= from) return v
+  const u = EF.mjuk((t - from) / (n.t - from)), mix = (a, b) => a + (b - a) * u
+  return p === 'pos' ? [mix(v[0], n.v[0]), mix(v[1], n.v[1])] : mix(v, n.v)
+}
+// Finns det något som loopar när tidslinjen står still vid tiden t?
+export const loops = (a, t) => a.layers.some(l => l.loop && t >= l.loop.b - EPS && PROPS.some(p => looped(l, p) && !l.tr[p].some(k => k.t > l.loop.b + 0.01 && k.t <= t + EPS)))
+// Låt looparnas egna klockor gå d sekunder. Varje loop börjar när tidslinjen har nått dess slut.
+export const advance = (a, clocks, t, d) => { for (const l of a.layers) if (l.loop && t >= l.loop.b - EPS) clocks[l.id] = (clocks[l.id] || 0) + d }
+export const keyTimes = l => [...new Set(layerKeys(l).map(k => k.t))].sort((x, y) => x - y)
+// Håll looparna på keyframes som finns. En loop utan två keyframes försvinner.
+export function fitLoops(a) {
+  for (const l of a.layers) if (l.loop) {
+    const ts = keyTimes(l).filter(t => inLoop(l.loop, t))
+    if (ts.length > 1) { l.loop.a = ts[0]; l.loop.b = ts.at(-1) } else delete l.loop
+  }
+}
 // Stegen: vilket steg tiden t hör till, och när steg k börjar och slutar
 export const segAt = (a, t) => a.stops.filter(s => s <= t + EPS).length
 export const segStart = (a, k) => k ? a.stops[k - 1] : 0
@@ -66,7 +97,12 @@ export const segEnd = (a, k) => a.stops[k] ?? Math.max(dur(a), segStart(a, k))
 // Lagren som faktiskt rör sig i steg k
 export function moving(a, k) {
   const A = segStart(a, k), B = segEnd(a, k)
-  return a.layers.filter(l => PROPS.some(p => (l.tr[p] || []).some((b, i, ks) => i && !same(ks[i - 1].v, b.v) && ks[i - 1].t < B - EPS && b.t > A + EPS)))
+  return a.layers.filter(l => PROPS.some(p => (l.tr[p] || []).some((b, i, ks) => {
+    if (!i) return false
+    // Sträckan efter en loop: loopen slutar i steget där nästa keyframe ligger
+    if (looped(l, p) && inLoop(l.loop, ks[i - 1].t) && !inLoop(l.loop, b.t)) return b.t > A + EPS && b.t <= B + EPS
+    return !same(ks[i - 1].v, b.v) && ks[i - 1].t < B - EPS && b.t > A + EPS
+  })))
 }
 
 // Slajdens animation så som den ska spelas: bara lager med saker som finns, och bara klickstopp där något händer.
@@ -77,6 +113,7 @@ export function animOf(s) {
   const ids = new Set((s.items || []).map(it => it.id).filter(Boolean))
   const layers = raw.layers.map(l => ({ ...l, items: (l?.items || []).filter(id => ids.has(id)), tr: l?.tr || {} })).filter(l => l.items.length && layerKeys(l).length)
   if (!layers.length) return null
+  for (const l of layers) if (!(Number.isFinite(l.loop?.a) && l.loop.b - l.loop.a >= 0.04)) delete l.loop
   const a = { stops: (raw.stops || []).filter(Number.isFinite).sort((x, y) => x - y), layers }
   a.stops = a.stops.filter((_, i) => moving(a, i + 1).length)
   return a
@@ -92,15 +129,17 @@ export const bounds = its => {
 }
 const HW = 9 / 16   // slajdens höjd mot dess bredd
 // Var en sak är vid tiden t: förflyttning (i procent av slajdens bredd, båda ledena), rotation, storlek och synlighet
-export function poseOf(l, its, it, t) {
-  const b = bounds(its), [ox, oy] = val(l, 'pos', t), s = Math.max(0.01, val(l, 'sc', t)), rot = val(l, 'rot', t), r = rot * Math.PI / 180
+export function poseOf(l, its, it, t, stops = [], extra = HELD) {
+  const now = p => loopVal(l, p, t, stops, extra)
+  const b = bounds(its), [ox, oy] = now('pos'), s = Math.max(0.01, now('sc')), rot = now('rot'), r = rot * Math.PI / 180
   // Laget snurrar och växer runt sin gemensamma mitt
   const dx = n0(it.x) + n0(it.w) / 2 - (b.x + b.w / 2), dy = (n0(it.y) + n0(it.h) / 2 - (b.y + b.h / 2)) * HW
-  return { x: ox + s * (dx * Math.cos(r) - dy * Math.sin(r)) - dx, y: oy * HW + s * (dx * Math.sin(r) + dy * Math.cos(r)) - dy, rot, s, op: clamp(val(l, 'op', t), 0, 100) }
+  return { x: ox + s * (dx * Math.cos(r) - dy * Math.sin(r)) - dx, y: oy * HW + s * (dx * Math.sin(r) + dy * Math.cos(r)) - dy, rot, s, op: clamp(now('op'), 0, 100) }
 }
-// Syns saken på slajden vid tiden t? (inte genomskinlig, inte utanför kanten)
-function visible(l, its, it, t) {
-  const p = poseOf(l, its, it, t); if (p.op <= 5 || p.s <= 0.05) return false
+// Syns saken på slajden vid tiden t? (inte genomskinlig, inte utanför kanten) En loop räknas som stillastående, så att en video
+// i något som blinkar inte startar och stannar hela tiden.
+function visible(l, its, it, t, stops) {
+  const p = poseOf(l, its, it, t, stops); if (p.op <= 5 || p.s <= 0.05) return false
   const cx = n0(it.x) + n0(it.w) / 2 + p.x, cy = n0(it.y) + n0(it.h) / 2 + p.y / HW, w = n0(it.w) * p.s / 2, h = n0(it.h) * p.s / 2
   return cx + w > 1 && cx - w < 99 && cy + h > 1 && cy - h < 99
 }
@@ -110,7 +149,7 @@ const membersOf = (s, l) => l.items.map(id => s.items.find(it => it.id === id)).
 export function seen(s, it, k) {
   const a = animOf(s), l = it?.id && a?.layers.find(l => l.items.includes(it.id)); if (!l) return true
   const end = segEnd(a, clamp(k, 0, a.stops.length)), its = membersOf(s, l)
-  return [0, end, ...layerKeys(l).map(q => q.t).filter(t => t < end)].some(t => visible(l, its, it, t))
+  return [0, end, ...layerKeys(l).map(q => q.t).filter(t => t < end)].some(t => visible(l, its, it, t, a.stops))
 }
 // Har frågan (bind 'label') eller alternativen ('options') visats? Finns texten inte på slajden räknas den som visad.
 export const bindSeen = (s, bind, k) => { const its = (s?.items || []).filter(it => it.bind === bind); return !its.length || its.some(it => seen(s, it, k)) }
@@ -118,13 +157,14 @@ export const questionSeen = (s, k) => bindSeen(s, 'label', k) && bindSeen(s, 'op
 
 // ---------- Rita och spela ----------
 // Ställ sakerna i en ritad slajd som de är vid tiden t. ghost: saker som alltid ska anas i redigeraren (id:n).
-export function pose(stage, s, a, t, ghost = null) {
+// clocks: looparnas klockor (advance), eller null om looparna ska stå still.
+export function pose(stage, s, a, t, ghost = null, clocks = null) {
   if (!stage || !a) return
   for (const l of a.layers) {
     const its = membersOf(s, l)
     for (const it of its) {
       const el = stage.querySelector(`.si[data-i="${s.items.indexOf(it)}"]`); if (!el) continue
-      const p = poseOf(l, its, it, t), own = it.type === 'shape' ? 1 : clamp(n0(it.op ?? 100), 0, 100) / 100   // formens egen synlighet ligger längre in
+      const p = poseOf(l, its, it, t, a.stops, clocks ? clocks[l.id] || 0 : HELD), own = it.type === 'shape' ? 1 : clamp(n0(it.op ?? 100), 0, 100) / 100   // formens egen synlighet ligger längre in
       el.style.transform = `translate(${p.x.toFixed(3)}cqw,${p.y.toFixed(3)}cqw) rotate(${(p.rot + n0(it.rot)).toFixed(2)}deg) scale(${p.s.toFixed(4)})`
       el.style.opacity = ghost?.has(it.id) ? Math.max(0.28, p.op / 100 * own) : p.op / 100 * own
     }
@@ -142,23 +182,35 @@ export function run(from, to, onTime, done) {
   id = requestAnimationFrame(f)
   return () => cancelAnimationFrame(id)
 }
+// Klockan för looparna: anropar onTick(sekunder sedan sist) tills den stoppas eller onTick svarar false
+export function ticker(onTick) {
+  let id, last = null
+  const f = now => { const d = last == null ? 0 : Math.min(0.1, (now - last) / 1000); last = now; if (onTick(d) !== false) id = requestAnimationFrame(f) }
+  id = requestAnimationFrame(f)
+  return () => cancelAnimationFrame(id)
+}
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 // Spelaren på storbilden, i mobilerna och i förhandsvisningen. show() anropas varje gång slajden ritats om eller steget ändrats.
-// onItem(i, visas): en sak har blivit synlig eller gömd (för videor).
-export function createPlayer({ onItem } = {}) {
-  let id = null, step = 0, t = 0, stop = null, vis = new Map(), S = null, A = null, stage = null, wait = null
-  const halt = () => { stop?.(); stop = null; clearTimeout(wait); wait = null }
+// onItem(i, visas): en sak har blivit synlig eller gömd (för videor). still: looparna rör sig inte (lagens mobiler, för batteriets skull).
+export function createPlayer({ onItem, still = false } = {}) {
+  let id = null, step = 0, t = 0, stop = null, idle = null, clocks = {}, vis = new Map(), S = null, A = null, stage = null, wait = null
+  const halt = () => { stop?.(); stop = null; idle?.(); idle = null; clearTimeout(wait); wait = null }
   const frame = () => {
-    pose(stage, S, A, t)
+    pose(stage, S, A, t, null, still || calm() ? null : clocks)
     if (!onItem) return
-    for (const l of A.layers) { const its = membersOf(S, l); for (const it of its) { const v = visible(l, its, it, t); if (vis.get(it.id) !== v) { const was = vis.has(it.id); vis.set(it.id, v); if (was) onItem(S.items.indexOf(it), v) } } }
+    for (const l of A.layers) { const its = membersOf(S, l); for (const it of its) { const v = visible(l, its, it, t, A.stops); if (vis.get(it.id) !== v) { const was = vis.has(it.id); vis.set(it.id, v); if (was) onItem(S.items.indexOf(it), v) } } }
+  }
+  // Tidslinjen står still vid tiden to. Det som loopar går vidare tills nästa klick, eller tills slajden försvinner.
+  function rest(to) {
+    t = to; frame()
+    if (still || calm() || !loops(A, t)) return
+    idle = ticker(d => { if (!stage?.isConnected) { idle = null; return false } advance(A, clocks, t, d); frame() })
   }
   function play(from, to, delay = 0) {
     t = from; frame()
-    if (to <= from) return
-    if (calm()) { t = to; frame(); return }
-    const go = () => { wait = null; stop = run(from, to, x => { t = x; if (stage?.isConnected) frame() }, () => { stop = null }) }
+    if (to <= from || calm()) { rest(to); return }
+    const go = () => { wait = null; stop = run(from, to, x => { t = x; if (stage?.isConnected) frame() }, () => { stop = null; rest(to) }) }
     if (delay) wait = setTimeout(go, delay); else go()
   }
   return {
@@ -169,11 +221,11 @@ export function createPlayer({ onItem } = {}) {
       if (!a) { halt(); A = null; id = s?.id ?? null; step = 0; vis.clear(); return }
       const moved = !A || !same(A, a); A = a; k = clamp(k, 0, a.stops.length)
       if (fresh) {
-        halt(); vis = new Map(); id = s.id; step = k
-        if (k === 0 && !settle) play(0, segEnd(a, 0), delay); else { t = segEnd(a, k); frame() }
+        halt(); vis = new Map(); clocks = {}; id = s.id; step = k
+        if (k === 0 && !settle) play(0, segEnd(a, 0), delay); else rest(segEnd(a, k))
       } else if (k > step && !settle) { halt(); step = k; play(segStart(a, k), segEnd(a, k)) }
-      else if (k !== step || settle) { halt(); step = k; t = segEnd(a, k); frame() }
-      else { if (moved || (!stop && !wait)) { halt(); t = segEnd(a, k) } frame() }   // samma steg: slajden är bara omritad
+      else if (k !== step || settle) { halt(); step = k; rest(segEnd(a, k)) }
+      else if (moved || (!stop && !wait)) { halt(); rest(segEnd(a, k)) } else frame()   // samma steg: slajden är bara omritad
     },
     hidden: i => { const it = S?.items?.[i]; return !!it && vis.get(it.id) === false },
     reset() { halt(); id = null; A = null; vis.clear() },
@@ -206,9 +258,9 @@ export function setKey(a, l, p, t, v) {
   sortKeys(l)
 }
 // Frys värdet som det är just vid tiden t
-export function holdKey(l, p, t) {
+export function holdKey(l, p, t, stops = []) {
   if (keyAt(l, p, t)) return
-  const v = structuredClone(val(l, p, t)), k = l.tr[p] ||= []
+  const v = structuredClone(loopVal(l, p, t, stops)), k = l.tr[p] ||= []
   k.push(key(r5(t), v, easeBefore(k, t))); sortKeys(l)
 }
 // Stoppuret av: egenskapen slutar röra sig. Klickstopp som blir tomma försvinner.
@@ -217,6 +269,7 @@ export function dropProp(a, l, p) { const had = filled(a); delete l.tr[p]; clean
 export function shift(a, at, d) {
   a.stops = a.stops.map(s => s >= at - EPS ? r5(s + d) : s)
   for (const k of allKeys(a)) if (k.t >= at - EPS) k.t = r5(k.t + d)
+  for (const { loop: q } of a.layers) if (q) for (const e of ['a', 'b']) if (q[e] >= at - EPS) q[e] = r5(q[e] + d)
 }
 // Klickstopp som hade något före ändringen (had, från filled) men är tomma nu tas bort, och luckan stängs
 export const filled = a => a.stops.map((_, i) => moving(a, i + 1).length > 0)
@@ -259,7 +312,7 @@ const LEN = { tona: 0.6, glid: 0.6, poppa: 0.5, snurrain: 0.8, puls: 0.6, skaka:
 export function addPreset(s, name, sets, { click = true, dir = 'le' } = {}) {
   const a = s.anim ||= { stops: [], layers: [] }, isIn = PRESETS.findIndex(p => p[0] === name) < 4, len = LEN[name]
   let first = null, end = 0
-  const ls = sets.map(ids => { const l = layerFor(a, ids); if (isIn && layerKeys(l).length) { const had = filled(a); l.tr = {}; clean(a, had) } return l })
+  const ls = sets.map(ids => { const l = layerFor(a, ids); if (isIn && layerKeys(l).length) { const had = filled(a); l.tr = {}; delete l.loop; clean(a, had) } return l })
   ls.forEach((l, ix) => {
     let t
     const own = layerKeys(l).map(k => k.t)
