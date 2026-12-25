@@ -17,6 +17,11 @@
 .gal .over,.gal .gf.over button{background:light-dark(#ffe9a3,#5a470f)!important;color:var(--ink)!important}
 .gmoving .gf{box-shadow:inset 0 0 0 1px var(--lin2)}
 
+.gbin{margin-top:auto}
+.gbinbox section{margin:18px 0}.gbinbox h3{font-size:18px;margin:0 0 6px}.gbinbox p{margin:6px 0}
+.gbl{list-style:none;margin:8px 0;padding:0;max-height:38vh;overflow:auto}.gbl li{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--lin2)}
+.gbl span{flex:1;min-width:0}.gbl b{display:block;overflow-wrap:anywhere}.gbl small{color:var(--mut);font-size:14px}.gbl .gb{flex:none}
+
 /* Raden överst */
 .ghead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px}
 .gtitle{flex:1 1 160px;display:flex;align-items:center;gap:4px;flex-wrap:wrap}.gtitle h1{margin:0;font-size:28px;line-height:1.2;overflow-wrap:anywhere}.gtitle i{font-style:normal;color:var(--mut)}

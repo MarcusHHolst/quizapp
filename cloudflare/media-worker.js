@@ -8,6 +8,9 @@
 //   POST   /done {path, id, parts}     sätt ihop bitarna                           (bara värdar)
 //   POST   /abort {path, id}           avbryt                                      (bara värdar)
 //   DELETE /f/<sökväg>                 ta bort en fil                              (bara värdar)
+//   GET    /kopior                     listan med säkerhetskopior av quizen        (bara värdar)
+//   GET    /kopior/<datum>             hämta en kopia. Facit ligger i den.         (bara värdar)
+//   PUT    /kopior/<datum>             spara dagens kopia, ersätter tidigare idag  (bara värdar)
 //
 // Här finns inga hemliga nycklar. Den som anropar skickar sin inloggning från Supabase, och Supabase
 // svarar på om det är en värd.
@@ -20,6 +23,10 @@ const MAX = 200 * 1024 * 1024          // största filen
 const PART = 16 * 1024 * 1024          // största biten. Cloudflare tar emot högst 100 MB per anrop.
 const WAIT = 'vantar/'                 // en tom fil per pågående uppladdning, med storleken i metadata
 const OLD = 24 * 3600e3                // en uppladdning som är äldre än så räknas som avbruten
+const COPY = 'kopior/'                 // säkerhetskopiorna. Går aldrig att nå via /f/, för PATH släpper bara fram ljud och video.
+const COPY_CAP = 9.5e9                 // kopiorna är små, så de får plats även när biblioteket är fullt
+const COPY_MAX = 30 * 1024 * 1024
+const COPY_DAYS = 60, COPY_KEEP = 10   // äldre kopior städas bort, men de tio senaste ligger alltid kvar
 const PATH = /^[0-9a-f-]{36}\/(ljud|video)\/[0-9a-f-]{36}\.[a-z0-9]{2,5}$/
 
 const CORS = {
@@ -75,6 +82,29 @@ async function send(req, env, path) {
   return new Response(req.method === 'HEAD' ? null : o.body, { status, headers: h })
 }
 
+async function copies(env) {
+  const all = []
+  let cursor
+  do {
+    const l = await env.BUCKET.list({ prefix: COPY, cursor })
+    for (const o of l.objects) all.push({ day: o.key.slice(COPY.length, -5), size: o.size, at: o.uploaded.toISOString() })
+    cursor = l.truncated ? l.cursor : null
+  } while (cursor)
+  return all.sort((a, b) => b.day.localeCompare(a.day))   // nyast först
+}
+async function saveCopy(req, env, day) {
+  const text = await req.text(), size = new TextEncoder().encode(text).length
+  let ok = false
+  try { ok = Array.isArray(JSON.parse(text).quizzes) } catch {}
+  if (!ok) throw new No(400, 'Kopian går inte att läsa')
+  if (size > COPY_MAX) throw new No(413, 'Kopian är för stor')
+  if ((await usage(env)).used + size > COPY_CAP) throw new No(507, 'Lagringen hos Cloudflare är full, så kopian kunde inte sparas')
+  await env.BUCKET.put(`${COPY}${day}.json`, text, { httpMetadata: { contentType: 'application/json' } })
+  const old = new Date(Date.now() - COPY_DAYS * 24 * 3600e3).toISOString().slice(0, 10)
+  for (const c of (await copies(env)).slice(COPY_KEEP)) if (c.day < old) await env.BUCKET.delete(`${COPY}${c.day}.json`)
+  return { ok: true, size }
+}
+
 async function handle(req, env) {
   const u = new URL(req.url), is = (m, p) => req.method === m && u.pathname === p
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
@@ -84,6 +114,15 @@ async function handle(req, env) {
   await needHost(req)
   if (is('GET', '/usage')) return json(await usage(env))
   if (file != null && req.method === 'DELETE') { await env.BUCKET.delete(goodPath(file)); return json({ ok: true }) }
+
+  if (is('GET', '/kopior')) return json({ copies: await copies(env) })
+  const day = u.pathname.match(/^\/kopior\/(\d{4}-\d{2}-\d{2})$/)?.[1]
+  if (day && req.method === 'PUT') return json(await saveCopy(req, env, day))
+  if (day && req.method === 'GET') {
+    const o = await env.BUCKET.get(`${COPY}${day}.json`)
+    if (!o) throw new No(404, 'Kopian finns inte längre')
+    return new Response(o.body, { headers: { ...CORS, 'content-type': 'application/json', 'cache-control': 'no-store' } })
+  }
 
   if (is('POST', '/start')) {
     const { path, type, size } = await req.json()

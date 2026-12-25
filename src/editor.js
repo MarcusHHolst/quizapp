@@ -287,7 +287,7 @@ export async function editorView(app, quiz) {
   let armed = false
   document.getElementById('del').onclick = async e => {
     if (!armed) {
-      armed = true; e.target.textContent = 'Säker? Allt i quizet försvinner. Tryck igen.'
+      armed = true; e.target.textContent = 'Säker? Quizet hamnar i papperskorgen. Tryck igen.'
       setTimeout(() => { armed = false; e.target.textContent = 'Ta bort hela quizet' }, 4000)
       return
     }

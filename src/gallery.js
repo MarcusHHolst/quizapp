@@ -7,6 +7,7 @@ import { slideHTML, quizFromDeck } from './slides.js'
 import { issues } from './editor.js'
 import { pastLine } from './deckops.js'
 import { ic, ib, tooltips } from './icons.js'
+import { backup, listCopies, getCopy, restoreCopy, listTrash, restoreTrash } from './backup.js'
 import { tint, folderTree, createMenu, row, colorRow, moveRows } from './folders.js'
 import './redigera.css'
 import './galleri.css'
@@ -101,7 +102,8 @@ export async function galleryView(app, user) {
     const line = (f, depth) => `<div class="gf" style="--d:${depth}" data-fid="${f.id}" data-to="${f.id}" draggable="${editId !== f.id}">${editId === f.id ? `<span class="mlin"${tint(f)}>${ic('folder')}</span>${nameBox(f)}`
       : `<button data-g="go"${cur === f.id ? ' aria-current="true"' : ''}><span class="mlin"${tint(f)}>${ic('folder')}</span><b>${esc(f.name)}</b><small>${count(f.id)}</small></button>`}</div>${inside(f.id).map(x => line(x, depth + 1)).join('')}`
     el.innerHTML = `<div class="gf" style="--d:0" data-to=""><button data-g="go"${cur ? '' : ' aria-current="true"'}><span class="mlin">${ic('list')}</span><b>Alla quiz</b><small>${quizzes.length}</small></button></div>
-      ${inside(null).map(f => line(f, 0)).join('')}<button class="gadd" data-g="newf">${ic('plus')} Ny mapp</button>`
+      ${inside(null).map(f => line(f, 0)).join('')}<button class="gadd" data-g="newf">${ic('plus')} Ny mapp</button>
+      <button class="gadd gbin" data-g="bin">${ic('trash')} Papperskorg och kopior</button>`
     el.scrollTop = top
   }
   const cover = z => decks[z.id]?.first ? slideHTML(decks[z.id].first) : '<div class="stage gempty"><span>Inga slajdar än</span></div>'
@@ -242,8 +244,8 @@ export async function galleryView(app, user) {
   const askRename = z => ask('Byt namn eller datum', fields(z.title, z.quiz_date || ''), 'Spara', async form => {
     await rpc('update_quiz', { p_quiz: z.id, p_title: form.querySelector('#nt').value, p_date: form.querySelector('#nd').value || null }); await load()
   })
-  const askDelete = z => ask(`Ta bort ”${esc(z.title)}”?`, '<p>Hela quizet försvinner för alltid: slajdarna, frågorna, lagen och alla svar och poäng. Det går inte att ångra.</p>', 'Ja, ta bort för alltid', async () => {
-    await rpc('delete_quiz', { p_quiz: z.id }); toast(`”${z.title}” är borttaget`); await load()
+  const askDelete = z => ask(`Ta bort ”${esc(z.title)}”?`, '<p>Quizet hamnar i papperskorgen, med slajder, frågor, lag och poäng. Där ligger det i 30 dagar, sedan försvinner det för alltid.</p>', 'Ta bort', async () => {
+    await rpc('delete_quiz', { p_quiz: z.id }); toast(`”${z.title}” ligger i papperskorgen`); await load()
   }).querySelector('[data-g=shut]').focus()
   const askFolder = f => ask(`Ta bort mappen ”${esc(f.name)}”?`, `<p>Inga quiz försvinner. Det som ligger i mappen ${f.parent ? `flyttas till ${esc(folder(f.parent).name)}` : 'finns kvar under Alla quiz'}.</p>`, 'Ta bort mappen', async () => {
     await rpc('quiz_folder_delete', { p_id: f.id }); if (cur === f.id) cur = f.parent; await load()
@@ -257,6 +259,56 @@ export async function galleryView(app, user) {
     load()
   }
 
+  // ---------- Papperskorgen och säkerhetskopiorna ----------
+  let saved = null   // hur det gick med dagens kopia: { at } eller { error }
+  const when = at => { const d = new Date(at), t = d.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' }); return ymd(d) === ymd(new Date()) ? `i dag ${t}` : `${shortDate(ymd(d))} ${t}` }
+  const binLine = (title, info, attr, label) => `<li><span><b>${esc(title)}</b><small>${info}</small></span><button type="button" class="gb" ${attr}>${label}</button></li>`
+  async function openBin() {
+    dlg.innerHTML = `<div class="gbinbox"><h2>Papperskorg och kopior</h2>
+      <section><h3>Papperskorgen</h3><div id="gtrash"><p class="mut">Hämtar…</p></div></section>
+      <section><h3>Säkerhetskopior</h3><p class="mut">Quizen kopieras av sig själva när ni är inne här. Lag, namn, svar och själva bild-, ljud- och videofilerna ingår inte.</p>
+        <p id="gsaved"></p><div id="gcopies"><p class="mut">Hämtar…</p></div></section>
+      <div class="gdact"><button type="button" class="gb main" data-g="shut">Stäng</button></div></div>`
+    dlg.showModal(); drawTrash(); drawCopies()
+  }
+  async function drawTrash() {
+    let html
+    try {
+      const list = await listTrash()
+      html = list.length ? `<ul class="gbl">${list.map(t => binLine(t.title, `${t.slides} ${t.slides === 1 ? 'slajd' : 'slajdar'} · försvinner om ${t.left} ${t.left === 1 ? 'dag' : 'dagar'}`, `data-g="untrash" data-id="${t.id}"`, 'Återställ')).join('')}</ul>` : '<p class="mut">Papperskorgen är tom.</p>'
+    } catch (e) { html = `<p class="err">${esc(nice(e))}</p>` }
+    if ($('gtrash')) $('gtrash').innerHTML = html
+  }
+  async function drawCopies() {
+    saved = await backup()
+    if (!$('gsaved')) return
+    $('gsaved').innerHTML = saved.error ? `<span class="err">Dagens kopia kunde inte sparas. ${esc(nice(saved.error))}</span>` : saved.at ? `<span class="gok">✓ Senast sparad ${when(saved.at)}</span>` : ''
+    let html
+    try {
+      const list = await listCopies()
+      html = list.length ? `<label for="gday">Visa quizen som de såg ut</label><select id="gday"><option value="">Välj dag…</option>${list.map(c => `<option value="${esc(c.day)}">${longDate(c.day)}</option>`).join('')}</select><div id="gcopy"></div>` : '<p class="mut">Det finns ingen kopia än.</p>'
+    } catch (e) { html = `<p class="err">${esc(nice(e))}</p>` }
+    if ($('gcopies')) $('gcopies').innerHTML = html
+  }
+  let copy = null   // den öppnade kopian: { day, quizzes }
+  async function openCopy(day) {
+    const el = $('gcopy'); copy = null; el.innerHTML = day ? '<p class="mut">Hämtar…</p>' : ''; if (!day) return
+    let html
+    try {
+      const c = await getCopy(day)
+      if ($('gday')?.value !== day) return
+      copy = { day, quizzes: c.quizzes }
+      html = `<ul class="gbl">${c.quizzes.map((z, i) => { const n = z.deck?.slides?.length || 0; return binLine(z.title, `${z.date ? `${shortDate(z.date)} · ` : ''}${n} ${n === 1 ? 'slajd' : 'slajdar'}`, `data-g="uncopy" data-n="${i}"`, 'Hämta tillbaka') }).join('')}</ul><p class="mut">Det blir ett nytt quiz, så inget ni har i dag skrivs över.</p>`
+    } catch (e) { html = `<p class="err">${esc(nice(e))}</p>` }
+    if ($('gcopy')) $('gcopy').innerHTML = html
+  }
+  async function bringBack(b, run) {
+    if (b.disabled) return
+    b.disabled = true
+    try { toast(await run()); dlg.close(); await load() } catch (e) { b.disabled = false; toast(nice(e)) }
+  }
+  dlg.addEventListener('change', e => { if (e.target.id === 'gday') openCopy(e.target.value) })
+
   // ---------- Klick, tangenter och dra och släpp ----------
   app.addEventListener('click', e => {
     if (e.target === dlg) return dlg.close()
@@ -266,6 +318,9 @@ export async function galleryView(app, user) {
     if (g === 'go') goTo(at.fid)
     if (g === 'new') askNew(cur)
     if (g === 'newf') newFolder(null)
+    if (g === 'bin') openBin()
+    if (g === 'untrash') bringBack(b, async () => { await restoreTrash(b.dataset.id); return 'Quizet är tillbaka' })
+    if (g === 'uncopy') bringBack(b, async () => { const z = copy.quizzes[+b.dataset.n], t = `${z.title.slice(0, 60)} (kopia ${shortDate(copy.day)})`; await restoreCopy(z, t); return `”${t}” är skapat` })
     if (g === 'retry') { failed = false; drawMain(); load() }
     if (g === 'more') { const r = b.getBoundingClientRect(); openMenu(r.left, r.bottom + 4, at) }
   })
@@ -301,5 +356,5 @@ export async function galleryView(app, user) {
   document.addEventListener('visibilitychange', again)
   window.addEventListener('pageshow', e => { if (e.persisted) again() })
 
-  drawMain(); await load()
+  drawMain(); await load(); backup()
 }
