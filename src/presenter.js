@@ -402,9 +402,9 @@ export async function presenterView(app, quiz, user) {
           <label class="chk"><input type="checkbox" data-loop ${it.loop ? 'checked' : ''}> Spela om och om igen</label>${it.loop && it.embed?.p === 'youtube' ? '<p class="mut">YouTube kan blinka till mellan varven. En egen fil loopar mjukast.</p>' : ''}</section>`
       if (it?.type === 'text') h += `<section><h3>Ruta bakom texten</h3>${colorPop({ key: 'fill', label: it.fill ? 'Byt färg' : 'Lägg till', of: it, fallback: '#1a0d10', open: pop === 'c-fill', stop, none: it.fill ? 'Ta bort rutan' : '', colors })}</section>`
       if (it && it.type !== 'video') h += `<section><h3>${line ? 'Linjen' : 'Kant'}</h3><div class="ro">${widthRow(it.borderW, line)}${colorPop({ key: 'border', label: 'Färg', of: it.borderW ? it : {}, open: pop === 'c-border', colors })}</div></section>`
-      h += `<section><h3>Effekter</h3>${it && !line ? slider('rot', 'Rotation', -180, 180, 1, Math.round(a.rot || 0), '°') : ''}${slider('op', 'Synlighet', 5, 100, 5, op, '%')}<label class="chk"><input type="checkbox" data-fx="shadow" ${a.shadow ? 'checked' : ''}> Skugga</label></section>`
-      // När det markerade är animerat och tidslinjen är öppen kommer animationens reglage överst
-      if (tl.layer()) h = h.replace('</h2>', `</h2>${tl.panel()}`); else h += tl.panel()
+      const ani = tl.layer()   // animerat, med tidslinjen öppen: då ligger rotation och synlighet där
+      h += `<section><h3>Effekter</h3>${it && !line && !ani ? slider('rot', 'Rotation', -180, 180, 1, Math.round(a.rot || 0), '°') : ''}${ani ? '' : slider('op', 'Synlighet', 5, 100, 5, op, '%')}<label class="chk"><input type="checkbox" data-fx="shadow" ${a.shadow ? 'checked' : ''}> Skugga</label></section>`
+      if (ani) h = h.replace('</h2>', `</h2>${tl.panel()}`); else h += tl.panel()
     }
     el.innerHTML = h
     grow(el.querySelector('[data-tx]'))
@@ -434,7 +434,7 @@ export async function presenterView(app, quiz, user) {
     ids: () => picks().filter(x => !x.lock).map(x => x.id),
     select: ids => { pick(ids.map(id => slide().items.findIndex(x => x.id === id)).filter(i => i >= 0)); pop = null },
     stage: () => $('stage').querySelector('.stage'), blocked: () => editing || !!cropping,
-    refresh: () => { drawStage(); drawTools(); drawThumb(cur) }, drawSel: () => drawSel(),
+    refresh: () => { drawStage(); drawTools(); drawThumb(cur) }, drawSel: () => drawSel(), drawStage: () => drawStage(),
     openMenu: () => { pop = 'ani'; drawTools() }, closeMenu: () => { pop = null },
     ctx: (e, html) => { closeCtx(); openCtx(e, html) }
   })
@@ -1086,10 +1086,6 @@ export async function presenterView(app, quiz, user) {
     if (e.key === 'Enter' && e.target.matches('input')) e.target.blur()
     if (e.key === 'Escape' && pop) { e.stopPropagation(); pop = null; drawTools() }
   })
-  // Animationens reglage i panelen
-  $('ipanel').addEventListener('input', e => { if (e.target.dataset.av) tl.slideTo(e.target) })
-  $('ipanel').addEventListener('contextmenu', e => { if (e.target.closest('.av')) tl.context(e) })
-  $('ipanel').addEventListener('change', e => { if (e.target.dataset.av) { e.target.blur(); tl.slideEnd() } })
   // Texten i panelen är samma text som på slajden
   let txSnap = false
   $('ipanel').addEventListener('focusin', e => { if (e.target.matches('[data-tx]')) txSnap = false })
@@ -1332,7 +1328,9 @@ export async function presenterView(app, quiz, user) {
 
   // ---------- Högerklicksmenyn ----------
   function closeCtx() { $('ctx')?.remove() }
+  let ctxAt = 0
   function openCtx(e, html) {
+    ctxAt = performance.now()
     document.body.insertAdjacentHTML('beforeend', `<div id="ctx" class="ctx" role="menu" style="left:${e.clientX}px;top:${e.clientY}px">${html}</div>`)
     // Håll menyn innanför fönstret
     const m = $('ctx'), r = m.getBoundingClientRect()
@@ -1383,7 +1381,8 @@ export async function presenterView(app, quiz, user) {
     if (['front', 'back', 'rm', 'text'].includes(a)) app.querySelector(`#tools [data-a="${a}"]`)?.click()
   })
   window.addEventListener('blur', closeCtx)
-  window.addEventListener('scroll', closeCtx, true)
+  // Rullning stänger menyn, men inte den som blev kvar precis när menyn öppnades
+  window.addEventListener('scroll', () => { if (performance.now() - ctxAt > 200) closeCtx() }, true)
 
   // ---------- Zooma i arbetsytan ----------
   // 100 % är hela slajden i sin ram (#zview). Inzoomat är ramen lika stor och slajden (#stage) större än den.
