@@ -1,5 +1,5 @@
 :root{color-scheme:light dark;--bg:light-dark(#fff,#120a0c);--ink:light-dark(#1a0d10,#f6ecee);--card:light-dark(#fff,#1d1115);--soft:light-dark(#fbeef0,#2a1419);--line:light-dark(#ecd3d8,#43262d);--mut:light-dark(#6b5458,#bba5a9);--red:#b0122e;--deep:#6e0a1d;--yel:#ffcf33;--grn:light-dark(#11734a,#5fd39b)}
-/* Temat i Kör quiz (setTheme i host.js). Måste stå här och inte sättas som stil från JavaScript: bygget skriver om light-dark() för äldre mobiler och ser bara color-scheme i CSS. */
+/* Temat i Kör quiz (setTheme i host.js) och i lagens mobiler (index.html och team.js). Måste stå här och inte sättas som stil från JavaScript: bygget skriver om light-dark() för äldre mobiler och ser bara color-scheme i CSS. */
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -9,7 +9,7 @@ header{background:var(--red);color:#fff;padding:calc(7px + env(safe-area-inset-t
 .brand{font-weight:800;font-size:17px;display:flex;align-items:center;gap:7px;letter-spacing:.2px}.brand img{border-radius:5px;box-shadow:0 0 0 1.5px #fff6}.brand span{color:var(--yel)}
 main{max-width:480px;margin:0 auto;padding:20px 16px 40px}
 h1{font-size:30px;line-height:1.1;margin:0 0 8px}
-.kick{font-size:14px;font-weight:700;color:var(--red);margin:0 0 6px}
+.kick{font-size:14px;font-weight:700;color:light-dark(#b0122e,#ff8a9a);margin:0 0 6px}
 label{display:block;font-size:14px;color:var(--mut);margin:12px 0 4px}
 input{font:inherit;font-size:16px;width:100%;min-height:48px;padding:10px 12px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
 button{font:inherit;cursor:pointer;border:0;border-radius:12px;min-height:48px;padding:10px 18px;font-weight:700}
@@ -789,7 +789,7 @@ body.kor.testmode{box-shadow:inset 0 0 0 6px #ff8a00}
 .brainform .pri{width:auto;margin:0;flex:none;padding:10px 16px}
 .brainform[hidden]{display:none}
 .bcount{font-size:13px;color:var(--mut);margin:2px 0 4px;min-height:1em}
-.bcount.full{color:var(--red);font-weight:700}
+.bcount.full{color:light-dark(#b0122e,#ff8a9a);font-weight:700}
 .brainlist{list-style:none;margin:6px 0;padding:0;display:flex;flex-direction:column;gap:5px}
 .brainlist li{display:flex;align-items:center;gap:8px;background:var(--soft);border:2px solid var(--line);border-radius:12px;padding:4px 10px;min-height:44px;animation:pop .3s cubic-bezier(.2,1.6,.4,1) both}
 .brainlist li.mine{border-color:var(--yel)}
