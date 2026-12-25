@@ -19,6 +19,7 @@
 // Allt på en slajd kan också ha rot (grader), op (synlighet i procent), shadow, lock (låst i redigeraren) och group.
 // x, y, w och h är procent av bildens bredd och höjd. size är procent av bredden,
 // så texten blir lika stor i förhållande till bilden på en mobil som på projektorn.
+import { canBet } from './bet.js'
 import { stripNo, isSolo, soloTitle } from './numbers.js'
 import { esc } from './ui.js'
 import { FMT, hasRuns, retext } from './richtext.js'
@@ -173,6 +174,7 @@ export const QTYPES = [
   ['pin', '📍', 'Fäst svar', 'Laget sätter en nål på en bild, t.ex. en karta'],
   ['brain', '💡', 'Kasta in', 'Laget kastar in hur många förslag som helst, t.ex. artisterna i kakafonin. En poäng per träff'],
   ['buzz', '⚡', 'Snabbhet', 'Snabbast vinner: kaptenen drar i spaken när ni släpper den. Ropa ut eller skriv först'],
+  ['bet', '💰', 'Satsa', 'Laget ser bara kategorin och satsar poäng innan frågan visas. Fel svar drar av insatsen'],
   ['trap', '🪜', 'Trappan', 'Ledtrådarna kommer en i taget och poängen faller för varje steg. Laget väljer själv när det låser'],
   ['live', '🎤', 'Live', 'Karaoke och andra lekar på scenen: ni skriver frågan på plats och kan ge bonus till laget som var uppe']]
 export const ORD_MAX = 10, BRAIN_MAX = 50
@@ -202,7 +204,12 @@ export function segFix(q) {
   return q
 }
 // En fråga i presentationen -> som den sparas i quizet (och som lagen ser den)
+// Satsa är ett tillägg på fritext och flerval: { cat, max }
 export function deckToQuiz(q) {
+  const z = plainToQuiz(q)
+  return q.bet && canBet(q.kind) ? { ...z, bet: { cat: String(q.bet.cat || '').trim(), max: Math.round(Number(String(q.bet.max ?? '').replace(',', '.'))) || 0 } } : z
+}
+function plainToQuiz(q) {
   if (q.kind === 'seg') {
     segFix(q)
     return { kind: 'text', label: q.label, options: [], facit: q.facit.flat(),
@@ -381,6 +388,7 @@ export function slidesFromQuiz(rounds) {
             facit: Array.from({ length: q.layout.rows }, (_, r) => q.facit.slice(r * nc, r * nc + nc)) })
         : q.kind === 'mc' ? { kind: deckQ(q), label, fields: [], facit: q.facit, options: [...q.options] }
         : { kind: 'text', label, fields: [...q.fields], facit: [...q.facit], options: [] }
+      if (q.bet && canBet(s.q.kind)) s.q.bet = { cat: q.bet.cat, max: q.bet.max }
       if (solo && out.some(x => x.kind === 'round')) s.solo = true
       setKind(s, 'question'); out.push(s)
     })

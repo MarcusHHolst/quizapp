@@ -6,6 +6,7 @@ import { numberQuestions, revealedQuestion, findRevealed, stripNo } from './numb
 import { fx, linesTxt, isOrd, isSld, isPin, isBrain, isBuzz, isPair, brainBonus, norm, sldFmt } from './grade.js'
 import { isMulti, ballot, multiTally, listTxt, chipsHTML, hasPics } from './mc.js'
 import { answerHTML, fullPoints } from './facit.js'
+import { isBetting, betTally, betDelta, betPickHTML, stakeTxt, fetchBets, EMPTY_BET } from './bet.js'
 import { isTrap, fetchTrap, listenTrap, trapView, trapCard, trapPts, trapFull, fillTrap } from './trap.js'
 import { fetchBuzz, listenBuzz, buzzInfo, fmtMs } from './buzz.js'
 import { showSlideIn, liveSlide, slideExtra } from './slides.js'
@@ -446,19 +447,25 @@ function teamView(app, me, user) {
     const show = r.status === 'open' ? [r] : S.rounds.filter(x => x.status === 'closed')
     const [{ data: all }, { data: qs }] = await Promise.all([
       sb.rpc('question_slots', { p_quiz: S.team.quiz_id }),
-      sb.from('questions').select('id, round_id, position, kind, label, fields, options, layout, live, revealed_at').in('round_id', show.map(x => x.id))
+      sb.from('questions').select('id, round_id, position, kind, label, fields, options, layout, live, bet, revealed_at').in('round_id', show.map(x => x.id))
     ])
+    // Frågor som lagen satsar på går inte att läsa än. Då får mobilen bara kategorin och taket.
+    const hid = r.status === 'open' && (all || []).some(x => x.round_id === r.id && !(qs || []).some(q => q.id === x.id)) ? await fetchBets(S.team.quiz_id) || [] : []
+    for (const x of hid) if (x.round_id === r.id && qs && !qs.some(q => q.id === x.id)) qs.push({ id: x.id, round_id: x.round_id, position: x.position, kind: 'text', label: x.cat, fields: [], options: [], bet: { cat: x.cat, max: x.max } })
     const nrs = Object.fromEntries(numberQuestions(S.rounds, all || []).map(q => [q.id, q.nr]))
     S.questions = (qs || []).map(q => ({ ...q, nr: nrs[q.id] })).sort((a, b) => a.nr - b.nr)
     // Har quizet nollställts är frågan inte avslöjad längre. Då glömmer mobilen facit den sparat.
     S.questions.forEach(q => { if (!q.revealed_at) delete revealed[q.id] })
     const ids = S.questions.map(q => q.id)
     if (!ids.length) return
-    const [a, v, p] = await Promise.all([
+    const [a, v, p, b, s] = await Promise.all([
       sb.from('answers').select('*').eq('team_id', me.team_id).in('question_id', ids),
       sb.from('votes').select('*').eq('team_id', me.team_id).in('question_id', ids),
-      sb.from('proposals').select('*').eq('team_id', me.team_id).in('question_id', ids)
+      sb.from('proposals').select('*').eq('team_id', me.team_id).in('question_id', ids),
+      ...(S.questions.some(q => q.bet) ? ['bets', 'stakes'].map(t => sb.from(t).select('*').eq('team_id', me.team_id).in('question_id', ids)) : [])
     ])
+    if (!b || b.data) S.bets = b?.data || []
+    if (!s || s.data) S.stakes = s?.data || []
     S.props = p.data || []
     S.answers = {}; (a.data || []).forEach(x => { S.answers[x.question_id] = x })
     S.votes = v.data || []
@@ -561,7 +568,7 @@ function teamView(app, me, user) {
       ${S.members.length > 5 ? `<span class="dsum">${done.length ? `✓ ${done.length} av ${S.members.length}` : `${S.members.length} pers`}</span>` : `<span class="dots">${S.members.map(m => `<i class="${done.includes(m.id) ? 'ok' : ''}${isOn(m) ? '' : ' off'}" title="${esc(m.name)}">${done.includes(m.id) ? '✓' : esc([...m.name.trim()][0]?.toUpperCase() || '?')}</i>`).join('')}</span>`}${S.members.length < S.max ? `<span class="inv" title="Visa lagets QR-kod">${QRICON}</span>` : ''}`)
   }
   // Vilka som är klara med en fråga: har godkänt, eller har röstat
-  const doneIds = q => q.kind === 'mc' || isSld(q) || isPin(q) ? S.votes.filter(v => v.question_id === q.id).map(v => v.member_id) : S.answers[q.id]?.approved_by || []
+  const doneIds = q => isBetting(q) ? betsOf(q).map(v => v.member_id) : q.kind === 'mc' || isSld(q) || isPin(q) ? S.votes.filter(v => v.question_id === q.id).map(v => v.member_id) : S.answers[q.id]?.approved_by || []
   const names = ids => { const a = ids.map(id => id === me.member_id ? 'dig' : esc(nameOf(id))); return a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} och ${a.at(-1)}` }
   // "Väntar på Ali och Simone": vilka som är kvar säger mer än hur många som är klara
   function waitText(ids, verb = 'godkänt') {
@@ -726,7 +733,7 @@ function teamView(app, me, user) {
     if (S.want && !S.questions.some(q => q.id === S.want)) S.want = null
     const w = S.questions.find(q => q.id === S.want), nb = $('newq')
     nb.hidden = !w; if (w) { nb.dataset.f = w.id; nb.textContent = `Fråga ${w.nr} är uppe nu. Gå dit` }
-    const state = q => isIdle(q) ? 'På scenen' : S.answers[q.id]?.locked_at ? '✓ Låst' : isBuzz(q) && q.layout.buzz.mode !== 'write' ? '⚡ Spaken'
+    const state = q => isIdle(q) ? 'På scenen' : isBetting(q) ? 'Satsa poäng' : S.answers[q.id]?.locked_at ? '✓ Låst' : isBuzz(q) && q.layout.buzz.mode !== 'write' ? '⚡ Spaken'
       : hasAnswer(q) ? 'Påbörjad' : 'Inget svar än'
     put($('more'), S.questions.length < 2 ? '' : `<h2>Fler frågor i rundan</h2>${S.questions.filter(q => q.id !== S.focus).map(q => `<button class="qrow" data-f="${q.id}">
       <b>${q.nr}</b><span>${waits(q) === 'q' ? 'Frågan kommer strax' : esc(stripNo(q.label))}<small>${state(q)}</small></span></button>`).join('')}`)
@@ -739,6 +746,7 @@ function teamView(app, me, user) {
     const r = current(), q = r?.status === 'open' ? focusQ() : null
     if (!r) return true
     if (!q || isIdle(q) || S.answers[q.id]?.locked_at && !isBuzz(q)) return true
+    if (isBetting(q)) return false
     if (isBuzz(q)) { const B = buzzInfo(S.buzz, q.id); return !!B.right || B.queue.some(x => x.team_id === me.team_id) }
     if (q.kind === 'mc') { const x = mcResult(q); return !!x.ans && !x.open && active().every(m => x.vs.some(v => v.member_id === m.id)) }
     return false
@@ -753,6 +761,27 @@ function teamView(app, me, user) {
     }
     card.outerHTML = buildCard(q); showFocus()
     if (!isIdle(q)) { $(`c-${q.id}`).classList.add('livenew'); vibb(); if (S.focus !== q.id) S.want = q.id }
+  }
+
+  // Satsa: när värdarna visar frågan byts kortet med insatserna ut mot själva frågan
+  function betCard(q) {
+    const card = $(`c-${q.id}`); if (!q.bet || !card || card.classList.contains('betwait') === isBetting(q)) return
+    card.outerHTML = buildCard(q); showFocus()
+    if (!isBetting(q)) { $(`c-${q.id}`).classList.add('livenew'); vibb(); if (S.focus !== q.id && q === slideQ()) S.want = q.id }
+  }
+  const betsOf = q => (S.bets || []).filter(v => v.question_id === q.id)
+  const stakeOf = q => (S.stakes || []).find(x => x.question_id === q.id && x.locked_at)
+  function updateBet(q, st, bt, isCap) {
+    const vs = betsOf(q), mine = vs.find(v => v.member_id === me.member_id)?.stake, lock = stakeOf(q), t = betTally(vs, captainId(), active()[1]?.id), p = n => n ? `${n} p` : 'avstå'
+    put($(`o-${q.id}`), betPickHTML(q, { votes: vs, mine, locked: lock?.stake, lead: lock ? null : t.stake, nameOf }))
+    if (lock) {
+      put(st, `<span class="lockd">✓ ${lock.stake ? `Insatsen är låst på ${lock.stake} p` : 'Ni avstår'} (${esc(lock.reason)})</span>Frågan kommer strax.`)
+      put(bt, isCap ? `<button class="undo" data-act="betopen" data-q="${q.id}">Lås upp</button>` : ''); return
+    }
+    if (t.stake == null) { put(st, EMPTY_BET); put(bt, ''); return }
+    const how = t.tied.length ? `Det står lika. ${t.by === captainId() ? `Kaptenens röst avgör. ` : `Kaptenen ${esc(nameOf(captainId()))} kan avgöra. `}` : ''
+    put(st, `<span class="lockd">Lagets insats just nu: ${p(t.stake)}</span>${how}${waitText(vs.map(v => v.member_id), 'satsat')}`)
+    put(bt, isCap && mine != null ? `<button class="veto" data-act="betveto" data-q="${q.id}" data-n="${mine}">Veto: ${mine ? `lås på ${mine} p` : 'vi avstår'}</button>` : '')
   }
 
   // När flera kan vara rätt trycker man ofta flera gånger på raken. Den egna markeringen här gäller därför tills
@@ -827,7 +856,7 @@ function teamView(app, me, user) {
   }
   // Kommer frågan eller alternativen fram i ett senare delmoment väntar kortet också. Har laget redan svarat döljs inget.
   const waits = q => {
-    const d = S.display; if (!q || q !== slideQ() || isIdle(q) || hasAnswer(q) || S.answers[q.id]?.locked_at) return ''
+    const d = S.display; if (!q || q !== slideQ() || isIdle(q) || isBetting(q) || hasAnswer(q) || S.answers[q.id]?.locked_at) return ''
     return !bindSeen(d.slide, 'label', stepNow()) ? 'q' : (q.kind === 'mc' || isPair(q)) && !bindSeen(d.slide, 'options', stepNow()) ? 'o' : ''
   }
   function hush(q) {
@@ -864,7 +893,7 @@ function teamView(app, me, user) {
     const r = current()
     if (r?.status === 'open') { followSlide(); flood('') }
     drawSlide()
-    if (r?.status === 'open') { S.questions.forEach(q => { liveCard(q); updateCard(q); hush(q) }); drawMore() }
+    if (r?.status === 'open') { S.questions.forEach(q => { liveCard(q); betCard(q); updateCard(q); hush(q) }); drawMore() }
     else if (r) drawClosed(r)
     drawBar()
     S.rx?.set(S.reactOn && reactOk())
@@ -906,15 +935,16 @@ function teamView(app, me, user) {
       const q = findRevealed(S.questions, d), row = (d.rows || []).find(x => x.team === S.team.name)
       const max = fullPoints(d, row?.final), pts = row?.points == null ? null : Number(row.points)
       if (q && pts != null) {
-        revealed[q.id] = { points: pts, max, final: row.final, marks: row.marks, d: { kind: d.kind, fields: d.fields, layout: d.layout, facit: d.facit, options: d.options } }
+        revealed[q.id] = { points: pts, max, stake: row.stake, final: row.final, marks: row.marks, d: { kind: d.kind, fields: d.fields, layout: d.layout, facit: d.facit, options: d.options } }
         try { localStorage.setItem(`avslojat-${me.team_id}`, JSON.stringify(revealed)) } catch {}
       }
       color = pts == null ? '' : pts >= max ? 'right' : pts > 0 ? 'half' : 'wrong'
       const say = pts == null ? 'Värdarna rättar fortfarande' : pts <= 0 ? 'Inte den här gången' : pts < max ? 'Delvis rätt'
         : isBrain(d) && pts >= max + brainBonus(d.layout) && brainBonus(d.layout) > 0 ? '🎉 Jackpot! Alla rätt' : isTrap(d) ? 'Rätt!' : 'Helt rätt!'
+      const extra = d.bet ? betDelta(row?.stake, pts, max) : 0, sum = pts == null ? null : pts + extra
       key = `reveal:${q?.id || d.label}:${pts}:${(row?.marks || []).join()}`
       top = `<section class="rev"><p class="mut">${esc(q ? qlabel(q) : d.label)}</p>
-        ${pts == null ? '' : `<p class="big">${pts > 0 ? '+' : ''}${fx(pts)}<small> p</small></p>`}<p class="say">${say}</p>
+        ${pts == null ? '' : `<p class="big">${sum > 0 ? '+' : ''}${fx(sum)}<small> p</small></p>`}<p class="say">${say}</p>${d.bet && pts != null ? `<p>${row.stake ? `Ni satsade ${row.stake} p.${extra ? '' : ' Halvt rätt, så insatsen är kvar.'}` : 'Ni avstod från att satsa.'}</p>` : ''}
         <div class="revans">${answerHTML(d, row?.final, pts, row?.marks)}</div></section>`
     } else if (['status', 'grading'].includes(mode) || (mode === 'slide' && d.slide?.kind === 'question')) {
       list = 'open'
@@ -950,7 +980,7 @@ function teamView(app, me, user) {
     else { const res = mcResult(q), a = S.answers[q.id], v = a?.locked_at ? isMulti(q) ? a.vals : a.vals?.[0] : res.ans; if (v?.length) { txt = listTxt(v); if (hasPics(q)) pics = chipsHTML(q, [v].flat()) } }
     const rv = revealed[q.id]
     const cls = !rv ? '' : rv.points >= rv.max ? ' c-right' : rv.points > 0 ? ' c-half' : ' c-wrong'
-    return `<div class="card${cls}"><div class="ql">${esc(qlabel(q))}</div>${rv?.d ? answerHTML(rv.d, rv.final, rv.points, rv.marks, true) : pics || `<div>${esc(txt)}</div>`}${rv ? `<div class="cpts">${fx(rv.points)} p</div>` : ''}</div>`
+    return `<div class="card${cls}"><div class="ql">${esc(qlabel(q))}</div>${rv?.d ? answerHTML(rv.d, rv.final, rv.points, rv.marks, true) : pics || `<div>${esc(txt)}</div>`}${q.bet?.shown ? `<div class="mut">${stakeTxt(stakeOf(q)?.stake)}</div>` : ''}${rv ? `<div class="cpts">${fx(rv.points + betDelta(rv.stake, rv.points, rv.max))} p</div>` : ''}</div>`
   }
 
   // Kaptenens veto låser direkt, men går att ångra i några sekunder
@@ -970,6 +1000,8 @@ function teamView(app, me, user) {
     if (q.id === S.focus) drawBar()
     drawTimer(q)
     const isCap = captainId() === me.member_id
+    if (isBetting(q)) { if ($(`c-${q.id}`).classList.contains('betwait')) updateBet(q, st, bt, isCap); return }
+    if (q.bet && $(`bn-${q.id}`)) { const n = stakeOf(q)?.stake; put($(`bn-${q.id}`), n ? `Ni har satsat <b>${n} p</b>` : 'Ni avstod från att satsa') }
     const a = S.answers[q.id] || { vals: [], approved_by: [], locked_at: null }
     if (isBuzz(q)) {
       drawLever(q, a, isCap)
@@ -1445,6 +1477,13 @@ function teamView(app, me, user) {
         updateCard(q)
         await call('cast_vote', { p_question: qid, p_choice: choice })
       }
+      if (b.dataset.act === 'bet') {
+        const n = +b.dataset.n   // syns direkt, databasen hinner ikapp
+        S.bets = [...(S.bets || []).filter(v => !(v.question_id === qid && v.member_id === me.member_id)), { question_id: qid, member_id: me.member_id, stake: n, voted_at: new Date().toISOString() }]
+        updateAll(); await call('bet_vote', { p_question: qid, p_stake: n })
+      }
+      if (b.dataset.act === 'betveto') { vibb(); await call('bet_veto', { p_question: qid, p_stake: +b.dataset.n }) }
+      if (b.dataset.act === 'betopen') await call('bet_veto', { p_question: qid, p_stake: null })
       if (b.dataset.act === 'pick') await call('captain_pick', { p_question: qid, p_choice: q.options[+b.dataset.i] })
     } catch {}
     b.disabled = false
@@ -1511,6 +1550,14 @@ function teamView(app, me, user) {
         S.props = S.props.filter(x => !(x.question_id === row.question_id && x.member_id === row.member_id))
         if (p.eventType !== 'DELETE') S.props.push(p.new)
         updateAll()
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'bets', filter: `team_id=eq.${me.team_id}` }, p => {
+        if (!p.new?.question_id) return
+        S.bets = [...(S.bets || []).filter(v => !(v.question_id === p.new.question_id && v.member_id === p.new.member_id)), p.new]; updateAll()
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'stakes', filter: `team_id=eq.${me.team_id}` }, p => {
+        if (!p.new?.question_id) return
+        S.stakes = [...(S.stakes || []).filter(x => x.question_id !== p.new.question_id), p.new]; updateAll()
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'quizzes', filter: `id=eq.${S.team.quiz_id}` }, async p => {
         if (p.new && 'reactions_on' in p.new) S.reactOn = p.new.reactions_on !== false
