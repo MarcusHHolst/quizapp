@@ -4,7 +4,6 @@ body.team{--cta:#ffcf33;--oncta:#1a0d10}
 body.team main{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
 body.team header{display:none}
 body.team:not(.game) main{padding-top:calc(20px + env(safe-area-inset-top))}
-body.team .kick{color:light-dark(#b0122e,#ff8a9a)}
 body.team main>:not(#play){flex:none}
 body.team main .pri{background:var(--cta,#ffcf33);color:var(--oncta,#1a0d10)}
 
@@ -36,6 +35,7 @@ body.game .crewin{--ink:light-dark(#1a0d10,#f6ecee);--card:light-dark(#fff,#1d11
 body.game #kick{display:none}
 body.game #crewclose{display:block}
 body.game #crewx .link{display:block}
+body.team #tema,body.game #crewx #tema{display:flex;align-items:center;gap:8px;color:var(--ink)}
 body.game #crewx .link[hidden]{display:none}
 body.game .conn{top:58px}
 

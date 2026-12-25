@@ -85,6 +85,12 @@ const QRICON = '<svg class="qri" viewBox="0 0 20 20" width="20" height="20" aria
 const PICICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M9 21h6"/><path class="slash" d="M3 21L21 2"/></svg>'
 // Var och en kan släcka storbildens bild på sin egen telefon. Valet gäller samma kväll, sedan är bilden tänd igen.
 const PICOFF = 'quizahoy-bild-av'
+// Ljust eller mörkt läge på den egna telefonen. Mörkt från början (sätts i index.html), valet sparas i telefonen.
+const TEMA = 'lag-tema'
+const isDark = () => document.documentElement.dataset.theme !== 'light'
+const temaLabel = () => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${isDark()
+  ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'
+  : '<path d="M20 14A8 8 0 1110 4a7 7 0 0010 10z"/>'}</svg>${isDark() ? 'Byt till ljust läge' : 'Byt till mörkt läge'}`
 const picIsOff = () => { try { return Date.now() - Number(localStorage.getItem(PICOFF)) < 12 * 3600e3 } catch { return false } }
 
 // ---------- Skapa lag ----------
@@ -273,7 +279,8 @@ function teamView(app, me, user) {
     <div id="slide"></div>
     <button id="newq" hidden></button>
     <div id="play"></div>
-    <div id="tail"><button class="link" id="instlink" hidden>📲 Lägg Quizahoy på hemskärmen</button>
+    <div id="tail"><button class="link" id="tema">${temaLabel()}</button>
+    <button class="link" id="instlink" hidden>📲 Lägg Quizahoy på hemskärmen</button>
     <button class="link" id="home">Fel lag? Till startsidan</button>
     <button class="link" id="reset" hidden>🧪 Börja om på den här telefonen</button></div>`
   const $ = id => document.getElementById(id)
@@ -292,7 +299,7 @@ function teamView(app, me, user) {
     if (document.body.classList.contains('game') === on) return
     document.body.classList.toggle('game', on); crewOpen(false); edge()
     const to = $(on ? 'crewx' : 'tail')
-    ;['instlink', 'home', 'reset'].forEach(id => to.append($(id)))
+    ;['tema', 'instlink', 'home', 'reset'].forEach(id => to.append($(id)))
     // Under quizet ligger frågan om att gå med ovanpå lagraden, så att inget på sidan flyttar sig medan någon svarar
     on ? $('bar').append($('ask')) : $('bar').after($('ask'))
   }
@@ -304,6 +311,12 @@ function teamView(app, me, user) {
     drawSlide()
     if (picOff) toast('Bilden är släckt hos dig')
   }
+  $('tema').onclick = () => {
+    const t = isDark() ? 'light' : 'dark'
+    document.documentElement.dataset.theme = t
+    try { localStorage.setItem(TEMA, t) } catch {}
+    $('tema').innerHTML = temaLabel(); edge()
+  }
   $('crewclose').onclick = () => { crewOpen(false); $('barb').focus() }
   $('crew').addEventListener('click', e => { if (e.target === $('crew')) crewOpen(false) })
   addEventListener('keydown', e => { if (e.key === 'Escape') $('crew')?.classList.contains('open') && crewOpen(false) })
@@ -311,7 +324,7 @@ function teamView(app, me, user) {
   function edge(reset) {
     const m = document.querySelector('meta[name=theme-color]'); if (!m) return
     const b = document.body.classList, k = Object.keys(EDGE).find(k => b.contains(`f-${k}`))
-    const c = reset ? '#b0122e' : k ? EDGE[k] : matchMedia('(prefers-color-scheme: dark)').matches ? (b.contains('game') ? '#1d1115' : '#120a0c') : '#ffffff'
+    const c = reset ? '#b0122e' : k ? EDGE[k] : isDark() ? (b.contains('game') ? '#1d1115' : '#120a0c') : '#ffffff'
     if (m.content !== c) m.content = c
   }
   // Hela skärmen i en färg: right, half, wrong, gold eller '' (ingen)
