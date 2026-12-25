@@ -48,6 +48,8 @@ Den som trycker på ett lag i listan ber om att få gå med, och kaptenen eller 
 
 Kör 041 innan appen publiceras och `042_vem_far_lasa.sql` först när den är ute. 042 bestämmer vilka kolumner och frågor appen får läsa direkt. En ny kolumn i `teams` eller `members` behöver därför en egen `grant select (kolumn)`.
 
+Kör 046 innan appen publiceras. Den styr vem som får gå med i de privata livekanalerna (`may_join`) och rensar deltagarnas namn och svar 30 dagar efter quizet (`people_purge`, startas av `api/vaken.js`). Texten för deltagarna finns i `src/uppgifter.js`. Ändras vad som sparas ska båda uppdateras.
+
 ## Trappan
 
 Ledtrådarna kommer en i taget och poängen faller för varje steg: med fem ledtrådar 5, 4, 3, 2, 1. Ledtrådarna är text, en bild som blir skarpare eller en låt som spelas längre. Laget väljer själv när det låser, och när nästa ledtråd har visats går låset inte att ångra. Fel svar ger 0, aldrig minus. Storbilden visar lagens flaggor på steget där de låste. I Kör quiz visar den gula knappen (eller högerpilen) nästa ledtråd, och har frågan en timer startar den först efter den sista. Ledtrådar som inte har visats lämnar aldrig databasen, och de suddiga bilderna är egna små filer så att den skarpa inte går att läsa i förväg. Koden finns i `src/trap.js` och databasdelen i `supabase/migrations/043_trappan.sql`. Den måste köras innan koden publiceras.

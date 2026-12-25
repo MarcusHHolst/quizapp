@@ -2,29 +2,31 @@
 // direkt till storbildsfönstret med WebRTC, samma teknik som i videosamtal. Inget ljud.
 // Kör quiz tar emot en egen, mindre kopia, så att värdarna ser livebilden innan den visas på storbilden.
 // Supabase Realtime används bara för att telefonen och mottagarna ska hitta varandra.
-// Koden i QR:en (token) finns bara hos värddatorn, så ingen annan kan skicka bild till storbilden.
+// Koden i QR:en (token) finns bara hos värddatorn och är en del av kanalens namn. Den som inte har skannat
+// hittar därför inte kanalen, och kan varken lyssna eller skicka bild till storbilden.
 import { sb } from './supabase.js'
 import { keepAwake } from './screen.js'
 
 const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] }
 const rid = () => Math.random().toString(36).slice(2, 10)
 
+const tokenKey = quizId => `kamerakod-${quizId}`
 // Värddatorns hemliga kod för kameran i ett quiz (storbilden i samma webbläsare läser samma)
 export function camToken(quizId) {
-  const k = `kamera-${quizId}`
+  const k = tokenKey(quizId)
   let t = localStorage.getItem(k)
-  if (!t) { t = rid() + rid(); localStorage.setItem(k, t) }
+  if (!t) { t = crypto.randomUUID().replaceAll('-', ''); localStorage.setItem(k, t) }
   return t
 }
 // En kopplad platta får koden från datorn, så att båda talar med samma telefon och storbild
-export const setCamToken = (quizId, t) => localStorage.setItem(`kamera-${quizId}`, t)
+export const setCamToken = (quizId, t) => localStorage.setItem(tokenKey(quizId), t)
 
 function signal(quizId, token, onMsg) {
-  const ch = sb.channel(`kamera-${quizId}`, { config: { broadcast: { self: false } } })
+  const ch = sb.channel(`kamera-${quizId}-${token}`, { config: { broadcast: { self: false } } })
   let ready = false; const queue = []
-  ch.on('broadcast', { event: 'cam' }, ({ payload }) => { if (payload?.token === token) onMsg(payload) })
+  ch.on('broadcast', { event: 'cam' }, ({ payload }) => { if (payload) onMsg(payload) })
   ch.subscribe(s => { if (s === 'SUBSCRIBED') { ready = true; queue.splice(0).forEach(send); onMsg({ type: '_joined' }) } })
-  const send = m => ready ? ch.send({ type: 'broadcast', event: 'cam', payload: { ...m, token } }) : queue.push(m)
+  const send = m => ready ? ch.send({ type: 'broadcast', event: 'cam', payload: m }) : queue.push(m)
   return { send, close: () => { try { sb.removeChannel?.(ch) } catch {} } }
 }
 

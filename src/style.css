@@ -4,6 +4,9 @@
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
+/* Rubik ligger hos oss, så att mobilerna inte behöver hämta det från Google (licens: src/typsnitt/LICENSE) */
+@font-face{font-family:Rubik;font-weight:300 900;font-display:swap;src:url(./typsnitt/rubik-latin-ext.woff2) format("woff2");unicode-range:U+100-130,U+132-151,U+154-161,U+164-17F,U+192,U+1FC-1FF,U+218-21B,U+237,U+2C7,U+2DD,U+1E80-1E85,U+1E9E,U+1EF2-1EF3,U+2020,U+20AA,U+20AE,U+20B4,U+20B8-20B9,U+20BD}
+@font-face{font-family:Rubik;font-weight:300 900;font-display:swap;src:url(./typsnitt/rubik-latin.woff2) format("woff2");unicode-range:U+20-7E,U+A0-FF,U+131,U+152-153,U+2BC,U+2C6,U+2DA,U+2DC,U+300-301,U+303-304,U+308,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2039-203A,U+2044,U+20AC,U+2122,U+2212,U+2215}
 body{background:var(--bg);color:var(--ink);font:17px/1.5 Rubik,system-ui,sans-serif}
 header{background:var(--red);color:#fff;padding:calc(7px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 7px max(16px,env(safe-area-inset-left))}
 .brand{font-weight:800;font-size:17px;display:flex;align-items:center;gap:7px;letter-spacing:.2px}.brand img{border-radius:5px;box-shadow:0 0 0 1.5px #fff6}.brand span{color:var(--yel)}
@@ -673,6 +676,7 @@ body.kor main{max-width:1680px}
 .flagcard.hoisted{text-align:center;border:2px solid var(--yel)}
 .flagcard.hoisted p{margin:4px 0}
 .mut.small{font-size:13px}
+.nameinfo{margin-top:6px}
 /* Värdvyn: vilka lag som är redo, och reaktionernas av/på-knapp */
 .tchips span.ready{border-color:var(--grn)}
 .tchips .rdy{color:var(--grn);font-weight:700}

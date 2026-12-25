@@ -7,6 +7,13 @@ const key = import.meta.env.VITE_SUPABASE_KEY
 export const configured = Boolean(url && key)
 export const sb = configured ? createClient(url, key) : null
 
+// Gå med i en privat kanal (private: true). Servern kollar vem man är, så inloggningen måste skickas med från början.
+// Vem som får gå med vart står i funktionen may_join i databasen.
+export async function joinPrivate(ch, onStatus) {
+  try { await sb.realtime.setAuth() } catch {}
+  if (sb.getChannels().includes(ch)) ch.subscribe(onStatus)   // inte om kanalen hann stängas under tiden
+}
+
 // Varje telefon får ett anonymt konto första gången. Det sparas i webbläsaren,
 // så samma telefon känns igen om sidan laddas om eller skärmen låses.
 export async function ensurePlayer() {
