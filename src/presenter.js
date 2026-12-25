@@ -66,6 +66,7 @@ export async function presenterView(app, quiz, user) {
       <aside class="eside" aria-label="Slajderna"><div class="thumbs" id="thumbs"></div><div id="slacts"></div></aside>
       <section class="emid" aria-label="Slajden"><div class="eshow"><div class="fit"><div class="ed-stage" id="stage"></div></div><div class="phone" id="phone" hidden></div></div>
         <div id="tlsize" class="hgrip" role="separator" aria-orientation="horizontal" aria-controls="tl" aria-label="Höjd på tidslinjen" tabindex="0" title="Dra för att ändra höjden. Dubbelklicka för att återställa." hidden></div>
+        <button id="tlrow" class="tlrow" data-a="t-row" aria-controls="tl" hidden></button>
         <section id="tl" class="tl" aria-label="Tidslinjen" hidden></section>
         <div id="nsize" class="hgrip" role="separator" aria-orientation="horizontal" aria-controls="notes" aria-label="Höjd på anteckningarna" tabindex="0" title="Dra för att ändra höjden. Dubbelklicka för att återställa."></div>
         <textarea id="notes" rows="1" placeholder="Anteckningar till er, syns i Kör quiz" aria-label="Anteckningar till värden"></textarea></section>
@@ -428,7 +429,7 @@ export async function presenterView(app, quiz, user) {
 
   // ---------- Tidslinjen (src/timeline.js) ----------
   const tl = createTimeline({
-    root: $('tl'), grip: $('tlsize'), list: $('alist'), slide, toast, snap, changed,
+    root: $('tl'), grip: $('tlsize'), row: $('tlrow'), list: $('alist'), slide, toast, snap, changed,
     ids: () => picks().filter(x => !x.lock).map(x => x.id),
     select: ids => { pick(ids.map(id => slide().items.findIndex(x => x.id === id)).filter(i => i >= 0)); pop = null },
     stage: () => $('stage').querySelector('.stage'), blocked: () => editing || !!cropping,
@@ -1306,14 +1307,20 @@ export async function presenterView(app, quiz, user) {
     addCopies(Array.isArray(c) ? c : [c])
     return true
   }
-  document.addEventListener('copy', e => { if (typing() || !sels.length) return; e.preventDefault(); e.clipboardData.setData('text/plain', copyItem(false)); toast('Kopierat') })
-  document.addEventListener('cut', e => { if (typing() || !sels.length) return; e.preventDefault(); e.clipboardData.setData('text/plain', copyItem(true)) })
+  // Har man senast klickat i tidslinjen gäller tangenterna keyframes (src/timeline.js)
+  const keysClip = (e, cut) => { if (typing() || !tl.active) return false; e.preventDefault(); const text = tl.copy(cut); if (text) e.clipboardData.setData('text/plain', text); return true }
+  // Från menyn finns ingen händelse att lägga markören i
+  const markClip = text => { if (text) navigator.clipboard?.writeText(text).catch(() => {}) }
+  document.addEventListener('copy', e => { if (keysClip(e, false) || typing() || !sels.length) return; e.preventDefault(); e.clipboardData.setData('text/plain', copyItem(false)); toast('Kopierat') })
+  document.addEventListener('cut', e => { if (keysClip(e, true) || typing() || !sels.length) return; e.preventDefault(); e.clipboardData.setData('text/plain', copyItem(true)) })
   document.addEventListener('paste', e => {
     if (typing() || !slide()) return
     const file = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'))
     const text = e.clipboardData?.getData('text/plain') || '', html = e.clipboardData?.getData('text/html') || ''
     e.preventDefault()
     if (file) return dropFiles([file])                            // en bild man kopierat, t.ex. ett skivomslag
+    if (tl.owns(text)) return tl.paste()                        // keyframes från tidslinjen
+    if (text.startsWith(MARK) && tl.active) return toast('Du har kopierat något på slajden. Klicka på slajden för att klistra in det där.')
     if (text.startsWith(MARK)) return pasteItem()               // något man kopierat här i appen
     const src = html.match(/<img[^>]+src="([^"]+)"/i)?.[1]
     if (src) return imageFromWeb(src.replace(/&amp;/g, '&'))    // en bild kopierad från en webbsida
@@ -1361,8 +1368,8 @@ export async function presenterView(app, quiz, user) {
     if (a.startsWith('t-')) return tl.act(a.slice(2), b.dataset.v, b)
     if (a === 'gline') return edit(() => { deck.gradeAfter = b.dataset.v })
     if (a === 'gloff') return edit(() => { delete deck.gradeAfter })
-    if (a === 'copy') { copyItem(false); toast('Kopierat') }
-    if (a === 'cut') copyItem(true)
+    if (a === 'copy') { markClip(copyItem(false)); toast('Kopierat') }
+    if (a === 'cut') markClip(copyItem(true))
     if (a === 'paste') pasteItem()
     if (a === 'dupitem') addCopies(picks())
     const sel = sels[0]
@@ -1676,6 +1683,7 @@ export async function presenterView(app, quiz, user) {
     if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); undo(true); return }
     const k = e.key.toLowerCase(), it = sels.length > 0
     if (cropping && (e.key === 'Escape' || e.key === 'Enter')) { e.preventDefault(); endCrop(); return }
+    if (mod && k === 'a' && tl.active && !cropping) { e.preventDefault(); tl.selectAll(); return }
     if (mod && k === 'a' && slide()) { e.preventDefault(); endCrop(); pick(slide().items.flatMap((x, i) => x.lock || members(i).some(n => lockedBy(slide().items[n])) ? [] : [i])); drawSel(); drawTools(); return }
     if (mod && k === 'g' && it) { e.preventDefault(); if (e.shiftKey) ungroup(); else group(); return }
     if (mod && k === 'd' && it) { e.preventDefault(); addCopies(picks()); return }
