@@ -9,7 +9,7 @@ import { flagSVG } from './flag.js'
 export async function startPage(app) {
   // Quiz där lag har skapats de senaste 12 timmarna räknas som kvällens
   const since = new Date(Date.now() - 12 * 3600e3).toISOString()
-  const { data } = await sb.from('teams').select('name, join_code, flag, created_at, quizzes(title, join_code)')
+  const { data } = await sb.from('teams').select('id, name, flag, created_at, quizzes(title, join_code)')
     .gte('created_at', since).order('created_at')
   const quizzes = new Map()
   for (const t of data || []) {
@@ -23,8 +23,8 @@ export async function startPage(app) {
     <h1>${list.length ? 'Kvällens quiz' : 'Quizahoy'}</h1>
     ${list.length ? list.map(z => `<div class="card qcard">
         <h2>${esc(z.title)}</h2>
-        <p class="mut">Tryck på ert lag för att gå med, eller skapa ett nytt.</p>
-        <div class="teamlist">${z.teams.map(t => `<a href="/?lag=${encodeURIComponent(t.join_code)}">${flagSVG(t.flag, t.name, 'fsmall')}<span>${esc(t.name)}</span></a>`).join('')}</div>
+        <p class="mut">Tryck på ert lag och be om att få gå med, eller skapa ett nytt. Med lagets QR-kod är du med direkt.</p>
+        <div class="teamlist">${z.teams.map(t => `<a href="/?quiz=${encodeURIComponent(z.join_code)}&be=${t.id}">${flagSVG(t.flag, t.name, 'fsmall')}<span>${esc(t.name)}</span></a>`).join('')}</div>
         <a class="pri btn" href="/?quiz=${encodeURIComponent(z.join_code)}">➕ Skapa nytt lag</a></div>`).join('')
       : '<p>Inget quiz har börjat än. Skanna QR-koden på storbilden eller hos ditt lag.</p>'}
     <h2>${list.length ? 'Hittar du inte quizet?' : 'Gå med'}</h2>
@@ -38,7 +38,7 @@ export async function startPage(app) {
     if (!code) return
     const [{ data: z }, { data: t }] = await Promise.all([
       sb.from('quizzes').select('join_code').ilike('join_code', code).maybeSingle(),
-      sb.from('teams').select('join_code').eq('join_code', code.toLowerCase()).maybeSingle()])
+      sb.rpc('team_by_code', { p_code: code.toLowerCase() })])
     if (z) location.href = `/?quiz=${encodeURIComponent(z.join_code)}`
     else if (t) location.href = `/?lag=${encodeURIComponent(t.join_code)}`
     else toast('Hittar ingen quiz med den koden')

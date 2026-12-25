@@ -21,6 +21,7 @@ import { canCast, createCaster } from './cast.js'
 import { createControl, createRemoteMixer, devicePanel, layoutNow, followPointer, coarse, savedRemote, forgetRemote } from './control.js'
 import { cameraWatch, cameraUrl, camToken, setCamToken } from './camera.js'
 import { nextStep, gradeStart, heldBack } from './nextstep.js'
+import { createTeams, seatFree } from './lagen.js'
 import './kor.css'
 import { fetchTimers, timerState, secsLeft, fmtSecs } from './timer.js'
 
@@ -221,6 +222,7 @@ async function hostView(app, quizCode, user, device = null) {
     S.offline = !!off
     if (off) return
     if (S.remStale !== false) loadRemotes()
+    if (S.askStale !== false) loadAsks()
     // Ett svar som är äldre än ditt senaste tryck får inte bläddra tillbaka slajden
     if (!sending && !wasSending && before === sent) quiz.display = z?.display || { mode: 'lobby' }
     keepStep()
@@ -700,6 +702,21 @@ async function hostView(app, quizCode, user, device = null) {
     if (isBrain(q)) return { t: k ? `${k} förslag` : 'Läser frågan' }
     return { t: k ? 'Har börjat svara' : n ? 'Röstar på förslag' : 'Läser frågan' }
   }
+  // De som har bett om att få gå med. Den som fått nej ligger kvar, så att ni kan släppa in hen ändå.
+  const asksOf = t => (S.asks || []).filter(r => r.team_id === t.id)
+  async function loadAsks() {
+    S.askStale = false
+    const { data, error } = await sb.rpc('quiz_requests', { p_quiz: quiz.id })
+    if (error) { S.askStale = true; return }
+    S.asks = data?.asks || []; S.goneTeams = data?.gone || []; render()
+  }
+  function asksHTML(t) {
+    const list = asksOf(t); if (!list.length) return ''
+    return `<section><h3>Vill gå med</h3>${list.map(r => {
+      const no = r.status === 'no', what = r.back ? `Vill tillbaka till sin plats på en ny telefon${r.here ? '. Platsen används på en annan telefon just nu' : ''}` : 'Vill gå med i laget'
+      return line(esc(r.name), no ? `${r.by === 'Värdarna' ? 'Ni sa nej' : `${esc(r.by)} sa nej`}. Du kan släppa in ändå` : what,
+        `${no ? '' : `<button class="sec" data-act="askno" data-v="${r.id}">Nej</button>`}<button class="pri" data-act="askyes" data-v="${r.id}">Släpp in</button>`) }).join('')}</section>`
+  }
   function teamRow() {
     if (!S.teams.length) return '<p class="mut knoteam">Inga lag än. De dyker upp här när de skannar QR-koden.</p>'
     const q = activeQ(), started = S.rounds.some(r => r.status !== 'draft'), open = S.rounds.find(r => r.status === 'open'), scored = S.grades.some(g => g.graded) || S.bonuses.length > 0
@@ -715,6 +732,8 @@ async function hostView(app, quizCode, user, device = null) {
       } else if (q) { const p = progress(t, q); txt = p.t; c = p.ok ? 'fin' : p.up ? 'turn' : '' }
       else if (open) { const qs = S.questions.filter(q => q.round_id === open.id && !isIdle(q)), n = qs.filter(q => progress(t, q).ok).length; txt = `${n} av ${qs.length} svar klara`; c = n === qs.length ? 'fin' : '' }
       if (ms.length && !on) { c = 'off'; txt = 'Ingen mobil är igång' }
+      const w = asksOf(t).filter(r => r.status === 'waiting')
+      if (w.length) txt = w.length === 1 ? `${w[0].name} vill gå med` : `${w.length} vill gå med`
       return `<div class="kteam ${c}"><button class="ktm" data-act="team" data-t="${t.id}">${flagSVG(t.flag, t.name, 'fchip')}<b>${esc(t.name)}</b><span class="kpt">${scored ? `${fx(total(t))} p` : ''}</span><small>${esc(txt)}</small></button>${bonusBtn(t)}</div>` }).join('')
   }
 
@@ -886,10 +905,15 @@ async function hostView(app, quizCode, user, device = null) {
   }
 
   // ---------- Menyn och lagrutan ----------
-  let sheet = null
+  let sheet = null, teamQr = null   // teamQr: lagets QR-kod i lagrutan, { id, url }
   const dlg = document.createElement('dialog'); dlg.id = 'kdlg'; document.body.append(dlg)
+  // Fönstret med alla lag och de som väntar på att bli insläppta
+  const crew = createTeams({
+    dlg, S, quiz, alive, head: t => head(t), isOpen: () => S.rounds.some(r => r.status === 'open'),
+    render: () => render(), reload: async () => { await load(); render() }, bonus: id => { sheet = { type: 'bonus', id, pts: 1 }; render() }, undo: setUndo })
+  const waiting = () => (S.asks || []).filter(r => r.status === 'waiting').length
   const pickEl = document.createElement('div')   // här väljer man skärm för storbilden
-  dlg.addEventListener('close', () => { sheet = null; if (dev.open) dev.toggle(); pickEl.innerHTML = ''; render() })
+  dlg.addEventListener('close', () => { sheet = null; teamQr = null; crew.reset(); if (dev.open) dev.toggle(); pickEl.innerHTML = ''; render() })
   dlg.addEventListener('pointerdown', e => { if (e.target === dlg) dlg.close() })
   const head = t => `<div class="kdh"><h2>${t}</h2><button class="kic" data-act="shut" aria-label="Stäng rutan">${ico('x')}</button></div>`
   const line = (t, sub, btn) => `<div class="kline"><span>${t}${sub ? `<small>${sub}</small>` : ''}</span>${btn}</div>`
@@ -898,6 +922,7 @@ async function hostView(app, quizCode, user, device = null) {
     const max = quiz.team_max, big = S.teams.filter(t => S.members.filter(m => m.team_id === t.id).length > max), over = big.length > 1 ? `${big.length} lag` : big[0] && esc(big[0].name)
     return `${head('Meny')}
       <section><h3>Under kvällen</h3>
+        ${line('Lagen', waiting() ? `${waiting()} väntar på att komma in` : 'Släpp in, flytta, lägg till medlemmar och ta bort lag', `<button class="${waiting() ? 'pri' : 'sec'}" data-act="crew">Öppna</button>`)}
         ${line('Reaktioner på storbilden', 'Hjärtan och applåder från mobilerna', sw(quiz.reactions_on, 'reactions'))}
         ${line('Max per lag', over ? `${over} har fler redan. De får vara kvar, men ingen ny kommer in` : 'Så många kan gå med i varje lag', `<span class="kstp"><button class="sec" data-act="tmax" data-v="-1" aria-label="En färre per lag" ${max <= 1 ? 'disabled' : ''}>−</button><b aria-live="polite">${max}</b><button class="sec" data-act="tmax" data-v="1" aria-label="En fler per lag" ${max >= 10 ? 'disabled' : ''}>+</button></span>`)}
         ${device ? '' : line('Öppna storbilden', 'I ett eget fönster på projektorn', '<button class="sec" data-act="bigscreen">Öppna</button>')}
@@ -925,13 +950,14 @@ async function hostView(app, quizCode, user, device = null) {
   function teamHTML(t) {
     const go = S.rounds.some(r => r.status !== 'draft'), ms = S.members.filter(m => m.team_id === t.id), open = t.flag_open && go
     return `${head(`${flagSVG(t.flag, t.name, 'fchip')}${esc(t.name)}`)}
-      <section>${S.teams.length > 1 && S.rounds.some(r => r.status === 'open') ? '<p class="mut">En runda är öppen. Flyttar du någon nu försvinner personens röster i det gamla laget.</p>' : ''}
-        ${ms.map(m => `<div class="kline"><span>${esc(m.name)}<small>${alive(m) ? 'Mobilen är igång' : m.ashore ? 'Har gått i land' : 'Mobilen är inte igång just nu'}</small></span>
+      ${asksHTML(t)}<section>${S.teams.length > 1 && S.rounds.some(r => r.status === 'open') ? '<p class="mut">En runda är öppen. Flyttar du någon nu försvinner personens röster i det gamla laget.</p>' : ''}
+        ${ms.map(m => `<div class="kline"><span>${esc(m.name)}<small>${alive(m) ? 'Mobilen är igång' : m.ashore ? 'Har gått i land' : seatFree(m) ? 'Ingen mobil än' : 'Mobilen är inte igång just nu'}</small></span>
           ${S.teams.length > 1 ? `<select data-mv="${m.id}" aria-label="Flytta ${esc(m.name)} till"><option value="">Flytta till…</option>${S.teams.filter(x => x.id !== t.id).map(x => {
             const n = S.members.filter(y => y.team_id === x.id).length
             return `<option value="${x.id}" ${n >= quiz.team_max ? 'disabled' : ''} ${moveTo[m.id] === x.id ? 'selected' : ''}>${esc(x.name)}${n >= quiz.team_max ? ' (fullt)' : ` (${n} pers)`}</option>` }).join('')}</select>
           ${moveTo[m.id] ? `<button class="${armed['mv' + m.id] ? 'veto' : 'sec'}" data-act="move" data-m="${m.id}">${armed['mv' + m.id] ? 'Säker? Tryck igen' : 'Flytta'}</button>` : ''}` : ''}</div>`).join('') || '<p class="mut">Ingen är med i laget just nu.</p>'}
-        <p class="mut small">Ljud vid spaken: ${SOUND_NAMES[S.teams.indexOf(t) % SOUND_NAMES.length].toLowerCase()}</p></section>
+        <p class="mut small">Ljud vid spaken: ${SOUND_NAMES[S.teams.indexOf(t) % SOUND_NAMES.length].toLowerCase()}</p>
+        ${teamQr?.id === t.id ? `<div class="kqr"><img src="${teamQr.url}" alt="QR-kod till ${esc(t.name)}"><p>Den som skannar kommer rakt in i ${esc(t.name)}</p></div>` : `<button class="sec" data-act="teamqr" data-t="${t.id}">Visa lagets QR-kod</button>`}</section>
       ${go || t.flag_ready || t.flag ? `<section><h3>Flaggan</h3><div class="kmore">
         ${go || t.flag_ready ? `<button class="sec" data-act="hflag" data-t="${t.id}" data-v="${open ? 'lock' : 'unlock'}">${open ? 'Lås flaggan igen' : 'Låt laget ändra flaggan'}</button>` : ''}
         ${t.flag ? `<button class="${armed['f' + t.id] ? 'veto' : 'sec'}" data-act="hflag" data-t="${t.id}" data-v="reset">${armed['f' + t.id] ? 'Säker? Tryck igen' : 'Ta bort flaggan'}</button>` : ''}</div></section>` : ''}`
@@ -1017,7 +1043,7 @@ async function hostView(app, quizCode, user, device = null) {
       <div class="kseg kview" role="group" aria-label="Flik"><button data-act="view" data-v="scen" aria-pressed="${!ratt}">Scenen</button><button data-act="view" data-v="ratt" aria-pressed="${ratt}">Rättning${todo ? `<span class="kn" aria-label="${todo} frågor kvar">${todo}</span>` : ''}</button></div>
       <div class="krail">${['Insläpp', cq && at === 1 ? `Fråga ${cq.nr} av ${S.questions.length}` : 'Quizet', 'Rättning', 'Prispall'].map((x, k) => `<span class="${k === at ? 'now' : k < at ? 'was' : ''}">${x}</span>`).join('<i></i>')}</div>
       ${on ? `<span class="kpeers">${on}</span>` : ''}
-      <button class="kic" data-act="theme" aria-label="${dark() ? 'Byt till ljust läge' : 'Byt till mörkt läge'}">${ico(dark() ? 'sun' : 'moon')}</button><button class="ksec kmenu" data-act="menu">${ico('menu')} Meny</button>`)
+      <button class="kic" data-act="theme" aria-label="${dark() ? 'Byt till ljust läge' : 'Byt till mörkt läge'}">${ico(dark() ? 'sun' : 'moon')}</button><button class="ksec kmenu" data-act="menu">${ico('menu')} Meny${waiting() ? ` <span class="lnum" aria-label="${waiting()} väntar på att komma in">${waiting()}</span>` : ''}</button>`)
 
     liveFacits()
     const pv = preview()
@@ -1049,10 +1075,11 @@ async function hostView(app, quizCode, user, device = null) {
     const jump = location.hash === '#nollstall'
     if (jump) { history.replaceState(null, '', location.pathname + location.search); sheet = { type: 'menu' } }
     const t = ['team', 'bonus'].includes(sheet?.type) && S.teams.find(t => t.id === sheet.id)
-    if (sheet && (sheet.type === 'menu' || t)) {
+    if (sheet && (['menu', 'crew'].includes(sheet.type) || t)) {
       if (!document.getElementById('kdb')) { dlg.innerHTML = '<div id="kdb"></div>'; delete drawn.kdb }
       dlg.classList.toggle('side', sheet.type === 'menu')
-      put('kdb', sheet.type === 'menu' ? menuHTML() : sheet.type === 'bonus' ? bonusHTML(t) : teamHTML(t))
+      dlg.classList.toggle('wide', sheet.type === 'crew')
+      if (!crew.dragging) put('kdb', sheet.type === 'crew' ? crew.html() : sheet.type === 'menu' ? menuHTML() : sheet.type === 'bonus' ? bonusHTML(t) : teamHTML(t))
       slot('kdev', dev.panel); slot('kpick', pickEl)
       if (!dlg.open) { dlg.showModal(); dlg.scrollTop = 0 }
       if (jump) { const d = document.getElementById('d-reset'); d.scrollIntoView({ block: 'center' }); d.classList.add('flash') }
@@ -1164,9 +1191,10 @@ async function hostView(app, quizCode, user, device = null) {
     const key = [act, id, b.dataset.q, b.dataset.t, b.dataset.m, b.dataset.v].join(), quick = key === lastKey && Date.now() - lastAt < 500
     lastKey = key; lastAt = Date.now()
     if (quick && (['reopen', 'reset', 'resetall', 'bzreset', 'move', 'lback', 'bdrop', 'bgive', 'lbonus', 'lsend'].includes(act) || (act === 'tmr' && b.dataset.v === 'cancel') || (act === 'hflag' && b.dataset.v === 'reset'))) return
-    if (!['tmr', 'tstart', 'prep', 'gsel', 'view', 'menu', 'team', 'shut', 'theme', 'pair', 'mplay', 'undo', 'bonus', 'bpts', 'lup', 'lright', 'lwrite', 'slides', 'pick', 'tmax'].includes(act)) undo = null
+    if (!['tmr', 'tstart', 'prep', 'gsel', 'view', 'menu', 'team', 'shut', 'theme', 'pair', 'mplay', 'undo', 'bonus', 'bpts', 'lup', 'lright', 'lwrite', 'slides', 'pick', 'tmax', 'crew', 'lpick', 'lstop', 'lmenu', 'lqr', 'ladd', 'laddno'].includes(act)) undo = null
     if (act === 'view') { if (b.dataset.v !== view) gsel = null; setView(b.dataset.v); render(); if (!wide()) scrollTo(0, 0); return }
-    if (act === 'menu' || act === 'team') { sheet = { type: act, id: b.dataset.t }; render(); return }
+    if (crew.act(act, b)) return
+    if (act === 'menu' || act === 'team' || act === 'crew') { sheet = { type: act, id: b.dataset.t }; render(); return }
     if (act === 'shut') { dlg.close(); return }
     if (act === 'bonus') { sheet = { type: 'bonus', id: b.dataset.t, pts: 1 }; render(); return }
     if (act === 'bpts') { sheet.pts = Math.max(0.5, Math.min(10, Number(b.dataset.v))); render(); return }
@@ -1251,6 +1279,16 @@ async function hostView(app, quizCode, user, device = null) {
     if (act === 'testmode') {
       b.disabled = true
       try { await call('set_test_mode', { p_quiz: quiz.id, p_on: !quiz.test_mode }); quiz.test_mode = !quiz.test_mode; toast(quiz.test_mode ? 'Testläget är på' : 'Testläget är av') } catch {}
+      render(); return
+    }
+    if (act === 'askyes' || act === 'askno') {
+      const r = S.asks.find(x => x.id === b.dataset.v), ok = act === 'askyes'; b.disabled = true
+      try { if (await call('answer_join', { p_request: b.dataset.v, p_ok: ok }) === 'yes' && ok) toast(`${r?.name} är insläppt`) } catch {}
+      S.askStale = true; await load(); render(); return
+    }
+    if (act === 'teamqr') {
+      b.disabled = true
+      try { const code = await call('team_code', { p_team: b.dataset.t }); teamQr = { id: b.dataset.t, url: await QRCode.toDataURL(`${location.origin}/?lag=${code}`, { margin: 1, width: 400 }) } } catch {}
       render(); return
     }
     if (act === 'move') {
@@ -1450,7 +1488,7 @@ async function hostView(app, quizCode, user, device = null) {
   const soon = () => { clearTimeout(t); t = setTimeout(async () => { await load(); render() }, 250) }
   let lost = false
   sb.channel('vard')
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'teams', filter: `quiz_id=eq.${quiz.id}` }, soon)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'teams', filter: `quiz_id=eq.${quiz.id}` }, () => { S.askStale = true; soon() })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'members' }, soon)
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rounds', filter: `quiz_id=eq.${quiz.id}` }, soon)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'answers' }, soon)
@@ -1458,7 +1496,7 @@ async function hostView(app, quizCode, user, device = null) {
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'quizzes', filter: `id=eq.${quiz.id}` }, () => { S.remStale = true; soon() })
     .subscribe(s => {
       // Efter ett avbrott (t.ex. när plattan har sovit) hämtar vi allt på nytt
-      if (s === 'SUBSCRIBED') { if (lost) { lost = false; S.remStale = true; soon() } } else lost = true
+      if (s === 'SUBSCRIBED') { if (lost) { lost = false; S.remStale = S.askStale = true; soon() } } else lost = true
     })
   addEventListener('online', soon)
   addEventListener('offline', () => { S.offline = true; render() })
