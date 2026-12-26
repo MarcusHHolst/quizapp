@@ -10,6 +10,7 @@ import { isBetting, betTally, betDelta, betPickHTML, stakeTxt, fetchBets, EMPTY_
 import { isTrap, fetchTrap, listenTrap, trapView, trapCard, trapPts, trapFull, fillTrap } from './trap.js'
 import { fetchBuzz, listenBuzz, buzzInfo, fmtMs } from './buzz.js'
 import { showSlideIn, liveSlide, slideExtra } from './slides.js'
+import { wheelOf, wheelCard, spinWatch } from './wheel.js'
 import { createPlayer, stepOf, bindSeen, seen } from './anim.js'
 import { flagSVG, flagOf, sameFlag, patternInfo, FLAG_COLORS, FLAG_PATTERNS, FLAG_EMOJI_GROUPS } from './flag.js'
 import { fetchTimers, timerState, secsLeft, fmtSecs } from './timer.js'
@@ -835,8 +836,23 @@ function teamView(app, me, user) {
   // för då står allt redan på kortet. Bilder, video och egna texter visas.
   const player = createPlayer({ still: true })
   const stepNow = () => stepOf(S.display?.slide, S.display?.media)
+  // Snurrhjulet: mobilen visar temat först när hjulet har stannat på storbilden. Medan en fråga är öppen får den vara i fred.
+  const spinLeft = spinWatch()
+  let spinT = null, spinTold = ''
+  function drawWheel(el, d) {
+    const w = wheelOf(d.slide), left = spinLeft(d.slide, d.media), sp = d.media?.spin
+    clearTimeout(spinT); if (left > 0) spinT = setTimeout(updateAll, left + 50)
+    const html = wheelCard(w, left === 0 ? sp : null)
+    if (left === 0 && spinTold === `wait${d.slide.id}`) vibb()
+    spinTold = left === 0 ? '' : `wait${d.slide.id}`
+    $('pic').hidden = true
+    if (el.dataset.k !== html) { el.dataset.k = html; el.dataset.id = ''; el.innerHTML = html; player.reset() }
+  }
   function drawSlide() {
     const d = S.display, el = $('slide'); if (!el) return
+    if (d?.mode === 'slide' && wheelOf(d.slide) && current()?.status !== 'open') return drawWheel(el, d)
+    clearTimeout(spinT); spinTold = ''
+    if (d?.mode !== 'slide' || !wheelOf(d.slide)) spinLeft(null)
     const r = current(), open = r?.status === 'open', q = slideQ(), isQ = d?.slide?.kind === 'question'
     const can = d?.mode === 'slide' && d.slide && (!r || (isQ || open ? slideExtra(d.slide) && (open ? !isQ || q?.id === S.focus : false) : true))
     // Knappen syns bara när det finns en bild att tända eller släcka. Före quizet finns ingen lagrad, då visas bilden alltid.
@@ -955,6 +971,10 @@ function teamView(app, me, user) {
     } else if (['status', 'grading'].includes(mode) || (mode === 'slide' && d.slide?.kind === 'question')) {
       list = 'open'
       top = `<h2 class="pens">Pennorna ner!</h2><p class="mut">${mode === 'grading' ? 'Värdarna rättar. ' : ''}Det här svarade ni:</p>`
+    } else if (mode === 'slide' && wheelOf(d.slide)) {
+      top = ''   // kortet med hjulet ligger redan överst (drawWheel)
+    } else if (mode === 'slide' && d.media?.won) {
+      top = wheelCard({ r: d.media.won.r }, d.media.won, true)
     } else {
       top = `<section class="rev calm"><h2>Snart fortsätter vi</h2><p class="mut">Titta på storbilden så länge.${S.reactOn ? ' Heja gärna, emojierna flyger upp där.' : ''}</p></section>`
     }

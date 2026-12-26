@@ -50,6 +50,10 @@ Kör 041 innan appen publiceras och `042_vem_far_lasa.sql` först när den är u
 
 Kör 046 innan appen publiceras. Den styr vem som får gå med i de privata livekanalerna (`may_join`) och rensar deltagarnas namn och svar 30 dagar efter quizet (`people_purge`, startas av `api/vaken.js`). Texten för deltagarna finns i `src/uppgifter.js`. Ändras vad som sparas ska båda uppdateras.
 
+## Snurrhjulet
+
+Under **Moment** i redigeraren ligger snurrhjulet, en slajd utan poäng som lottar till exempel temat för nästa quiz. Ni väljer rubrik, 2 till 12 fält, texterna och färgerna. Lägg det efter linjen där rättningen börjar, så går den gula knappen dit direkt från prispallen. På slajden blir den gula knappen (eller högerpilen) SNURRA. Vinnaren lottas med webbläsarens säkra slumptal innan hjulet börjar snurra, och alla fält har lika stor chans. Storbilden, Kör quiz och mobilerna får samma resultat genom `quizzes.display`, och mobilerna visar temat först när hjulet har stannat. Koden finns i `src/wheel.js`. Ingen databasändring behövs.
+
 ## Trappan
 
 Ledtrådarna kommer en i taget och poängen faller för varje steg: med fem ledtrådar 5, 4, 3, 2, 1. Ledtrådarna är text, en bild som blir skarpare eller en låt som spelas längre. Laget väljer själv när det låser, och när nästa ledtråd har visats går låset inte att ångra. Fel svar ger 0, aldrig minus. Storbilden visar lagens flaggor på steget där de låste. I Kör quiz visar den gula knappen (eller högerpilen) nästa ledtråd, och har frågan en timer startar den först efter den sista. Ledtrådar som inte har visats lämnar aldrig databasen, och de suddiga bilderna är egna små filer så att den skarpa inte går att läsa i förväg. Koden finns i `src/trap.js` och databasdelen i `supabase/migrations/043_trappan.sql`. Den måste köras innan koden publiceras.

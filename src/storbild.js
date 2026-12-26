@@ -18,9 +18,10 @@ import { cameraReceiver } from './camera.js'
 import { castReceiver } from './cast.js'
 import { createHarbor } from './harbor.js'
 import { reactionStream } from './reactions.js'
-import { fetchTimers, timerState, secsLeft, fmtSecs, shipBell, unlockAudio, fanfare, teamSound, wrongBuzz } from './timer.js'
+import { fetchTimers, timerState, secsLeft, fmtSecs, shipBell, unlockAudio, fanfare, wheelTick, teamSound, wrongBuzz } from './timer.js'
 import { numberQuestions, revealedQuestion, findRevealed, stripNo } from './numbers.js'
 import { fetchTrap, listenTrap, trapView, fillTrap, trapFull } from './trap.js'
+import { createSpinner, wheelFont } from './wheel.js'
 import { fetchBuzz, listenBuzz, buzzInfo, queueOf, fmtMs } from './buzz.js'
 
 export async function bigScreen(app, quizCode) {
@@ -70,7 +71,7 @@ export async function bigScreen(app, quizCode) {
     document.body.classList.toggle('cammode', data.mode === 'camera')
     if (data.mode === 'camera') {
       document.body.classList.remove('slidemode')
-      app.innerHTML = ''; lastSlide = null; lastSlideKey = null; anim.reset()
+      app.innerHTML = ''; lastSlide = null; lastSlideKey = null; anim.reset(); spinner.reset()
       return
     }
     // Presentationen fyller hela skärmen, med svarta kanter om formatet inte är 16:9
@@ -100,9 +101,10 @@ export async function bigScreen(app, quizCode) {
         if (m.cmd === 'vol') setVideoVolume(stage(), vol)
         else { setVideoVolume(stage(), vol); controlVideo(stage(), m.i, m.cmd).catch(needClick) }
       }
+      spinner.show(stage(), data.slide, data.media)
       return
     }
-    lastSlide = null; lastSlideKey = null; anim.reset()
+    lastSlide = null; lastSlideKey = null; anim.reset(); spinner.reset()
     jackAt = null
     app.innerHTML = `<div class="${fresh ? 'anim' : ''}">${draw(data)}</div>`
     // Jackpot på Kasta in: fanfar när lagets rad dyker upp
@@ -144,6 +146,8 @@ export async function bigScreen(app, quizCode) {
     const it = shown?.slide?.items?.[i]; if (it?.type !== 'video' || (on && !it.autoplay)) return
     controlVideo(stage(), i, on ? 'play' : 'pause').catch(needClick)
   } })
+  // Snurrhjulet (src/wheel.js), med knäpp för varje handtag och fanfar när temat visas
+  const spinner = createSpinner({ tick: () => { if (!wheelTick()) needSound() }, done: () => { if (!fanfare()) needSound() } })
   const stage = () => app.querySelector('.slidewrap .stage:not(.leaving)')
 
   // Egna videor laddas ner i förväg, en i taget, så de spelar direkt och utan hack.
@@ -504,6 +508,7 @@ export async function bigScreen(app, quizCode) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'teams', filter: `quiz_id=eq.${quizId}` }, () => { if (mode === 'lobby') refresh() })
       .subscribe()
   }
+  await wheelFont()
   await refresh()
   setInterval(refresh, 3000)
 }
