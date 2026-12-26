@@ -1167,3 +1167,28 @@ body.big .kp-teams b{font-size:2.2vw;white-space:nowrap}
 body.big .kp-teams .right{background:#14894f;color:#fff}body.big .kp-teams .half{background:#94601a;color:#fff}
 body.big .kp-teams.new b{animation:pop .5s cubic-bezier(.2,1.6,.4,1) both}
 @media(prefers-reduced-motion:reduce){.kp-mid svg.new,.kp-b.new,.kp-b.new em,body.big .kp-teams.new b{animation:none}}
+/* ---------- Snurrhjulet (src/wheel.js) ---------- */
+.st-wheel{container-type:size}
+.wh{display:flex;align-items:center;gap:3cqw;height:100%;padding:0 3cqw 0 2cqw;line-height:1.05}
+.whb{position:relative;flex:none;width:min(105cqh,58cqw);aspect-ratio:1066/984}
+.whb svg{position:absolute;inset:0;height:100%;overflow:visible}
+.whd{width:auto;aspect-ratio:1;will-change:transform}.whp{width:100%}
+.whd text{font-family:Rubik,sans-serif;font-weight:700;text-anchor:end;dominant-baseline:central}
+.whn{flex:1;min-width:0;text-align:left}
+.whn small{display:block;font-size:2.4cqw;font-weight:500;margin-bottom:.6cqw}
+.whn b{display:block;font-size:calc(var(--k)*5.4cqw);font-weight:800;overflow-wrap:anywhere}
+/* Temat fyller hela slajden, med start vid pilen */
+.wres{position:absolute;inset:0;z-index:5;display:grid;place-content:center;justify-items:center;gap:1cqw;padding:3cqw;text-align:center;overflow:hidden;animation:wfill .7s cubic-bezier(.3,0,.2,1) both}
+.wres p{margin:0;font-size:3cqw;font-weight:500;position:relative;z-index:1}
+.wres b{font-size:calc(var(--k)*17cqw);font-weight:800;line-height:.98;overflow-wrap:anywhere;position:relative;z-index:1}
+.wres i{position:absolute;top:-6%;width:1.3cqw;height:2.1cqw;animation:wfall var(--d) var(--w) linear both}
+.wres.still{animation:none}.wres.still i{display:none}
+@keyframes wfill{from{clip-path:circle(0 at 54% 50%)}to{clip-path:circle(120% at 54% 50%)}}
+@keyframes wfall{to{transform:translate(var(--dx),66cqw) rotate(var(--r))}}
+/* I lagens mobiler */
+.wcard{container-type:inline-size;min-height:58vh;min-height:58svh;display:grid;place-content:center;justify-items:center;gap:10px;text-align:center;padding:20px;border-radius:20px;margin:8px 0 14px;animation:tpin .45s ease-out}
+.wcard.small{min-height:0;padding:26px 20px}
+.wcard.wait{background:#6e0a1d;color:#fff}
+.wcard p{margin:0;font-size:19px}
+.wcard b{font-size:calc(var(--k)*17cqw);font-weight:800;line-height:1.02;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:reduce){.wres,.wcard{animation:none}.wres i{display:none}}

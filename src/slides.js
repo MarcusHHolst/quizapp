@@ -8,6 +8,7 @@
 //     ref: { r: 2, q: 3, n: 9, g: 1 },   (räknas ut: runda och fråga i databasen, frågans löpande nummer
 //                                         genom hela quizet, och vilken rundstart i ordningen den hör till)
 //     solo: true,   (frågan ligger efter en rundstart men hör inte till den: rundan har slutat)
+//       (snurrhjulet är en vanlig slajd med en sak som har wheel, se src/wheel.js)
 //       (trappan har kind: 'trap' och egna fält, se src/trap.js. Lagen får aldrig q från slajden)
 //     items: [ { type: 'text',  x, y, w, h, text, size, color, align, bold },
 //                (alternativen till en bildfråga har grid: en bild, bokstav och text per alternativ, se src/mc.js)
@@ -26,6 +27,7 @@ import { FMT, hasRuns, retext } from './richtext.js'
 import { SW, SH, SHAPES, isShape, shapeSVG, maskCSS } from './shapes.js'
 import { isTrap, blankTrap, trapToQuiz, trapFromQuiz, trapHTML, trapDraft } from './trap.js'
 import { blankPair, pairToQuiz, pairFromQuiz, slidePair, slidePairHTML } from './pair.js'
+import { blankWheel, wheelHTML } from './wheel.js'
 import { LETTERS, mcToQuiz, mcFromQuiz, gridOf, gridHTML } from './mc.js'
 
 export const DEFAULT_BG = '#6e0a1d'
@@ -133,6 +135,7 @@ function itemHTML(it, i, s) {
   // Trappan: i redigeraren syns alla ledtrådar, och Kör quiz skickar med läget just nu (view). På storbilden och i
   // mobilerna följer frågan inte med, så där ritas trappan tom och fylls i med de ledtrådar som har visats (fillTrap).
   if (it.trap) return `<div class="si st-text st-trap" data-i="${i}" style="${pos}${fxCSS(it)}${box}${textCSS(it)}">${trapHTML(it.trap.view || (s?.q?.kind === 'trap' ? trapDraft(s.q) : { n: Math.min(6, Math.max(2, num(it.trap.n, 5))), mode: ['img', 'snd'].includes(it.trap.mode) ? it.trap.mode : 'text', step: 0, clues: [], locks: [] }))}</div>`
+  if (it.wheel) return `<div class="si st-wheel" data-i="${i}" style="${pos}${fxCSS(it)}">${Array.isArray(it.wheel.f) && it.wheel.f.length ? wheelHTML(it.wheel, s?.bg) : ''}</div>`
   return `<div class="si st-text" data-i="${i}" style="${pos}${fxCSS(it)}${box}${textCSS(it)}">${it.pair ? slidePairHTML(it.pair) : Array.isArray(it.grid) ? gridHTML(it.grid) : txHTML(it)}</div>`
 }
 
@@ -278,6 +281,8 @@ export function placeOptions(s, pics) {
 }
 // Trappan på slajden: stegen och ledtråden. Går att flytta och ändra storlek på som annat.
 const trapItem = () => textItem('', { x: 5, y: 33, w: 90, h: 63, size: 3.2, bold: false, bind: 'trap', trap: { n: 5, mode: 'text' } })
+// Snurrhjulet fyller slajden (se src/wheel.js). Det är låst från början, så att det inte följer med när man drar i annat.
+export const wheelItem = () => textItem('', { x: 0, y: 0, w: 100, h: 100, bind: 'wheel', lock: true, wheel: blankWheel() })
 const titleItem = () => textItem('', { size: 7, y: 35, h: 30, bind: 'title' })
 
 // Ge en slajd rätt typ. Tomma slajdar får färdiga texter att utgå ifrån.

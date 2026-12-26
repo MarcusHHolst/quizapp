@@ -143,6 +143,21 @@ export function teamSound(i) {
   return ctx.state === 'running'
 }
 
+// Snurrhjulet: ett kort knäpp när en av rattens handtag passerar pilen. I början går det så fort att bara vissa hörs.
+let clickAt = 0
+export function wheelTick() {
+  unlockAudio()
+  if (!ctx) return false
+  const t = ctx.currentTime; if (t - clickAt < 0.038 && t >= clickAt) return ctx.state === 'running'
+  clickAt = t
+  for (const [type, f, len, vol] of [['square', 1500, 0.035, 0.16], ['triangle', 420, 0.05, 0.22]]) {
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = f
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + len)
+    o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + len)
+  }
+  return ctx.state === 'running'
+}
+
 // Fel svar på snabbhetsfrågan: en kort, dov surr-ton
 export function wrongBuzz() {
   unlockAudio()
