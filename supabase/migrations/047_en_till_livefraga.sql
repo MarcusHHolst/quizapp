@@ -195,7 +195,9 @@ begin
     ('patch_presentation(uuid, jsonb)', 'dk := jsonb_set(dk, ''{slides}'', sl);', 'dk := jsonb_set(dk, ''{slides}'', sl);
   if exists (select 1 from jsonb_array_elements(sl) x where x ? ''extra'') then dk := deck_number(dk); end if;')
   ) v(fn, was, now_) loop
-    src := pg_get_functiondef(x.fn::regprocedure);
+    -- Körs filen från Windows får raderna ett extra tecken på slutet (chr 13). Det spelar ingen roll här.
+    src := replace(pg_get_functiondef(x.fn::regprocedure), chr(13), '');
+    x.was := replace(x.was, chr(13), ''); x.now_ := replace(x.now_, chr(13), '');
     if position(x.now_ in src) > 0 then continue; end if;   -- redan tillagt
     if position(x.was in src) = 0 then raise exception 'Hittar inte rätt ställe i %', x.fn; end if;
     execute replace(src, x.was, x.now_);
