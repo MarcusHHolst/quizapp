@@ -77,7 +77,7 @@ export function livePanel({ onChange, onSaved }) {
         : `<div class="lvopts"><p>Alternativ <small>(tryck på bocken vid det rätta)</small></p>${Array.from({ length: shown }, (_, i) => `<div><input data-l="o${i}" maxlength="100" autocomplete="off" aria-label="Alternativ ${'ABCDEF'[i]}" placeholder="${'ABCDEF'[i]}" ${dis}><button data-lright="${i}" aria-label="Alternativ ${'ABCDEF'[i]} är rätt">✓</button></div>`).join('')}
           ${shown < OPTS && !sent ? '<button class="link" data-lmore>+ Ett alternativ till</button>' : ''}</div>`}
       <p class="mut small lvstat" aria-live="polite"></p>
-      <div class="lvsend"></div>`}`
+      <div class="lvsend"></div>`}<div class="lvless"></div>`
     fill(true)
   }
   // Lägg in värdena. Fältet som någon skriver i just nu rörs inte.
@@ -124,6 +124,7 @@ export function livePanel({ onChange, onSaved }) {
         ${bonus && left.length ? `<button class="pri lvgive" data-act="lbonus" data-q="${q.id}">Ge +${fx(bonus)} till ${left.map(t => esc(t.name)).join(' och ')}</button>` : ''}`)
       html('.lvsend', sent ? `<button class="${o.armed ? 'veto' : 'link'}" data-act="lback" data-q="${q.id}">${o.armed ? 'Säker? Lagens svar försvinner' : o.open ? 'Ta tillbaka frågan' : ''}</button>`
         : `<button class="pri" data-act="lsend" data-q="${q.id}" data-open="${o.open ? 1 : 0}">Skicka frågan</button>${o.open ? '' : '<p class="mut small">Går att skicka när slajden visas på storbilden.</p>'}`)
+      html('.lvless', q.live.extra && !sent && !o.given.size ? `<button class="link" data-act="lless" data-q="${q.id}">Ta bort den här extrafrågan</button>` : '')
       status()
     }
   }

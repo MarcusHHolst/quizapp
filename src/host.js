@@ -240,11 +240,16 @@ async function hostView(app, quizCode, user, device = null) {
       sb.from('bonuses').select('batch, team_id, question_id, points, at').eq('quiz_id', quiz.id).order('at')
     ])
     if (r.error || t.error || bo.error) { S.offline = true; return }
-    S.rounds = r.data || []; S.teams = t.data || []; S.bonuses = bo.data || []
-    const rids = S.rounds.map(x => x.id), tids = S.teams.map(x => x.id)
+    S.teams = t.data || []; S.bonuses = bo.data || []
+    const rounds = r.data || [], rids = rounds.map(x => x.id), tids = S.teams.map(x => x.id)
     const q = rids.length ? await sb.from('questions').select('id, round_id, position, kind, label, fields, options, layout, live, bet, revealed_at').in('round_id', rids).order('position') : { data: [] }
     if (q.error) { S.offline = true; return }
-    S.questions = numberQuestions(S.rounds, q.data || [])
+    // Har en extra livefråga kommit till (eller försvunnit) hämtas slajderna på nytt. De byts i samma stund som frågorna,
+    // för slajd och fråga hittar varandra genom numret.
+    const ids = (q.data || []).map(x => x.id).sort().join(), fresh = S.qids !== undefined && ids !== S.qids ? await fetchDeck() : null
+    S.rounds = rounds; S.questions = numberQuestions(rounds, q.data || [])
+    if (fresh) useDeck(fresh)
+    if (fresh || S.qids === undefined) S.qids = ids   // kom slajderna inte fram försöker vi igen vid nästa hämtning
     const qids = S.questions.map(x => x.id)
     const [m, a, v, g] = await Promise.all([
       tids.length ? sb.from('members').select('id, team_id, name, joined_at, last_seen, ashore').in('team_id', tids).order('joined_at') : { data: [] },
@@ -276,15 +281,20 @@ async function hostView(app, quizCode, user, device = null) {
     }
   }
 
+  // Presentationen som text, med fälten i bokstavsordning. Databasen byter ordning på dem, och det är ingen ändring.
+  const sameKeys = deck => JSON.stringify(deck, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v)
   // Presentationen hämtas när sidan öppnas och när du kommer tillbaka från redigeraren.
   // Alla bilder laddas i förväg, så storbilden (i samma webbläsare) visar dem direkt.
-  async function loadDeck() {
-    try { S.deck = await call('get_presentation', { p_quiz: quiz.id }) || { slides: [] } } catch { return }   // tappat nät: behåll presentationen som redan är hämtad
-    // En presentation från tiden före den löpande numreringen: räkna om numren och spara dem en gång
+  async function loadDeck() { const d = await fetchDeck(); if (d) useDeck(d) }
+  const fetchDeck = async () => { try { return await call('get_presentation', { p_quiz: quiz.id }) || { slides: [] } } catch { return null } }   // tappat nät: behåll presentationen som redan är hämtad
+  function useDeck(deck) {
+    S.deck = deck
+    // En presentation från tiden före den löpande numreringen: räkna om numren och spara dem en gång.
+    // Bara när något faktiskt skiljer sig, så att en gammal kopia aldrig skriver över en extrafråga som just lagts till.
     if (!device && S.deck.quizInSlides && S.deck.slides?.length) {
-      const before = snapshot(S.deck)
+      const before = snapshot(S.deck), was = sameKeys(S.deck)
       quizFromDeck(S.deck); applyBinds(S.deck)
-      const ops = diffOps(before, S.deck)
+      const ops = sameKeys(S.deck) === was ? [] : diffOps(before, S.deck)
       if (ops.length) call('patch_presentation', { p_quiz: quiz.id, p_ops: ops }).catch(() => {})
     }
     S.nrs = slideNumbers(S.deck)
@@ -512,6 +522,12 @@ async function hostView(app, quizCode, user, device = null) {
   function liveNow() {
     const q = questionOf(S.deck.slides[liveOrPrep()]), a = activeQ()
     return q?.live && qRound(q).status !== 'closed' ? q : a?.live ? a : null
+  }
+  // En till: när livefrågan på storbilden är stängd går det att lägga till en ny direkt efter, så länge det inte redan ligger en där
+  const moreOf = q => {
+    if (view === 'ratt' || quiz.display?.mode !== 'slide' || listOpen() || !q?.live || qRound(q).status !== 'closed') return false
+    const next = S.questions.filter(x => x.round_id === q.round_id).at(-1).nr + 1, n = S.questions.find(x => x.nr === next)
+    return !(n?.live?.extra && qRound(n).status === 'draft')
   }
   // En livefråga som stängdes innan den hann skickas: visa vägen tillbaka, i stället för att skrivrutan bara är borta
   const shutPanel = document.createElement('div'); shutPanel.className = 'lvshut'
@@ -941,6 +957,7 @@ async function hostView(app, quizCode, user, device = null) {
           <button class="ksec" data-act="tmr" data-v="add" data-q="${t.q}">+15 s</button>
           <button class="${armed['tc' + t.q] ? 'veto' : 'kic'}" data-act="tmr" data-v="cancel" data-q="${t.q}" aria-label="Avbryt timern">${armed['tc' + t.q] ? 'Avbryt?' : ico('x')}</button>`
         : live && open && !c.over && !isIdle(q) && !isBetting(q) ? `<button class="ksec" data-act="tstart" data-q="${q.id}" data-s="${secs}">Starta timer</button>` : ''}
+      ${moreOf(q) ? `<button class="ksec" data-act="lmore" data-q="${q.id}">${ico('mic')} En till</button>` : ''}
       ${!ratt && m.wait ? `<button class="ksec" data-act="close" data-r="${q.round_id}">Stäng ${thing(qRound(q))}</button>` : ''}`
     // Delmomenten: två små knappar ovanför den gula, bara på slajder som har klickstopp
     const shownNow = live && !ratt && !listOpen() ? shownSlide(S.deck.slides[c.i]) : null, steps = stepsOf(shownNow), k = steps ? stepNow() : 0, more = steps - k
@@ -1049,7 +1066,7 @@ async function hostView(app, quizCode, user, device = null) {
   // ---------- Rita ----------
   // Sidan byggs en gång och sedan byts bara de delar som har ändrats. Då hackar inte bilderna och
   // inget flyttar sig under fingret när ett lag svarar.
-  const ICONS = { up: '<path d="M5 15l7-7 7 7"/>', down: '<path d="M5 9l7 7 7-7"/>', l: '<path d="M15 5l-7 7 7 7"/>', r: '<path d="M9 5l7 7-7 7"/>', play: '<path d="M7 4l13 8-13 8z"/>', pause: '<path d="M8 5v14M16 5v14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', undo: '<path d="M9 6L4 11l5 5M4 11h10a5 5 0 010 10h-3"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  const ICONS = { mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v4"/>', up: '<path d="M5 15l7-7 7 7"/>', down: '<path d="M5 9l7 7 7-7"/>', l: '<path d="M15 5l-7 7 7 7"/>', r: '<path d="M9 5l7 7-7 7"/>', play: '<path d="M7 4l13 8-13 8z"/>', pause: '<path d="M8 5v14M16 5v14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', undo: '<path d="M9 6L4 11l5 5M4 11h10a5 5 0 010 10h-3"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>', moon: '<path d="M20 14A8 8 0 1110 4a7 7 0 0010 10z"/>' }
   function ico(n) { return `<svg class="ki" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>` }
   // Mörkt från början, eftersom lokalen är mörk. Valet sparas på enheten.
@@ -1297,6 +1314,7 @@ async function hostView(app, quizCode, user, device = null) {
       await load(); render(); return
     }
     if (['lup', 'lbonus', 'lsend', 'lback', 'lright'].includes(act)) { await liveAct(act, b); return }
+    if (act === 'lmore' || act === 'lless') { b.disabled = true; await (act === 'lmore' ? addLive(b.dataset.q) : dropLive(b.dataset.q)); return }
     if (act === 'theme') { setTheme(dark() ? 'light' : 'dark'); render(); return }
     if (act === 'trap') { b.disabled = true; const q = await trapReady(); if (q?.id === b.dataset.q) await nextClue(q); b.disabled = false; return }
     if (act === 'tpsnip' || act === 'tpall') { const q = S.questions.find(q => q.id === b.dataset.q); if (!q) return; if (act === 'tpsnip') snip(q, trapOf(q).step); else if (slideOf(q)) mixer().command({ cmd: 'toggle', id: 't' + slideOf(q).id }); return }
@@ -1542,6 +1560,22 @@ async function hostView(app, quizCode, user, device = null) {
       } else { await call('live_unsend', { p_question: q.id }); toast('Frågan är tillbakatagen') }
     } catch {}
     b.disabled = false
+    await load(); render()
+  }
+
+  // En till livefråga: databasen lägger in den direkt efter, sedan visas den på storbilden och öppnas som vanligt
+  async function addLive(id) {
+    let slide
+    try { slide = await call('live_more', { p_question: id }) } catch { await load(); render(); return }
+    await load()
+    const i = S.deck.slides.findIndex(s => s.id === slide), q = questionOf(S.deck.slides[i])
+    if (!q) { render(); toast('Frågan är tillagd men hann inte hämtas. Ladda om sidan om den inte syns.'); return }
+    setUndo(`Fråga ${q.nr} lades till`, () => call('live_less', { p_question: q.id }))
+    if (!wide()) scrollTo(0, 0)
+    try { await showSlide(i) } catch {}
+  }
+  async function dropLive(id) {
+    try { await pane.flush(); await call('live_less', { p_question: id }); toast('Extrafrågan är borttagen') } catch {}
     await load(); render()
   }
 
