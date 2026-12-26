@@ -14,7 +14,8 @@ import { livePanel, liveAsk, liveFacit, liveMissing, liveOptions } from './live.
 import { flagSVG } from './flag.js'
 import { listQuizzes } from './editor.js'
 import { slideHTML, audioClips, videoItems, imageUrls, gifUrls, preload, quizFromDeck, applyBinds, liveSlide, uid } from './slides.js'
-import { wheelOf, newSpin, spinOf, spinWatch, createSpinner, wheelFont, wheelTitle } from './wheel.js'
+import { wheelOf, newSpin, spinOf, spinWatch, createSpinner, wheelFont, wheelTitle, withFields, weighted } from './wheel.js'
+import { pollOf, pollQ, pollName, result, wheelFields, linkedPoll, wheelAfter, listenPolls, fillPoll, pollPanel, pollSub } from './poll.js'
 import { createPlayer, animOf, stepsOf, stepOf, stepName, seen, questionSeen } from './anim.js'
 import { snapshot, diffOps, lineAt } from './deckops.js'
 import { numberQuestions, slideNumbers, stripNo } from './numbers.js'
@@ -96,7 +97,7 @@ function loginView(app) {
 
 // ---------- Värdvyn ----------
 async function hostView(app, quizCode, user, device = null) {
-  const S = { quiz: null, rounds: [], teams: [], members: [], questions: [], answers: [], votes: [], grades: [], facit: {}, deck: { slides: [] }, timers: [], toff: 0, buzz: null, trap: null, live: {}, bonuses: [], bets: [], stakes: [] }
+  const S = { quiz: null, rounds: [], teams: [], members: [], questions: [], answers: [], votes: [], grades: [], facit: {}, deck: { slides: [] }, timers: [], toff: 0, buzz: null, trap: null, live: {}, bonuses: [], bets: [], stakes: [], polls: {} }
   const armed = {}   // "Säker?"-läge på stäng-knappen
   // Två flikar: scenen (storbilden) och rättningen. Varje enhet minns sin egen.
   let view = sessionStorage.getItem('kor-vy') === 'ratt' ? 'ratt' : 'scen'
@@ -276,6 +277,7 @@ async function hostView(app, quizCode, user, device = null) {
     if (tm) { S.timers = tm.list; S.toff = tm.off }
     S.buzz = await fetchBuzz(quiz.id) || S.buzz
     if (S.questions.some(isTrap)) S.trap = await fetchTrap(quiz.id) || S.trap
+    await loadPolls()
     // Facit hämtas för stängda rundor, och för öppna rundor med snabbhetsfrågor (för rättningen i dragordning) och trappor (för ledtrådarna)
     for (const r of S.rounds.filter(r => (r.status === 'closed' || (r.status === 'open' && S.questions.some(q => q.round_id === r.id && (isBuzz(q) || isTrap(q))))) && !S.facit[r.id])) {
       const f = await call('host_facit', { p_round: r.id })
@@ -339,25 +341,29 @@ async function hostView(app, quizCode, user, device = null) {
   const spinKey = `snurr-${quiz.id}`, spinLeft = spinWatch()
   const spins = () => { try { return JSON.parse(sessionStorage.getItem(spinKey)) || {} } catch { return {} } }
   const setSpins = all => sessionStorage.setItem(spinKey, JSON.stringify(all))
-  const wheelKeep = () => { const m = quiz.display?.media; return { ...(m?.spin ? { spin: m.spin } : {}), ...(m?.won ? { won: m.won } : {}) } }
+  const wheelKeep = () => { const m = quiz.display?.media; return { ...(m?.spin ? { spin: m.spin } : {}), ...(m?.f ? { f: m.f } : {}), ...(m?.won ? { won: m.won } : {}) } }
   const wheelNow = () => { const s = quiz.display?.mode === 'slide' ? S.deck.slides[slideIdx()] : null; return wheelOf(s) ? s : null }
   function keepSpin() {
     const sp = quiz.display?.media?.spin, all = spins()
     if (quiz.display?.mode === 'lobby' && S.rounds.every(r => r.status === 'draft')) sessionStorage.removeItem(spinKey)
     else if (sp?.slide && all[sp.slide]?.n !== sp.n) setSpins({ ...all, [sp.slide]: sp })
   }
-  const spunOn = s => { const sp = spins()[s.id]; return sp && Date.now() - sp.at < 8 * 3600e3 && wheelOf(s)?.f[sp.i] ? sp : null }
+  const spunOn = s => { const sp = spins()[s.id]; return sp && Date.now() - sp.at < 8 * 3600e3 && (sp.f || wheelOf(s)?.f)?.[sp.i] && wheelOf(s) ? sp : null }
   // Det som följer med när en slajd visas: hjulets resultat, eller på slajderna efter hjulet vad det blev
   function wheelMedia(s) {
-    if (wheelOf(s)) { const spin = spunOn(s); return spin ? { spin } : {} }
+    if (wheelOf(s)) {
+      const spin = spunOn(s); if (spin) return { spin }
+      const src = linkedPoll(S.deck.slides, S.deck.slides.indexOf(s)), f = src && wheelFields(pollOf(src), S.polls[src.id])
+      return f ? { f } : {}
+    }
     const w = S.deck.slides.slice(0, S.deck.slides.indexOf(s)).findLast(spunOn), sp = w && spunOn(w)
     return sp ? { won: { r: wheelTitle(wheelOf(w)), t: sp.t, c: sp.c } } : {}
   }
   let spinT = null
   async function spinWheel() {
     const s = wheelNow(); if (!s || spinOf(s, quiz.display.media)) return
-    const m = quiz.display.media?.slide === s.id ? quiz.display.media : {}
-    quiz.display = { mode: 'slide', slide: s.id, media: { ...m, slide: s.id, spin: newSpin(s) } }; keepSpin(); render()
+    const { f, ...m } = quiz.display.media?.slide === s.id ? quiz.display.media : {}
+    quiz.display = { mode: 'slide', slide: s.id, media: { ...m, slide: s.id, spin: { ...newSpin(withFields(s, quiz.display.media)), ...(f ? { f } : {}) } } }; keepSpin(); render()
     await sendSlide(s)
     // Kom snurret aldrig fram till databasen får ni snurra igen
     if (quiz.display?.slide === s.id && !quiz.display.media?.spin) { const { [s.id]: _, ...rest } = spins(); setSpins(rest); render() }
@@ -366,7 +372,34 @@ async function hostView(app, quizCode, user, device = null) {
   function wheelState() {
     const s = wheelNow(), left = spinLeft(s, quiz.display?.media); if (!s) return null
     clearTimeout(spinT); if (left > 0) spinT = setTimeout(render, left + 50)
-    return { spun: left != null, busy: left > 0, t: quiz.display.media?.spin?.t }
+    return { spun: left != null, busy: left > 0, t: quiz.display.media?.spin?.t, sized: weighted(wheelOf(withFields(s, quiz.display.media))) }
+  }
+  // Åsikter (src/poll.js): läget för varje omröstning och önskelåda, med slajdens id som nyckel
+  let pollNr = 0
+  async function loadPolls() {
+    if (!S.deck.slides.some(pollOf)) { S.polls = {}; return }
+    const nr = ++pollNr, { data, error } = await sb.rpc('poll_all', { p_quiz: quiz.id })
+    if (!error && data && nr === pollNr) S.polls = Object.fromEntries(data.map(x => [x.slide, x]))
+  }
+  const pollNow = () => { const s = quiz.display?.mode === 'slide' ? S.deck.slides[slideIdx()] : null; return pollOf(s) ? s : null }
+  const pollLinked = s => !!pollOf(s)?.link && wheelAfter(S.deck.slides, S.deck.slides.indexOf(s))
+  function pollState() { const s = pollNow(), st = s && S.polls[s.id]; return s ? { open: st ? st.open : null, sub: st ? pollSub(pollOf(s), st, pollLinked(s)) : '' } : null }
+  async function setPoll(s, open, fresh = false) {
+    await call('poll_open', { p_quiz: quiz.id, p_slide: s.id, p_open: open, p_new: fresh })
+    await loadPolls(); render()
+  }
+  let pollBusy = false
+  async function closePoll() {
+    const s = pollNow(); if (!s || pollBusy) return
+    pollBusy = true
+    try { await setPoll(s, false); setUndo(`${pollName(pollOf(s))} stängdes`, () => setPoll(s, true)); render() } catch {} finally { pollBusy = false }
+  }
+  // När en slajd visas: öppna dess omröstning om den aldrig har varit öppen, och stäng en som glömts öppen på en annan slajd
+  async function pollShown(s) {
+    try {
+      for (const x of S.deck.slides) if (x !== s && pollOf(x) && S.polls[x.id]?.open) await setPoll(x, false)
+      if (pollOf(s) && !S.polls[s.id]) await setPoll(s, true, true)
+    } catch {}
   }
   // Steget en slajd börjar på. En fråga som redan är öppen, eller en slajd man backar till, fortsätter där den var.
   const startStep = (s, back) => { const r = roundOf(s); return back || (r && r.status !== 'draft') ? Math.min(steps()[s.id] || 0, stepsIn(s)) : 0 }
@@ -379,7 +412,7 @@ async function hostView(app, quizCode, user, device = null) {
     sessionStorage.setItem(slideKey, s.id)
     const media = { ...(step ? { step } : {}), ...wheelMedia(s) }
     quiz.display = { mode: 'slide', slide: s.id, ...(Object.keys(media).length ? { media: { slide: s.id, ...media } } : {}) }; keepStep(); render()   // svara direkt i värdvyn, databasen hinner ikapp
-    const o = opening = { slide: s.id, p: (async () => { if (await sendSlide(s)) await afterShow(s) })() }
+    const o = opening = { slide: s.id, p: (async () => { if (await sendSlide(s)) await Promise.all([afterShow(s), pollShown(s)]) })() }
     try { await o.p } finally { if (opening === o) opening = null }
   }
   // Nästa eller förra delmomentet på slajden som visas. Resten av media (en video som spelar) följer med oförändrad.
@@ -548,6 +581,7 @@ async function hostView(app, quizCode, user, device = null) {
   const betOn = s => { const q = s?.q?.bet ? questionOf(s) : null; return isBetting(q) && qRound(q)?.status !== 'closed' ? q : null }
   const shownSlide = s => {
     const b = betOn(s); if (b) return betSlide(s, b.bet)
+    if (wheelOf(s)) return withFields(s, quiz.display?.media?.slide === s.id ? quiz.display.media : { slide: s.id, ...wheelMedia(s) })   // fälten kan komma från åsikterna
     // Trappan: så långt som den har kommit. Innan frågan har öppnats syns alla ledtrådar, bara för er.
     if (s?.q?.kind === 'trap') { const q = questionOf(s); return q && isTrap(q) && S.trap && qRound(q).status !== 'draft' ? { ...s, items: s.items.map(it => it.trap ? { ...it, trap: { ...it.trap, view: trapOf(q) } } : it) } : s }
     const q = s?.q?.kind === 'live' ? questionOf(s) : null; return q?.live?.sent ? liveSlide(s, q) : s
@@ -916,7 +950,7 @@ async function hostView(app, quizCode, user, device = null) {
 
   // ---------- Den gula knappen ----------
   const typeName = q => q.bet ? 'Satsa' : q.live ? 'Livefråga' : isBuzz(q) ? 'Snabbhetsfråga' : isTrap(q) ? 'Trappan' : isBrain(q) ? 'Kasta in' : isSeg(q) ? 'Segment' : isOrd(q) ? 'Ordning' : isPair(q) ? 'Para ihop' : isSld(q) ? 'Reglage' : isPin(q) ? 'Fäst svar' : q.kind === 'mc' ? 'Flerval' : 'Skriv svaret'
-  const nameOfSlide = s => wheelOf(s) ? 'Snurrhjulet' : s?.items?.find(x => x.type === 'text' && x.text?.trim())?.text.trim().split('\n')[0].slice(0, 40) || ''
+  const nameOfSlide = s => wheelOf(s) ? 'Snurrhjulet' : pollOf(s) ? pollQ(pollOf(s)).slice(0, 40) : s?.items?.find(x => x.type === 'text' && x.text?.trim())?.text.trim().split('\n')[0].slice(0, 40) || ''
   // En video som kommer fram i ett senare delmoment går inte att spela än
   const toPlay = () => { const m = mixer().unplayed(), s = S.deck.slides[slideIdx()]; return m?.kind === 'video' && s?.items?.[m.i] && !seen(s, s.items[m.i], stepNow()) ? null : m }
   const qsNow = () => S.questions.map(q => ({ id: q.id, nr: q.nr, label: stripNo(q.label), r: qRound(q), left: leftOf(q), shown: !!q.revealed_at, done: done(q), draft: q.live ? draftOf(q).label || '' : '' }))
@@ -928,7 +962,7 @@ async function hostView(app, quizCode, user, device = null) {
     return {
       view, mode: quiz.display?.mode || 'lobby', i: liveOrPrep(), pick: pickIdx(), rounds: S.rounds, qs,
       slides: S.deck.slides.map(s => { const x = questionOf(s), secs = Number(s.timer) || 0
-        return { kind: s.kind || 'slide', wheel: !!wheelOf(s), q: x && qs.find(q => q.id === x.id), r: roundNear(s), name: s.kind === 'round' ? roundNear(s)?.name || '' : nameOfSlide(s), type: x ? `${typeName(x)}${secs ? `, timern ${fmtSecs(secs)} startar själv` : ''}` : '' } }),
+        return { kind: s.kind || 'slide', wheel: !!wheelOf(s), poll: pollOf(s)?.k, q: x && qs.find(q => q.id === x.id), r: roundNear(s), name: s.kind === 'round' ? roundNear(s)?.name || '' : nameOfSlide(s), type: x ? `${typeName(x)}${secs ? `, timern ${fmtSecs(secs)} startar själv` : ''}` : '' } }),
       sel: sel?.id, doubts: sel ? doubts(sel) : 0, nofacit: !!sel && noFacit(sel) && leftOf(sel) > 0,
       live: d ? { sent: !!q.live.sent, none: liveAsk(d) === 'none', missing: liveMissing(d) } : null, media: toPlay(),
       buzz: B && { open: B.open, turn: B.turn, right: B.right, all: S.teams.length > 0 && B.queue.length >= S.teams.length && !B.turn },
@@ -936,7 +970,7 @@ async function hostView(app, quizCode, user, device = null) {
       trap: q && isTrap(q) && S.trap ? { step: trapOf(q).step, n: trapOf(q).n, all: trapLocked(q), next: clueTxt(q, trapOf(q).step + 1) } : null,
       ready: a && !isBuzz(a) && !isIdle(a) ? { n: S.teams.filter(t => progress(t, a).ok).length, of: S.teams.length } : null,
       lines: quiz.display?.mode === 'reveal' && quiz.display.step ? { k: quiz.display.step, of: S.questions.find(q => q.id === quiz.display.question)?.fields.length || 0 } : null,
-      wheel: wheelState(), over: q && timerState(timerOf(q.id)) === 'done', line: lineAt(S.deck), back: MODE_TXT[quiz.display?.back?.mode] || 'QR-koden'
+      wheel: wheelState(), poll: pollState(), over: q && timerState(timerOf(q.id)) === 'done', line: lineAt(S.deck), back: MODE_TXT[quiz.display?.back?.mode] || 'QR-koden'
     }
   }
   const names = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} och ${a.at(-1)}`
@@ -957,6 +991,8 @@ async function hostView(app, quizCode, user, device = null) {
     }
     const q = questionOf(s), r = roundOf(s), pos = `Slajd ${i + 1} av ${n}`
     if (wheel) return wheel.busy ? ['Hjulet snurrar', 'Temat visas när det stannar'] : wheel.spun ? [`Det blev ${wheel.t}`, S.rounds.some(r => r.status === 'open') ? pos : 'Syns nu i lagens mobiler'] : ['Dags att snurra', 'Låt gärna någon ur vinnarlaget trycka']
+    const ps = pollNow(), st = ps && S.polls[ps.id]
+    if (st) return st.open ? [`${pollName(pollOf(ps))} är öppen`, pos] : [pollOf(ps).k === 'box' ? 'Önskelådan är stängd' : result(pollOf(ps), st), pollLinked(ps) && !wheelFields(pollOf(ps), st) ? 'Hjulet behöver minst två svar, annars används dess egna fält' : pos]
     if (!q) return [r ? r.name : nameOfSlide(s) || pos, pos]
     const facit = S.facit[q.round_id]?.[q.id], other = S.rounds.find(x => x.status === 'open' && x.id !== r?.id)
     if (r?.status === 'draft') return other ? [`${other.name} är fortfarande öppen`, 'Bara en kan vara öppen åt gången'] : [`${r.name} är inte öppnad`, pos]
@@ -1104,7 +1140,7 @@ async function hostView(app, quizCode, user, device = null) {
   // ---------- Rita ----------
   // Sidan byggs en gång och sedan byts bara de delar som har ändrats. Då hackar inte bilderna och
   // inget flyttar sig under fingret när ett lag svarar.
-  const ICONS = { mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v4"/>', up: '<path d="M5 15l7-7 7 7"/>', down: '<path d="M5 9l7 7 7-7"/>', l: '<path d="M15 5l-7 7 7 7"/>', r: '<path d="M9 5l7 7-7 7"/>', play: '<path d="M7 4l13 8-13 8z"/>', pause: '<path d="M8 5v14M16 5v14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', undo: '<path d="M9 6L4 11l5 5M4 11h10a5 5 0 010 10h-3"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  const ICONS = { wheel: '<circle cx="12" cy="12" r="7"/><path d="M12 2v20M2 12h20M5 5l14 14M19 5L5 19"/>', mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v4"/>', up: '<path d="M5 15l7-7 7 7"/>', down: '<path d="M5 9l7 7 7-7"/>', l: '<path d="M15 5l-7 7 7 7"/>', r: '<path d="M9 5l7 7-7 7"/>', play: '<path d="M7 4l13 8-13 8z"/>', pause: '<path d="M8 5v14M16 5v14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', undo: '<path d="M9 6L4 11l5 5M4 11h10a5 5 0 010 10h-3"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>', moon: '<path d="M20 14A8 8 0 1110 4a7 7 0 0010 10z"/>' }
   function ico(n) { return `<svg class="ki" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>` }
   // Mörkt från början, eftersom lokalen är mörk. Valet sparas på enheten.
@@ -1149,7 +1185,7 @@ async function hostView(app, quizCode, user, device = null) {
       app.innerHTML = `<div id="kwarn"></div><div id="ktop"></div>
         <div id="kscen" class="kstage"><div class="klive"><div class="kfit" data-swipe><div id="klv" class="kscreen lv" role="img" aria-label="Det som syns på storbilden nu"></div></div>
           <div class="ktools"><div id="kmodes" class="kseg" role="group" aria-label="Vad storbilden visar"></div><div id="kvol"></div></div></div>
-          <aside class="kside"><section id="kdown"></section><section id="klive"></section><section id="kcam"></section><section id="kbuzz"></section><section id="kaud"></section><section id="knext"></section><section id="knotes"></section></aside></div>
+          <aside class="kside"><section id="kdown"></section><section id="kpoll"></section><section id="klive"></section><section id="kcam"></section><section id="kbuzz"></section><section id="kaud"></section><section id="knext"></section><section id="knotes"></section></aside></div>
         <div id="kratt" class="kstage"><div id="kgrade"></div><aside class="kside"><section><h3>På storbilden nu</h3><div class="kpad"><div id="klv2" class="kscreen lv" role="img" aria-label="Det som syns på storbilden nu"></div></div></section><section id="ktab"></section></aside></div>
         <div id="kteams" role="group" aria-label="Lagen"></div><div id="kfoot"><div id="klist" role="group" aria-label="Alla slajder" hidden></div><div id="kdock"></div></div>`
       for (const k in drawn) delete drawn[k]
@@ -1188,12 +1224,13 @@ async function hostView(app, quizCode, user, device = null) {
     put('klv', ratt ? '' : pv); put('klv2', ratt ? pv : '')
     slot('kcamv', cam.view)
     // Den lilla bilden rör sig som storbilden
-    for (const id of ['klv', 'klv2']) { const st = live && S.deck.slides[slideIdx()] && document.querySelector(`#${id} .stage`); if (st) mini[id].show(st, shownSlide(S.deck.slides[slideIdx()]), stepNow()); else mini[id].reset(); if (st) miniWheel[id].show(st, S.deck.slides[slideIdx()], quiz.display.media); else miniWheel[id].reset() }
+    for (const id of ['klv', 'klv2']) { const st = live && S.deck.slides[slideIdx()] && document.querySelector(`#${id} .stage`); if (st) mini[id].show(st, shownSlide(S.deck.slides[slideIdx()]), stepNow()); else mini[id].reset(); if (st) { const x = S.deck.slides[slideIdx()]; miniWheel[id].show(st, shownSlide(x), quiz.display.media); fillPoll(st, x, S.polls[x.id]) } else miniWheel[id].reset() }
     put('kmodes', [['slide', 'Presentation'], ['lobby', 'QR och lag'], ['status', 'Rundstatus'], ['scores', 'Ställning']].map(([m, l]) =>
       `<button data-act="display" data-m="${m}" aria-pressed="${mode === m}">${l}</button>`).join('') + `<button data-act="${mode === 'camera' ? 'camback' : cam.connected ? 'camshow' : 'camera'}" aria-pressed="${mode === 'camera'}">Kamera</button>`
       + (ended ? `<button data-act="display" data-m="podium" aria-pressed="${mode === 'podium'}">Prispall</button>` : ''))
     const i = liveOrPrep(), s = S.deck.slides[i], next = live ? S.deck.slides[i + 1] : s, bq = activeQ()
     put('kbuzz', bq && isBuzz(bq) ? buzzPanel(bq) : bq && isTrap(bq) && S.trap ? trapPanel(bq) : '')
+    const ps = pollNow(); put('kpoll', ps ? pollPanel(pollOf(ps), S.polls[ps.id], { wheel: pollLinked(ps), icon: ico('wheel') }) : '')
     put('knext', !n ? '<p class="mut">Quizet har ingen presentation än. Bygg den under Meny.</p>' : next ? `<h3>${live ? i === line ? 'Efter prispallen' : 'Härnäst' : `Förberedd: slajd ${i + 1} av ${n}, syns inte än`}</h3><div class="kscreen${live ? '' : ' pre'}" ${live ? '' : 'data-swipe'}>${slideHTML(shownSlide(next))}</div>` : '<h3>Det här är sista slajden</h3>')
     put('knotes', s?.notes?.trim() ? `<h3>Dina anteckningar</h3><p class="knote">${esc(s.notes)}</p>` : '')
     if (ratt) put('kgrade', gradeView())
@@ -1356,6 +1393,15 @@ async function hostView(app, quizCode, user, device = null) {
     if (act === 'theme') { setTheme(dark() ? 'light' : 'dark'); render(); return }
     if (act === 'trap') { b.disabled = true; const q = await trapReady(); if (q?.id === b.dataset.q) await nextClue(q); b.disabled = false; return }
     if (act === 'spin') { b.disabled = true; await spinWheel().catch(() => {}); return }
+    if (act === 'pclose') { b.disabled = true; await closePoll(); return }
+    if (act === 'popen') { const s = pollNow(); b.disabled = true; if (s) await setPoll(s, true).catch(() => {}); return }
+    if (act === 'pshow' || act === 'pwheel') {
+      const w = Object.values(S.polls).flatMap(x => x.wishes).find(w => w.id === b.dataset.w); if (!w) return
+      const show = act === 'pwheel' || w.shown == null, wheel = act === 'pwheel' ? !w.wheel : show   // det som visas går till hjulet, tills ni väljer bort det
+      b.disabled = true
+      try { await call('poll_pick', { p_wish: w.id, p_show: show, p_wheel: wheel }) } catch {}
+      await loadPolls(); render(); return
+    }
     if (act === 'tpsnip' || act === 'tpall') { const q = S.questions.find(q => q.id === b.dataset.q); if (!q) return; if (act === 'tpsnip') snip(q, trapOf(q).step); else if (slideOf(q)) mixer().command({ cmd: 'toggle', id: 't' + slideOf(q).id }); return }
     if (act === 'mplay') { mixer().playNext(); return }
     if (act === 'undo') { await runUndo(); return }
@@ -1678,6 +1724,7 @@ async function hostView(app, quizCode, user, device = null) {
   addEventListener('offline', () => { S.offline = true; render() })
   listenBuzz(quiz.id, soon, 'spak-vard')
   listenTrap(quiz.id, soon, 'trappa-vard')
+  listenPolls(quiz.id, async () => { await loadPolls(); render() }, 'asikter-vard')
 
   // Bläddra med piltangenterna eller en klicker när presentationen visas
   document.addEventListener('keydown', e => {
@@ -1714,6 +1761,8 @@ async function hostView(app, quizCode, user, device = null) {
     const wh = live && !listOpen() && dir > 0 && wheelState()
     if (wh && !wh.spun) { spinWheel().catch(() => {}); return }
     if (wh?.busy) return
+    // Åsikter: första trycket stänger och visar resultatet, nästa går vidare
+    if (live && !listOpen() && dir > 0 && pollState()?.open) { closePoll(); return }
     if (i < 0 || i >= S.deck.slides.length) return
     if (live && dir > 0 && stopHere(i - 1)) { toast('Här börjar rättningen. Avslutningen kommer efter prispallen.'); return }
     if (live) showSlide(i).catch(() => {}); else setPrep(i)
@@ -1737,6 +1786,6 @@ async function hostView(app, quizCode, user, device = null) {
   keepAwake()
   document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible') { S.remStale = true; await Promise.all([load(), loadDeck()]); render() } })
 
-  await Promise.all([load(), loadDeck(), wheelFont()]); S.ready = true; loadAudio(); render()
+  await Promise.all([load(), loadDeck(), wheelFont()]); await loadPolls(); S.ready = true; loadAudio(); render()
   if (!device) caster.resume()
 }

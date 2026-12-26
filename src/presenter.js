@@ -12,6 +12,7 @@ import { issues, check, clean } from './editor.js'
 import { toSave } from './quizformat.js'
 import { MC_MAX, LETTERS, mcRows, setRows } from './mc.js'
 import { WHEEL_MIN, WHEEL_MAX, WHEEL_TITLE, PALETTES, paintFields, newField, wheelOf, wheelCard, wheelFont } from './wheel.js'
+import { POLL_MIN, POLL_MAX, POLL_Q, WISH_MAX, ALT_LEN, pollOf, blankPoll, newAlt, pollColor, pollCard, linkedPoll, wheelAfter } from './poll.js'
 import { TRAP_MODES, TRAP_MIN, TRAP_MAX, trapN, trapPts, trapDraft, trapCard, blurSteps } from './trap.js'
 import { pairBoard, EMPTY_PAIR, PAIR_MIN, PAIR_MAX, FAKE_MAX } from './pair.js'
 import { cardHTML, optsHTML, ordHTML, sldHTML, pinHTML, pinBoardHTML, EMPTY_TEXT, EMPTY_TRAP, EMPTY_MC, EMPTY_ORD, EMPTY_SLD, EMPTY_PIN, EMPTY_BRAIN, brainListHTML, leverHTML } from './qcards.js'
@@ -28,12 +29,14 @@ import { createGifs } from './gifs.js'
 import { createTimeline } from './timeline.js'
 import { animOf, prune, copyLayers } from './anim.js'
 import './redigera.css'
-import { EMOJI, FONTS, TRANSITIONS, slideHTML, textBody, showSlideIn, slideExtra, blankSlide, wheelItem, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, BRAIN_MAX, textItem, setKind, placeOptions, applyBinds, quizFromDeck, settle, slidesFromQuiz, parseVideoLink, videoItem, uid, DEFAULT_BG } from './slides.js'
+import { EMOJI, FONTS, TRANSITIONS, slideHTML, textBody, showSlideIn, slideExtra, blankSlide, wheelItem, pollItem, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, BRAIN_MAX, textItem, setKind, placeOptions, applyBinds, quizFromDeck, settle, slidesFromQuiz, parseVideoLink, videoItem, uid, DEFAULT_BG } from './slides.js'
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const round = v => Math.round(v * 100) / 100
 const kindOf = s => s?.kind || 'slide'
-const KINDS = [['slide', 'Slajd'], ['question', 'Fråga'], ['round', 'Runda'], ['moment', 'Moment']]
+const KINDS = [['slide', 'Slajd'], ['question', 'Fråga'], ['round', 'Runda'], ['moment', 'Moment'], ['asikt', 'Åsikter']]
+// Slajdens typ i redigeraren. Snurrhjulet och åsikterna är vanliga slajder med en särskild sak på.
+const typeOf = s => kindOf(s) !== 'slide' ? kindOf(s) : wheelOf(s) ? 'moment' : pollOf(s) ? 'asikt' : 'slide'
 
 export async function presenterView(app, quiz, user) {
   document.body.classList.add('pres')
@@ -181,7 +184,7 @@ export async function presenterView(app, quiz, user) {
 
   // ---------- Rita ----------
   const kindBadge = s => (kindOf(s) === 'question' ? `<span class="tbadge q">${s.ref ? `${s.ref.g ? `R${s.ref.g} · ` : ''}F${s.ref.n}` : 'Fråga'}</span>`
-    : kindOf(s) === 'round' ? `<span class="tbadge r">Runda ${s.ref?.g || ''}</span>` : wheelOf(s) ? '<span class="tbadge r">Moment</span>' : '')
+    : kindOf(s) === 'round' ? `<span class="tbadge r">Runda ${s.ref?.g || ''}</span>` : wheelOf(s) ? '<span class="tbadge r">Moment</span>' : pollOf(s) ? '<span class="tbadge r">Åsikter</span>' : '')
   const extras = s => (s.audio?.length ? `<i title="${s.audio.length} ljudfil${s.audio.length > 1 ? 'er' : ''}">${ic('sound')}</i>` : '')
     + (kindOf(s) === 'question' && s.timer ? `<i title="Timer ${s.timer} sekunder">${ic('clock')}</i>` : '')
   // Animerade slajder: spelas av sig självt, eller hur många klick (delmoment) de har
@@ -205,7 +208,7 @@ export async function presenterView(app, quiz, user) {
     $('slacts').innerHTML = `<div class="many">${many ? `<b>${m.length} slajdar markerade</b>` : ''}
         ${ib('up', 'up', `Flytta ${of} upp`, { off: no || lk || !a })}${ib('down', 'down', `Flytta ${of} ner`, { off: no || lk || z === deck.slides.length - 1 })}
         ${ib('dup', 'copy', `Kopiera ${of}`, { off: no || lk })}${ib('del', 'trash', `Ta bort ${of}`, { off: no || lk })}</div>
-      <div class="adds">${[['question', 'Ny fråga'], ['slide', 'Slajd'], ['round', 'Runda'], ['moment', 'Moment']].map(([v, l]) => `<button data-a="add" data-v="${v}"${v === 'moment' ? ' title="Snurrhjul"' : ''} ${started && !plain(v) ? 'disabled title="Låst, för quizet har börjat"' : ''}>${l}</button>`).join('')}</div>`
+      <div class="adds">${[['question', 'Ny fråga'], ['slide', 'Slajd'], ['round', 'Runda'], ['moment', 'Moment'], ['asikt', 'Åsikter']].map(([v, l]) => `<button data-a="add" data-v="${v}"${v === 'moment' ? ' title="Snurrhjul"' : v === 'asikt' ? ' title="Omröstning eller önskelåda"' : ''} ${started && !plain(v) ? 'disabled title="Låst, för quizet har börjat"' : ''}>${l}</button>`).join('')}</div>`
     markThumbPeers(); markNeed()
     if (shown !== slide()?.id) { shown = slide()?.id; $(`th-${cur}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }
   }
@@ -302,12 +305,14 @@ export async function presenterView(app, quiz, user) {
     }
     const wh = s && !card && wheelOf(s)
     if (wh) card = wheelCard(wh, { t: wh.f[0].t.trim() || 'Fält 1', c: wh.f[0].c })
+    const po = s && !card && pollOf(s)
+    if (po) card = pollCard(po, { open: true, mine: 0 })
     el.innerHTML = `<div class="phtop">Quiz<span>ahoy</span></div><div class="phbody">
         ${card && !slideExtra(s) ? '' : '<div class="mslide"></div>'}${card ||
         `<p class="mut phnote">${s ? (kindOf(s) === 'round' ? 'Rundstarten visas bara som bild. Frågorna dyker upp under bilden när ni öppnar rundan i Kör quiz.' : 'En vanlig slajd visas bara som bild i telefonen.') : ''}</p>`}
         ${card && s.ref?.g ? '<p class="mut phnote">Telefonen följer med storbilden och visar en fråga i taget. Rundans andra frågor ligger som rader under.</p>' : ''}</div>`
     if (el.querySelector('.mslide') && s) showSlideIn(el.querySelector('.mslide'), s, { animate: false, simple: true })
-    if (card && !wh) {
+    if (card && !wh && !po) {
       const q = s.q
       if (q.bet) { const z = { ...deckToQuiz(structuredClone(q)), id: 'pv' }; $('o-pv').innerHTML = betPickHTML(z, { votes: [], nameOf: () => '' }); $('s-pv').textContent = EMPTY_BET }
       else if (q.kind === 'live') { /* kortet är klart: inget att svara på förrän frågan skickas */ }
@@ -363,7 +368,7 @@ export async function presenterView(app, quiz, user) {
       ${popBtn('lh', 'Radavstånd', [1, 1.15, 1.4, 1.7, 2].map(v => [v, '', String(v).replace('.', ',')]), Number(it.lh || 1.15), 'lh')}
       ${ib('tog', 'list', 'Punktlista', { v: 'list', on: !!it.list })}`
   function itemTools(it, colors) {
-    if (it.wheel) return ''   // fälten och färgerna ligger i panelen till höger
+    if (it.wheel || it.poll) return ''   // fälten och färgerna ligger i panelen till höger
     if (it.type === 'text') return textTools(it, colors)
     if (it.type === 'shape') return it.shape === 'line' ? ib('tog', 'tip', 'Pilspets', { v: 'tip', on: !!it.tip })
       : gridBtn('setshape', 'addshape', 'Byt form', 'setshape', MASKS, it.shape)
@@ -389,10 +394,10 @@ export async function presenterView(app, quiz, user) {
   }
 
   // Panelen till höger när något är markerat: texten, rutan bakom, kanten och effekterna
-  const NAMES = { label: 'Frågans text', nr: 'Frågans nummer', options: 'Alternativen', title: 'Rundans namn', trap: 'Trappan', wheel: 'Snurrhjulet' }
+  const NAMES = { label: 'Frågans text', nr: 'Frågans nummer', options: 'Alternativen', title: 'Rundans namn', trap: 'Trappan', wheel: 'Snurrhjulet', poll: 'Åsikterna' }
   let ipKey = ''
   function drawItem() {
-    const s = slide(), its = askImport || item()?.wheel ? [] : picks(), el = $('ipanel'), was = el.hidden, k = s ? `${s.id} ${its.map(x => x.id).join()}` : ''
+    const s = slide(), its = askImport || item()?.wheel || item()?.poll ? [] : picks(), el = $('ipanel'), was = el.hidden, k = s ? `${s.id} ${its.map(x => x.id).join()}` : ''
     if (k !== ipKey) $('side').scrollTop = 0
     const same = k === ipKey; ipKey = k
     el.hidden = !its.length; $('panel').hidden = !!its.length
@@ -462,13 +467,14 @@ export async function presenterView(app, quiz, user) {
   function drawPanel(el = $('panel')) {
     const s = slide()
     if (!s) { el.innerHTML = '<div id="qstatus"></div>'; drawStatus(); return }
-    const k = wheelOf(s) && kindOf(s) === 'slide' ? 'moment' : kindOf(s), dis = locked(s) ? 'disabled' : ''
+    const k = typeOf(s), dis = locked(s) ? 'disabled' : ''
     let body = ''
     if (askImport) body = `<div class="pask"><p><b>Quizet har redan ${oldCount} frågor</b> från frågeredigeraren. Från och med nu är det frågorna i presentationen som gäller.</p>
         <button class="pri" data-a="import">Hämta in dem som slajdar först</button>
         <button class="sec" data-a="replace">Börja om här, de gamla ersätts</button>
         <button class="link" data-a="noask">Avbryt</button></div>`
     else if (k === 'moment') body = wheelPanel(s, wheelOf(s))
+    else if (k === 'asikt') body = pollPanel(s, pollOf(s))
     else if (k === 'slide') body = '<h2>Vanlig slajd</h2><p class="mut">Visas bara, det finns inget att svara på.</p>'
     else if (k === 'round') body = `
       <h2>Runda ${s.ref?.g || ''} ${hq('round')}</h2>${ht('round', 'En rundstart är valfri. Den samlar frågorna efter den, så att lagen har alla framme samtidigt. Ska rundan sluta tidigare? Välj den första frågan som inte ska vara med och bocka ur ”Hör till rundan”.')}
@@ -664,15 +670,33 @@ export async function presenterView(app, quiz, user) {
   }
 
   // Snurrhjulet: rubriken, fälten och färgerna. Hjulet på slajden följer med medan man skriver.
-  const plain = v => v === 'slide' || v === 'moment'   // slajder utan fråga går att lägga till och ändra även när quizet har börjat
+  const plain = v => ['slide', 'moment', 'asikt'].includes(v)   // slajder utan fråga går att lägga till och ändra även när quizet har börjat
   function wheelPanel(s, w) {
-    const n = w.f.length
+    const n = w.f.length, from = linkedPoll(deck.slides, cur)
     return `<h2>Snurrhjul ${hq('wheel')}</h2>${ht('wheel', 'I Kör quiz blir den gula knappen SNURRA. Slumpen väljer ett fält, och alla har lika stor chans. När hjulet stannar fyller temat storbilden och visas i lagens mobiler. Lägg det efter linjen där rättningen börjar, så kommer det direkt efter prispallen.')}
       <label for="pwr">Rubrik</label><input id="pwr" data-f="wr" value="${esc(w.r || '')}" maxlength="60" placeholder="${WHEEL_TITLE}">
+      ${from ? `<p class="mut">Fälten fylls av ${pollOf(from).k === 'box' ? 'önskelådan' : 'omröstningen'} på slajd ${deck.slides.indexOf(from) + 1}. De här används bara om det kommer in färre än två svar.</p>` : ''}
       <section><h3>Fält<span class="grow"></span><span class="wstep"><button class="b" data-a="wless" aria-label="Färre fält" ${n <= WHEEL_MIN ? 'disabled' : ''}>−</button><b aria-live="polite">${n}</b><button class="b" data-a="wmore" aria-label="Fler fält" ${n >= WHEEL_MAX ? 'disabled' : ''}>+</button></span></h3>
         ${w.f.map((f, i) => `<div class="frow"><input type="color" data-f="wc" data-k="${i}" value="${esc(f.c)}" aria-label="Färg på fält ${i + 1}"><input data-f="wt" data-k="${i}" value="${esc(f.t)}" maxlength="28" placeholder="Fält ${i + 1}" aria-label="Text i fält ${i + 1}" autocomplete="off">${n > WHEEL_MIN ? xb('wdel', i, `Ta bort fält ${i + 1}`) : ''}</div>`).join('')}</section>
       <section><h3>Färdiga färger</h3><div class="wpals">${Object.entries(PALETTES).map(([name, p]) => `<button data-a="wpal" data-v="${name}"><span>${p.map(c => `<i style="background:${c}"></i>`).join('')}</span>${name}</button>`).join('')}</div>
         <div class="frow wcols"><label><input type="color" data-f="wrim" value="${esc(w.rim)}"> Ratten</label><label><input type="color" data-f="wbg" value="${esc(hexOf(s.bg) || DEFAULT_BG)}"> Bakgrunden</label></div></section>`
+  }
+
+  // Åsikter: en omröstning eller en önskelåda, och kopplingen till snurrhjulet
+  function pollPanel(s, p) {
+    const box = p.k === 'box', n = p.a?.length || 0, can = wheelAfter(deck.slides, cur), on = can && !!p.link, max = Math.min(WISH_MAX, Number(p.max) || 3)
+    const sw = (f, on, t, off) => `<label class="chk"><input type="checkbox" data-f="${f}" ${on ? 'checked' : ''} ${off ? 'disabled' : ''}> ${t}</label>`
+    return `<h2>Åsikter ${hq('poll')}</h2>${ht('poll', 'Var och en svarar för sig i sin egen mobil, helt anonymt och utan poäng. Det öppnar när slajden visas, och den gula knappen i Kör quiz stänger.')}
+      <div class="seg">${[['poll', 'Omröstning'], ['box', 'Önskelåda']].map(([v, l]) => `<button class="${p.k === v ? 'on' : ''}" data-a="pkind" data-v="${v}">${l}</button>`).join('')}</div>
+      <label for="ppq">Frågan</label><input id="ppq" data-f="pq" value="${esc(p.q || '')}" maxlength="80" placeholder="${POLL_Q[p.k]}">
+      ${box ? `<section><h3>Förslag per person<span class="grow"></span><span class="wstep"><button class="b" data-a="pless" aria-label="Färre" ${max <= 1 ? 'disabled' : ''}>−</button><b aria-live="polite">${max}</b><button class="b" data-a="pmore" aria-label="Fler" ${max >= WISH_MAX ? 'disabled' : ''}>+</button></span></h3>
+          <p class="mut">Förslagen kommer först till er i Kör quiz. Ni väljer vilka som visas.</p></section>`
+        : `<section><h3>Alternativ<span class="grow"></span>${n < POLL_MAX ? ib('padd', 'plus', 'Lägg till alternativ') : ''}</h3>
+          ${p.a.map((a, i) => `<div class="frow"><i class="asdot" style="background:${pollColor(i)}"></i><input data-f="pa" data-k="${i}" value="${esc(a.t)}" maxlength="${ALT_LEN}" placeholder="Alternativ ${i + 1}" aria-label="Alternativ ${i + 1}" autocomplete="off">${n > POLL_MIN ? xb('pdel', i, `Ta bort alternativ ${i + 1}`) : ''}</div>`).join('')}
+          ${sw('plive', p.live !== false, 'Visa staplarna medan folk röstar')}</section>`}
+      <section><h3>Snurrhjulet</h3>${sw('plink', on, 'Skicka svaren till snurrhjulet', !can)}
+        ${on && !box ? sw('psize', p.size !== false, 'Fler röster ger större fält') : ''}
+        <p class="mut">${!can ? 'Lägg ett snurrhjul (Moment) efter den här slajden, så går det att koppla ihop dem.' : !on ? 'Hjulet använder sina egna fält.' : box ? 'Förslagen ni visar blir fält i hjulet, högst 12.' : 'Alternativen som får röster blir fält i hjulet.'}</p></section>`
   }
 
   const facitHelp = (pre = '') => ht('facit', `${pre}Facit syns bara här, aldrig på storbilden eller i mobilerna.`)
@@ -683,7 +707,10 @@ export async function presenterView(app, quiz, user) {
   function findTodo() {
     if (started || (!deck.quizInSlides && oldCount)) return []
     const late = pastLine(deck).map(s => ({ id: s.id, late: true, msg: 'ligger efter linjen där rättningen börjar' }))
-    for (const s of deck.slides) if (wheelOf(s)?.f.some(f => !String(f.t || '').trim())) late.push({ id: s.id, late: true, msg: 'snurrhjulet har fält utan text' })
+    deck.slides.forEach((s, i) => {
+      if (wheelOf(s)?.f.some(f => !String(f.t || '').trim()) && !linkedPoll(deck.slides, i)) late.push({ id: s.id, late: true, msg: 'snurrhjulet har fält utan text' })
+      if (pollOf(s)?.a?.some(a => !String(a.t || '').trim())) late.push({ id: s.id, late: true, msg: 'omröstningen har alternativ utan text' })
+    })
     return [...issues(quizFromDeck(deck)).map(e => ({ ...e, id: deck.slides.find(x => e.n ? kindOf(x) === 'question' && x.ref?.n === e.n : e.r && kindOf(x) === 'round' && x.ref?.r === e.r)?.id })), ...late]
   }
   // Slajder där något saknas får ett utropstecken i listan
@@ -699,7 +726,7 @@ export async function presenterView(app, quiz, user) {
   }
   function showReady() {
     drawStatus()
-    const n = deck.slides.filter(x => kindOf(x) === 'question').length, by = id => deck.slides.find(x => x.id === id), whole = s => kindOf(s) === 'question' ? `Fråga ${s.ref?.n}. ${s.q?.label || 'Utan text'}` : wheelOf(s) ? 'Snurrhjul' : s.title || 'Runda'
+    const n = deck.slides.filter(x => kindOf(x) === 'question').length, by = id => deck.slides.find(x => x.id === id), whole = s => kindOf(s) === 'question' ? `Fråga ${s.ref?.n}. ${s.q?.label || 'Utan text'}` : wheelOf(s) ? 'Snurrhjul' : pollOf(s) ? 'Åsikter' : s.title || 'Runda'
     const body = started ? '<p>Quizet har redan börjat, så frågorna är låsta.</p>'
       : !deck.quizInSlides && oldCount ? `<p>Quizets ${oldCount} frågor ligger än så länge i frågeredigeraren. Hämta in dem som slajdar om ni vill visa dem från presentationen.</p><button class="pri" data-a="import">Hämta in quizets ${oldCount} frågor</button>`
       : todo.length ? `<div class="iss">${todo.map(e => { const s = by(e.id); return s ? `<button data-a="fix" data-v="${esc(s.id)}">${slideHTML(s)}<span><b>${esc(e.msg.charAt(0).toUpperCase() + e.msg.slice(1))}</b><small>${esc(whole(s))}</small></span></button>` : `<p>${esc(e.text)}.</p>` }).join('')}</div>${todo.some(e => !e.late) ? '<p class="mut">Frågorna sparas i quizet när allt är ifyllt.</p>' : ''}`
@@ -743,6 +770,7 @@ export async function presenterView(app, quiz, user) {
   // En ny slajd efter den man är på. Precis vid linjen hamnar frågor och rundstarter före den, och vanliga slajder efter.
   function addSlide(v) {
     const n = blankSlide(), at = deck.slides.length ? cur + 1 : 0
+    if (v === 'asikt') n.items.push(pollItem())
     if (v === 'moment') {
       n.items.push(wheelItem())
       // Ett hjul efter sista frågan hör till avslutningen. Finns ingen linje där rättningen börjar läggs den före hjulet.
@@ -829,12 +857,13 @@ export async function presenterView(app, quiz, user) {
     if (a === 'adel') { const k = +b.dataset.k; edit(() => { slide().audio.splice(k, 1); if (!slide().audio.length) delete slide().audio }); return }
     if (!s) return
     if (a === 'kind') {
-      const v = b.dataset.v, w = wheelOf(s); if (v === (w && kindOf(s) === 'slide' ? 'moment' : kindOf(s))) return
+      const v = b.dataset.v; if (v === typeOf(s)) return
       if (needAsk(v)) { askImport = { kind: v }; drawPanel(); return }
       return edit(() => {
-        sels = []; s.items = s.items.filter(x => !x.wheel)
+        sels = []; s.items = s.items.filter(x => !x.wheel && !x.poll)
         if (plain(v)) s.kind = 'slide'; else makeKind(v)
         if (v === 'moment') s.items.unshift(wheelItem())
+        if (v === 'asikt') s.items.unshift(pollItem())
       })
     }
     if (a === 'up') { const m = marked(); const i = deck.slides.indexOf(m[0]), l = lineAt(deck); return l >= 0 && i === l + 1 ? moveSlides(m, i) : moveSlides(m, i - 1, true) }   // först förbi linjen, sedan förbi nästa slajd
@@ -843,6 +872,11 @@ export async function presenterView(app, quiz, user) {
     if (a === 'del') return removeSlides(marked())
     // Frågan i panelen
     const q = s.q
+    const p = pollOf(s)
+    if (p && a === 'pkind') return p.k === b.dataset.v ? undefined : edit(() => { const { link, q } = p; for (const k in p) delete p[k]; Object.assign(p, blankPoll(b.dataset.v, q), link ? { link } : {}) })
+    if (p?.a && a === 'padd' && p.a.length < POLL_MAX) return edit(() => { p.a.push(newAlt()) })
+    if (p?.a && a === 'pdel' && p.a.length > POLL_MIN) return edit(() => { p.a.splice(+b.dataset.k, 1) })
+    if (p && (a === 'pless' || a === 'pmore')) return edit(() => { p.max = Math.min(WISH_MAX, Math.max(1, (Number(p.max) || 3) + (a === 'pmore' ? 1 : -1))) })
     const w = wheelOf(s)
     if (w && a === 'wmore' && w.f.length < WHEEL_MAX) return edit(() => { w.f.push(newField(w)) })
     if (w && a === 'wless' && w.f.length > WHEEL_MIN) return edit(() => { w.f.pop() })
@@ -970,6 +1004,10 @@ export async function presenterView(app, quiz, user) {
     if (f === 'timer') { const n = Math.round(Number(v)); if (n >= 5 && n <= 3600) { s.timer = n; changed(); $('panel').querySelectorAll('.tmrpick button').forEach(x => x.classList.toggle('on', +x.dataset.v === n)) } return }
     if (f === 'timeron') return
     if (f === 'aname') { s.audio[k].name = v; changed(); return }
+    const p = pollOf(s)
+    if (['plive', 'plink', 'psize'].includes(f)) return   // sparas i change
+    if (p && f === 'pq') p.q = v
+    if (p?.a && f === 'pa') p.a[k].t = v
     const w = wheelOf(s)
     if (w && f === 'wt') w.f[k].t = v
     if (w && f === 'wc') w.f[k].c = v
@@ -1011,7 +1049,9 @@ export async function presenterView(app, quiz, user) {
     if (e.target.dataset.f === 'pn' || e.target.dataset.f === 'bset') { drawPanel(); return }
     if (e.target.dataset.f === 'timeron') { const s = slide(); if (s) edit(() => { if (e.target.checked) s.timer = 60; else delete s.timer }); return }
     if (e.target.dataset.f === 'timer') { drawPanel(); return }
-    const f = e.target.dataset.f, q = slide()?.q; if (!q) return
+    const f = e.target.dataset.f, p = pollOf(slide()), key = { plive: 'live', plink: 'link', psize: 'size' }[f]
+    if (p && key) return edit(() => { p[key] = e.target.checked })
+    const q = slide()?.q; if (!q) return
     if (f === 'srows') edit(() => { q.rows = e.target.value; segFix(q) })
     if (f === 'tn') { edit(() => { q.n = Number(e.target.value); q.clues = Array.from({ length: Math.max(q.n, q.clues?.length || 0) }, (_, i) => q.clues?.[i] || ''); q.ims = [] }); if (q.img) makeBlurs(slide().id) }
     if (f === 'sany') edit(() => { q.any = e.target.checked })

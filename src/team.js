@@ -11,6 +11,7 @@ import { isTrap, fetchTrap, listenTrap, trapView, trapCard, trapPts, trapFull, f
 import { fetchBuzz, listenBuzz, buzzInfo, fmtMs } from './buzz.js'
 import { showSlideIn, liveSlide, slideExtra } from './slides.js'
 import { wheelOf, wheelCard, spinWatch } from './wheel.js'
+import { pollOf, pollCard, fetchPoll, listenPolls } from './poll.js'
 import { createPlayer, stepOf, bindSeen, seen } from './anim.js'
 import { flagSVG, flagOf, sameFlag, patternInfo, FLAG_COLORS, FLAG_PATTERNS, FLAG_EMOJI_GROUPS } from './flag.js'
 import { fetchTimers, timerState, secsLeft, fmtSecs } from './timer.js'
@@ -361,6 +362,7 @@ function teamView(app, me, user) {
     const { data } = await sb.rpc('public_display', { p_quiz_code: S.code })
     if (data?.mode === 'reveal') data.qid = await revealedQuestion(data.quiz_id)
     if (data) data.slide = liveSlide(data.slide, data.live)
+    if (data?.mode === 'slide' && pollOf(data.slide)) await loadPoll(data.slide.id)
     S.display = data
   }
   // De andra lagens flaggor, så att kaptenen kan få en knuff om flaggan redan är tagen
@@ -751,6 +753,7 @@ function teamView(app, me, user) {
   // Reaktionerna får bara vara framme när de inte är i vägen: mellan frågorna, när svaret är låst eller när alla har röstat
   function reactOk() {
     const r = current(), q = r?.status === 'open' ? focusQ() : null
+    if (pollNow() && S.poll.st?.open) return false   // här svarar var och en
     if (!r) return true
     if (!q || isIdle(q) || S.answers[q.id]?.locked_at && !isBuzz(q)) return true
     if (isBetting(q)) return false
@@ -848,8 +851,45 @@ function teamView(app, me, user) {
     $('pic').hidden = true
     if (el.dataset.k !== html) { el.dataset.k = html; el.dataset.id = ''; el.innerHTML = html; player.reset() }
   }
+  // Åsikter (src/poll.js): var och en svarar för sig. Kortet ligger överst även när en fråga är öppen, men skjuter aldrig undan den som skriver.
+  let pollNr = 0
+  const pollMe = {}   // det jag har valt och skickat, bara på den här telefonen
+  async function loadPoll(id) { const nr = ++pollNr, st = await fetchPoll(S.team.quiz_id, id); if (st !== undefined && nr === pollNr) S.poll = { id, st } }
+  const pollNow = () => { const d = S.display; return d?.mode === 'slide' && S.poll?.id === d.slide?.id ? pollOf(d.slide) : null }
+  function drawPoll(el, id) {
+    const p = pollNow(), html = p ? pollCard(p, S.poll.st, pollMe[id]) : ''
+    $('pic').hidden = true
+    if (el.dataset.k === html || (writing() && !el.querySelector('.ascard'))) return
+    const was = $('wish'), text = el.dataset.id === `poll:${id}` ? was?.value : '', typing = was && was === document.activeElement
+    const fresh = html && el.dataset.id !== `poll:${id}`
+    if (fresh) { vibb(); player.reset() }
+    el.dataset.k = html; el.dataset.id = `poll:${id}`; el.innerHTML = html
+    // Före första rundan ligger QR-koden och flaggan ovanför, så ta fram kortet. Under en öppen runda får sidan ligga still.
+    if (fresh && current()?.status !== 'open') el.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    if ($('wish')) { $('wish').value = text || ''; if (typing) $('wish').focus() }
+  }
+  async function sendPoll(fn, args) {
+    const id = S.poll?.id, my = pollMe[id] ??= {}; if (!id || my.busy) return false
+    my.busy = true; updateAll()
+    let ok = false
+    try { const st = await call(fn, { p_quiz: S.team.quiz_id, p_slide: id, ...args }); pollNr++; if (S.poll?.id === id) S.poll.st = st; vibb(); ok = true } catch { await loadPoll(id).catch(() => {}) }
+    my.busy = false; return ok
+  }
+  app.addEventListener('click', async e => {
+    const b = e.target.closest('[data-alt], [data-vote]'), my = pollMe[S.poll?.id] ??= {}; if (!b) return
+    if (b.dataset.alt) { my.pick = b.dataset.alt; updateAll(); return }
+    if (my.pick) { await sendPoll('poll_vote', { p_choice: my.pick }); updateAll() }
+  })
+  app.addEventListener('submit', async e => {
+    if (!e.target.matches('[data-wish]')) return
+    e.preventDefault()
+    const el = $('wish'), t = el.value.trim().replace(/\s+/g, ' '), my = pollMe[S.poll?.id] ??= {}; if (!t || my.busy) return
+    if (await sendPoll('poll_wish', { p_text: t })) { (my.sent ??= []).push(t); if ($('wish')) $('wish').value = '' }
+    updateAll()
+  })
   function drawSlide() {
     const d = S.display, el = $('slide'); if (!el) return
+    if (d?.mode === 'slide' && pollOf(d.slide)) { clearTimeout(spinT); spinTold = ''; spinLeft(null); return drawPoll(el, d.slide.id) }
     if (d?.mode === 'slide' && wheelOf(d.slide) && current()?.status !== 'open') return drawWheel(el, d)
     clearTimeout(spinT); spinTold = ''
     if (d?.mode !== 'slide' || !wheelOf(d.slide)) spinLeft(null)
@@ -971,8 +1011,8 @@ function teamView(app, me, user) {
     } else if (['status', 'grading'].includes(mode) || (mode === 'slide' && d.slide?.kind === 'question')) {
       list = 'open'
       top = `<h2 class="pens">Pennorna ner!</h2><p class="mut">${mode === 'grading' ? 'Värdarna rättar. ' : ''}Det här svarade ni:</p>`
-    } else if (mode === 'slide' && wheelOf(d.slide)) {
-      top = ''   // kortet med hjulet ligger redan överst (drawWheel)
+    } else if (mode === 'slide' && (wheelOf(d.slide) || pollOf(d.slide))) {
+      top = ''   // kortet med hjulet eller åsikterna ligger redan överst (drawWheel, drawPoll)
     } else if (mode === 'slide' && d.media?.won) {
       top = wheelCard({ r: d.media.won.r }, d.media.won, true)
     } else {
@@ -1614,6 +1654,13 @@ function teamView(app, me, user) {
 
     // Trappan: en ny ledtråd, eller ett lag som har låst
     listenTrap(S.team.quiz_id, async () => { await loadTrap(); updateAll() }, `trappa-lag-${me.team_id}`)
+
+    // Åsikter: någon annans röst ändrar inget här, så bara när värdarna öppnar eller stänger hämtas läget
+    listenPolls(S.team.quiz_id, async p => {
+      const s = S.display?.mode === 'slide' && pollOf(S.display.slide) ? S.display.slide.id : null
+      if (!s || (p.slide && p.slide !== s) || p.open === S.poll?.st?.open) return
+      await loadPoll(s); updateAll()
+    }, `asikter-lag-${me.team_id}`)
 
     // "Jag är här" till databasen var 15:e sekund, och direkt när telefonen vaknar
     const beat = () => sb.rpc('heartbeat', { p_team: me.team_id })
