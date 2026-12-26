@@ -4,7 +4,7 @@
 // c beskriver läget:
 //   view    'scen' eller 'ratt' (vilken flik värden har framme)
 //   mode    vad storbilden visar: lobby, slide, status, scores, reveal, grading, podium, camera
-//   slides  [{ kind, name, type, q, r, wheel }]  q = frågan på slajden, r = rundan den hör till, wheel = snurrhjulet
+//   slides  [{ kind, name, type, q, r, wheel, poll }]  q = frågan på slajden, r = rundan den hör till, wheel = snurrhjulet, poll = 'poll' eller 'box' (åsikter)
 //   i       slajden som syns (eller är förberedd när storbilden visar något annat)
 //   pick    slajden som är vald i slajdlistan, eller -1
 //   rounds  [{ id, name, solo, status }]
@@ -19,7 +19,8 @@
 //   nofacit frågan som är vald i rättningen har inget facit än (bara livefrågor)
 //   ready   { n, of } hur många lag som är klara
 //   lines   { k, of } facit på Para ihop som ritas upp just nu: k linjer av of är framme, eller null
-//   wheel   { spun, busy } snurrhjulet på slajden som syns, eller null. busy = det snurrar just nu
+//   wheel   { spun, busy, sized } snurrhjulet på slajden som syns, eller null. busy = det snurrar just nu, sized = fälten är olika stora
+//   poll    { open, sub } omröstningen eller önskelådan på slajden som syns, eller null. open = null när den inte har öppnats än
 //   over    tiden är ute på frågan som syns
 //   line    slajden som linjen "Rättningen börjar" ligger efter, eller -1. Slajderna efter den är avslutningen
 //
@@ -118,7 +119,11 @@ export function nextStep(c) {
 
   // ---------- Scenen med presentationen ----------
   if (c.wheel?.busy) return { label: 'Snurrar…', sub: 'Slumpen bestämmer' }
-  if (c.wheel && !c.wheel.spun) return { label: 'SNURRA', sub: 'Alla fält har lika stor chans', act: 'spin', d: {} }
+  if (c.wheel && !c.wheel.spun) return { label: 'SNURRA', sub: c.wheel.sized ? 'Större fält har större chans' : 'Alla fält har lika stor chans', act: 'spin', d: {} }
+  if (c.poll && c.poll.open !== false) {
+    const what = s.poll === 'box' ? 'önskelådan' : 'omröstningen'
+    return c.poll.open ? { label: `Stäng ${what}`, sub: c.poll.sub, act: 'pclose', d: {} } : { label: `Öppna ${what}`, sub: 'Alla svarar i sin mobil', act: 'popen', d: {} }
+  }
   if (s?.r?.status === 'draft' && s.kind !== 'slide') {
     if (open) return { label: `Stäng ${ref(open)}`, sub: `Då öppnas ${ref(s.r)}`, act: 'close', d: { r: open.id, now: 1 } }
     return { label: `Öppna ${thing(s.r)}`, sub: s.r.name, act: 'open', d: { r: s.r.id } }
@@ -152,6 +157,7 @@ export function nextStep(c) {
   if (n) return n.kind === 'question'
     ? { label: `Visa fråga ${n.q?.nr ?? ''}`.trim(), sub: n.type, act: 'slide', d: { n: i + 1 } }
     : n.wheel ? { label: 'Visa snurrhjulet', sub: 'Slumpen får bestämma', act: 'slide', d: { n: i + 1 } }
+    : n.poll ? { label: n.poll === 'box' ? 'Visa önskelådan' : 'Visa omröstningen', sub: n.name, act: 'slide', d: { n: i + 1 } }
     : { label: 'Nästa slajd', sub: n.kind === 'round' ? `Rundstart: ${n.name}` : n.name, act: 'slide', d: { n: i + 1 } }
   if (allShown) return line >= 0 ? finished : podium
   if (ended) return grade()

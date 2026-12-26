@@ -306,3 +306,9 @@ body.kor .lpb[aria-pressed=true]{outline:3px solid var(--yel);outline-offset:-2p
 .kor .ktf .flag.fchip{width:24px;height:16px}
 .kor .tps .flag.fchip{width:auto;height:.82em}
 #kbuzz .ksec{margin:0 6px 6px 0}
+/* Åsikter: förslagen som kommit in, och röstläget (pollPanel i poll.js) */
+.askw,.askv{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.askw li{display:flex;align-items:center;gap:6px;background:var(--soft);border-radius:10px;padding:4px 4px 4px 12px}
+.askw span,.askv span{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.2}.askw small{color:var(--mut);white-space:nowrap}
+body.kor .askw [aria-pressed=true]{background:#ffcf33;color:#1a0d10}
+.askv li{display:flex;align-items:center;gap:10px}.askv i{width:14px;height:24px;border-radius:4px;flex:none}

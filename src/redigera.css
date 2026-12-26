@@ -51,6 +51,7 @@ body.pres .shpop .ic{width:44px;height:44px}.shpop svg{width:26px;height:26px}
 body.pres .cpop{width:276px;gap:12px;padding:12px;overflow:auto}
 .cpop .seg,.qpanel .seg{border:0;background:var(--soft2);border-radius:10px;padding:3px;gap:2px}
 body.pres .seg button{flex:1;min-height:36px;border-radius:8px;color:var(--ink);padding:4px 8px;font-size:15px}
+body.pres .seg.kinds button{flex:auto;min-width:0;padding:4px 3px;font-size:14px}
 body.pres .seg button.on{background:var(--bg);color:var(--ink);font-weight:700;box-shadow:0 0 0 1px var(--lin2)!important}
 .stops{display:flex;align-items:center;gap:8px}
 .stp{width:46px;min-height:40px;padding:4px;flex:none;background:none;border-radius:9px}.stp i{display:block;height:30px;border-radius:6px;border:1px solid var(--mut)}
@@ -89,7 +90,7 @@ body.pres .gline .ic{width:30px;min-height:30px;height:30px;color:inherit;flex:n
 .gline.bad{background:var(--red);color:#fff}.gline.dragging{opacity:.4}
 #slacts{flex:none;border-top:1px solid var(--lin2);padding:6px 10px 10px}
 .many{display:flex;flex-wrap:wrap;justify-content:space-between;padding-bottom:6px;font-size:14px}.many b{flex-basis:100%;padding:2px 0 0}
-.adds{display:grid;grid-template-columns:repeat(3,auto);gap:6px}.adds button{padding-inline:4px;font-size:15px}
+.adds{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}.adds button{padding-inline:4px;font-size:15px}
 .adds button{min-height:40px;padding:4px;background:var(--soft2);color:var(--ink);border-radius:9px;font-weight:500}.adds button:first-child{grid-column:1/-1;background:var(--ink);color:var(--bg);font-weight:700}
 body.pres #slacts .adds button:not(:disabled):hover{filter:brightness(.93)}
 .emid{display:flex;flex-direction:column;gap:10px;padding:14px 20px;min-height:0;background:var(--soft)}
@@ -256,3 +257,4 @@ body.pres .mcpic .mcoff{position:absolute;right:-7px;top:-7px;width:20px;min-hei
 .wpals span{display:flex;height:20px;border-radius:5px;overflow:hidden;margin-bottom:5px}.wpals i{flex:1}
 .qpanel .wcols{gap:16px}.wcols label{display:flex;align-items:center;gap:8px;font-size:16px;color:var(--ink)}
 .phone .wcard{min-height:300px}
+.asdot{width:14px;height:32px;border-radius:4px;flex:none;border:1px solid var(--line)}

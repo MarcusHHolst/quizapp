@@ -21,7 +21,8 @@ import { reactionStream } from './reactions.js'
 import { fetchTimers, timerState, secsLeft, fmtSecs, shipBell, unlockAudio, fanfare, wheelTick, teamSound, wrongBuzz } from './timer.js'
 import { numberQuestions, revealedQuestion, findRevealed, stripNo } from './numbers.js'
 import { fetchTrap, listenTrap, trapView, fillTrap, trapFull } from './trap.js'
-import { createSpinner, wheelFont } from './wheel.js'
+import { createSpinner, wheelFont, withFields } from './wheel.js'
+import { pollOf, fetchPoll, listenPolls, fillPoll } from './poll.js'
 import { fetchBuzz, listenBuzz, buzzInfo, queueOf, fmtMs } from './buzz.js'
 
 export async function bigScreen(app, quizCode) {
@@ -40,7 +41,8 @@ export async function bigScreen(app, quizCode) {
     const { data, error } = await sb.rpc('public_display', { p_quiz_code: quizCode })
     if (error || !data) return
     mode = data.mode
-    data.slide = liveSlide(data.slide, data.live)   // en skickad livefråga syns i stället för rubriken
+    data.slide = withFields(liveSlide(data.slide, data.live), data.media)   // en skickad livefråga syns i stället för rubriken, och hjulet kan ha fått sina fält av åsikterna
+    if (data.mode === 'slide' && pollOf(data.slide)) await loadPoll(data.quiz_id, data.slide.id)
     shown = data
     loadBonus(data.quiz_id)
     if (quizId) { if (data.mode === 'slide' || data.mode === 'reveal') await Promise.all([loadBuzz(), hasTrap(data.slide) && loadTrap()]); drawBuzz(); drawTrap() }
@@ -55,10 +57,10 @@ export async function bigScreen(app, quizCode) {
     }
     if (data.mode === 'slide') await takeSaved(data.slide)
     const key = JSON.stringify(data) + JSON.stringify(teamList)
-    if (key === last) return
+    if (key === last) { drawPoll(); return }
     last = key
     harbor.update(teamList, data.mode === 'lobby')
-    if (!quizId) { quizId = data.quiz_id; listen(); startReactions(); startBuzz(); startTrap(); cameraReceiver(quizId, camVideo, s => camView.classList.toggle('live', s === 'connected')) }
+    if (!quizId) { quizId = data.quiz_id; listen(); listenPolls(quizId, async () => { const s = shown?.slide; if (shown?.mode === 'slide' && pollOf(s)) { await loadPoll(quizId, s.id); drawPoll() } }, 'asikter-storbild'); startReactions(); startBuzz(); startTrap(); cameraReceiver(quizId, camVideo, s => camView.classList.toggle('live', s === 'connected')) }
     if (!qr) qr = await QRCode.toDataURL(`${location.origin}/${quizCode !== 'test' ? '?quiz=' + quizCode : ''}`, { margin: 1, width: 600 })
     // Animera bara när en ny fråga avslöjas, inte varje gång en poäng ändras
     const fresh = data.mode === 'reveal' && (data.qid || data.label) !== lastQ
@@ -101,7 +103,7 @@ export async function bigScreen(app, quizCode) {
         if (m.cmd === 'vol') setVideoVolume(stage(), vol)
         else { setVideoVolume(stage(), vol); controlVideo(stage(), m.i, m.cmd).catch(needClick) }
       }
-      spinner.show(stage(), data.slide, data.media)
+      spinner.show(stage(), data.slide, data.media); drawPoll()
       return
     }
     lastSlide = null; lastSlideKey = null; anim.reset(); spinner.reset()
@@ -110,6 +112,11 @@ export async function bigScreen(app, quizCode) {
     // Jackpot på Kasta in: fanfar när lagets rad dyker upp
     if (fresh && jackAt != null) { const at = jackAt; setTimeout(() => { if (!fanfare()) needSound() }, at * 1000) }
   }
+
+  // Åsikter (src/poll.js): staplarna och lapparna fylls i på slajden som syns
+  let P = null, pollNr = 0
+  async function loadPoll(quiz, id) { const nr = ++pollNr, st = await fetchPoll(quiz, id); if (st !== undefined && nr === pollNr) P = { id, st } }
+  function drawPoll() { const s = shown?.slide; if (shown?.mode === 'slide' && P?.id === s?.id) fillPoll(stage(), s, P.st) }
 
   // Lagens flaggor (lag utan egen flagga får en utifrån namnet)
   let flags = {}, teamList = []

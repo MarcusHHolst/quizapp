@@ -13,6 +13,7 @@ export function privacyPage(app) {
       <li>Namnet du skriver. Ett smeknamn går lika bra.</li>
       <li>Vilket lag du är med i, och när du var inne senast.</li>
       <li>Lagets svar, och vad du röstar på eller föreslår i laget.</li>
+      <li>Ibland frågar värdarna vad du tycker, till exempel i en omröstning. Då sparar vi svaret utan att det går att se vem som svarade vad. Vi sparar också att din telefon har svarat, så att ingen kan rösta två gånger.</li>
       <li>Ett anonymt konto för din telefon, så att du kommer tillbaka till laget om sidan laddas om. Det innehåller varken mejl eller telefonnummer.</li>
     </ul>
     <p>Ditt namn syns för ditt lag, för värdarna och för andra som öppnar lagets sida. Skriv därför inget hemligt i det.</p>

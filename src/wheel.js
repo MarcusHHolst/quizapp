@@ -6,7 +6,9 @@
 //   media: { slide, spin: { slide, n, at, i, p, ms, t, c } }
 //     i = fältet som vann, p = var i fältet pilen stannar (0–1), ms = hur länge hjulet snurrar, t och c = fältets text och färg
 //   media: { slide, won: { r, t, c } }   på slajderna efter hjulet, så att mobilerna minns vad det blev
-// Vinnaren lottas i Kör quiz innan hjulet börjar snurra. Alla fält har exakt lika stor chans.
+//   media: { slide, f: [{ t, c, w }] }   fälten kommer från en omröstning eller önskelåda (src/poll.js) i stället för från
+//     slajden. w = fältets storlek. När hjulet har snurrat ligger de i spin.f
+// Vinnaren lottas i Kör quiz innan hjulet börjar snurra. Chansen är exakt så stor som fältet, och alla är lika stora om inget w finns.
 import { esc } from './ui.js'
 
 export const WHEEL_MIN = 2, WHEEL_MAX = 12, WHEEL_TITLE = 'Nästa quiz handlar om'
@@ -20,7 +22,7 @@ const HOLD = 900   // så länge hjulet står still innan temat fyller skärmen
 const REST = -20   // hjulets vinkel innan någon har snurrat
 const hex = (c, d) => /^#[0-9a-f]{6}$/i.test(c || '') ? c : d
 const lum = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(x => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
-const inkOn = c => lum(c) > 0.2 ? '#1a0d10' : '#ffffff'
+export const inkOn = c => lum(c) > 0.2 ? '#1a0d10' : '#ffffff'
 
 // Paletten runt hjulet. Sista fältet ligger intill det första, så de får inte samma färg.
 export const paintFields = (n, p) => Array.from({ length: n }, (_, i) => p[i === n - 1 && n % p.length === 1 ? 2 : i % p.length])
@@ -32,6 +34,18 @@ export function newField(w) {
 }
 export const wheelOf = s => { const w = s?.items?.find(it => it.wheel)?.wheel; return Array.isArray(w?.f) && w.f.length ? w : null }
 export const wheelTitle = w => String(w.r || '').trim() || WHEEL_TITLE
+// Slajden med fälten från åsikterna, om den här slajden har fått sådana
+export function withFields(s, media) {
+  const f = media?.slide === s?.id && (media?.spin?.f || media?.f); if (!Array.isArray(f) || f.length < 2 || !wheelOf(s)) return s
+  return { ...s, items: s.items.map(it => it.wheel ? { ...it, wheel: { ...it.wheel, f } } : it) }
+}
+export const weighted = w => w.f.some(f => sizeOf(f) !== sizeOf(w.f[0]))
+const sizeOf = f => Number.isInteger(f.w) && f.w > 0 ? f.w : 1
+// Var varje fält börjar och hur brett det är, i grader
+function angles(w) {
+  const sum = w.f.reduce((a, f) => a + sizeOf(f), 0); let s = 0
+  return w.f.map(f => { const a = sizeOf(f) / sum * 360, x = { s, a }; s += a; return x })
+}
 const fieldName = (w, i) => String(w.f[i]?.t || '').trim() || `Fält ${i + 1}`
 
 // ---------- Slumpen ----------
@@ -42,7 +56,8 @@ export function draw(n) {
   return u[0] % n
 }
 export function newSpin(s) {
-  const w = wheelOf(s), i = draw(w.f.length), now = Date.now()
+  const w = wheelOf(s), now = Date.now()
+  let i = 0, r = draw(w.f.reduce((a, f) => a + sizeOf(f), 0)); while (r >= sizeOf(w.f[i])) r -= sizeOf(w.f[i++])
   return { slide: s.id, n: now, at: now, i, p: 0.08 + draw(8401) / 10000, ms: 8200 + draw(1200), t: fieldName(w, i), c: hex(w.f[i].c, '#ffcf33') }
 }
 export const spinOf = (s, media) => s && media?.spin?.slide === s.id && wheelOf(s) ? media.spin : null
@@ -65,10 +80,10 @@ const width = (t, size) => { pen ??= document.createElement('canvas').getContext
 // Texterna mäts när hjulet ritas, så typsnittet måste ha hunnit laddas
 export const wheelFont = () => Promise.race([document.fonts?.load('700 40px Rubik').catch(() => {}), new Promise(ok => setTimeout(ok, 1500))])
 // Störst möjliga text i ett fält, på en eller två rader. Nära navet är fältet smalt, så hög text får börja längre ut.
-function layText(t, n) {
+function layText(t, deg) {
   const words = t.split(/\s+/), ways = [[t], ...words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')])]
   for (let size = 74; size > 14; size -= 2) for (const lines of ways) {
-    const inner = Math.max(95, lines.length * size * 0.51 / Math.tan(Math.min(Math.PI / n, 1.4)))
+    const inner = Math.max(95, lines.length * size * 0.51 / Math.tan(Math.min(deg * Math.PI / 360, 1.4)))
     if (inner + Math.max(...lines.map(l => width(l, size))) <= 380) return { size, lines }
   }
   return { size: 14, lines: ways[0] }
@@ -79,12 +94,12 @@ const at = (r, deg) => { const a = deg * Math.PI / 180; return `${(r * Math.cos(
 const DARK = '#1a0d10'
 
 export function wheelHTML(w, bg) {
-  const n = w.f.length, a = 360 / n, rim = hex(w.rim, '#ffcf33'), title = wheelTitle(w)
-  const knobs = w.f.map((_, i) => `<g transform="rotate(${i * a})"><rect x="415" y="-11" width="42" height="22" fill="${rim}" stroke="${DARK}" stroke-width="5"/><rect x="446" y="-17" width="42" height="34" rx="15" fill="${rim}" stroke="${DARK}" stroke-width="5"/></g>`).join('')
+  const n = w.f.length, ang = angles(w), rim = hex(w.rim, '#ffcf33'), title = wheelTitle(w)
+  const knobs = ang.map(({ s }) => `<g transform="rotate(${s})"><rect x="415" y="-11" width="42" height="22" fill="${rim}" stroke="${DARK}" stroke-width="5"/><rect x="446" y="-17" width="42" height="34" rx="15" fill="${rim}" stroke="${DARK}" stroke-width="5"/></g>`).join('')
   const slices = w.f.map((f, i) => {
-    const c = hex(f.c, '#ffcf33'), { size, lines } = layText(fieldName(w, i), n)
-    return `<path d="M0 0L${at(394, i * a)}A394 394 0 0 1 ${at(394, (i + 1) * a)}Z" fill="${c}" stroke="${DARK}" stroke-width="5" stroke-linejoin="round"/>
-      <g transform="rotate(${(i + 0.5) * a})" fill="${inkOn(c)}" font-size="${size}">${lines.map((l, k) => `<text x="380" y="${((k - (lines.length - 1) / 2) * size * 1.02).toFixed(1)}">${esc(l)}</text>`).join('')}</g>`
+    const c = hex(f.c, '#ffcf33'), { s, a } = ang[i], { size, lines } = layText(fieldName(w, i), a)
+    return `<path d="M0 0L${at(394, s)}A394 394 0 ${a > 180 ? 1 : 0} 1 ${at(394, s + a)}Z" fill="${c}" stroke="${DARK}" stroke-width="5" stroke-linejoin="round"/>
+      <g transform="rotate(${s + a / 2})" fill="${inkOn(c)}" font-size="${size}">${lines.map((l, k) => `<text x="380" y="${((k - (lines.length - 1) / 2) * size * 1.02).toFixed(1)}">${esc(l)}</text>`).join('')}</g>`
   }).join('')
   return `<div class="wh" style="color:${inkOn(hex(bg, '#6e0a1d'))}"><div class="whb">
       <svg class="whd" viewBox="-492 -492 984 984" style="transform:rotate(${REST}deg)" role="img" aria-label="Snurrhjul med ${n} fält">${knobs}<circle r="416" fill="${rim}" stroke="${DARK}" stroke-width="6"/>${slices}<circle r="66" fill="${rim}" stroke="${DARK}" stroke-width="6"/><circle r="30" fill="${DARK}"/></svg>
@@ -116,18 +131,18 @@ export function createSpinner({ tick = () => {}, done = () => {} } = {}) {
     if (k === key && box === el) return
     stop(); key = k; el = box
     const disc = box.querySelector('.whd'), ptr = box.querySelector('.whp g'), small = box.querySelector('.whn small'), big = box.querySelector('.whn b')
-    const n = w.f.length, a = 360 / n, mod = (x, m) => ((x % m) + m) % m
+    const n = w.f.length, ang = angles(w), mod = (x, m) => ((x % m) + m) % m
     if (!sp) {   // tillbaka till början, t.ex. när quizet har nollställts
       stage.querySelector('.wres')?.remove()
       disc.style.transform = `rotate(${REST}deg)`; small.textContent = ''; big.textContent = `${wheelTitle(w)}…`; big.style.setProperty('--k', fit(wheelTitle(w), 12))
       return
     }
-    const i = Math.min(sp.i, n - 1), goal = -(i + sp.p) * a, turns = matchMedia('(prefers-reduced-motion:reduce)').matches ? 2 : 7
+    const i = Math.min(sp.i, n - 1), goal = -(ang[i].s + sp.p * ang[i].a), turns = matchMedia('(prefers-reduced-motion:reduce)').matches ? 2 : 7
     const total = turns * 360 + mod(goal - REST, 360), begin = performance.now() - (sp.ms + HOLD - left)
     small.textContent = wheelTitle(w)
     let cell = null, flap = 0, was = 0, name = ''
     const pose = t => {
-      const rot = REST + total * (1 - (1 - t) ** 3.4) * Math.min(1, 0.35 + t * 8), c = Math.floor(rot / a), now = fieldName(w, Math.floor(mod(-rot, 360) / a) % n)
+      const rot = REST + total * (1 - (1 - t) ** 3.4) * Math.min(1, 0.35 + t * 8), d = mod(-rot, 360), k = ang.findLastIndex(x => x.s <= d), c = Math.floor(-rot / 360) * n + k, now = fieldName(w, k)
       if (cell !== null && c !== cell) { flap = 1; tick() }
       cell = c; disc.style.transform = `rotate(${rot.toFixed(3)}deg)`; ptr.setAttribute('transform', `rotate(${(-20 * flap).toFixed(2)} 548 0)`)
       if (now !== name) { name = now; big.textContent = now; big.style.setProperty('--k', fit(now, 12)) }

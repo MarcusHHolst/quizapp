@@ -52,7 +52,15 @@ Kör 046 innan appen publiceras. Den styr vem som får gå med i de privata live
 
 ## Snurrhjulet
 
-Under **Moment** i redigeraren ligger snurrhjulet, en slajd utan poäng som lottar till exempel temat för nästa quiz. Ni väljer rubrik, 2 till 12 fält, texterna och färgerna. Lägg det efter linjen där rättningen börjar, så går den gula knappen dit direkt från prispallen. På slajden blir den gula knappen (eller högerpilen) SNURRA. Vinnaren lottas med webbläsarens säkra slumptal innan hjulet börjar snurra, och alla fält har lika stor chans. Storbilden, Kör quiz och mobilerna får samma resultat genom `quizzes.display`, och mobilerna visar temat först när hjulet har stannat. Koden finns i `src/wheel.js`. Ingen databasändring behövs.
+Under **Moment** i redigeraren ligger snurrhjulet, en slajd utan poäng som lottar till exempel temat för nästa quiz. Ni väljer rubrik, 2 till 12 fält, texterna och färgerna. Lägg det efter linjen där rättningen börjar, så går den gula knappen dit direkt från prispallen. På slajden blir den gula knappen (eller högerpilen) SNURRA. Vinnaren lottas med webbläsarens säkra slumptal innan hjulet börjar snurra, och chansen följer fältens storlek. Fälten är lika stora om de inte kommer från en omröstning, se Åsikter. Storbilden, Kör quiz och mobilerna får samma resultat genom `quizzes.display`, och mobilerna visar temat först när hjulet har stannat. Koden finns i `src/wheel.js`. Ingen databasändring behövs.
+
+## Åsikter
+
+Under **Åsikter** i redigeraren finns två slajder utan poäng där var och en svarar för sig i mobilen, inte som lag. **Omröstning** har 2 till 8 alternativ, och ni väljer om staplarna ska växa medan folk röstar eller visas först när det stängs. **Önskelåda** tar emot 1 till 5 egna förslag per person. Förslagen kommer först till Kör quiz, lika förslag slås ihop, och inget syns på storbilden förrän ni trycker Visa.
+
+Allt öppnas när slajden visas och stängs med den gula knappen (eller högerpilen). Det går att öppna igen. Ligger ett snurrhjul efter slajden kan ni kryssa i **Skicka svaren till snurrhjulet**. Då blir svaren hjulets fält, med större fält för fler röster om ni vill. Kommer det in färre än två svar används hjulets egna fält.
+
+Svaren är anonyma även i databasen: där finns antalet röster per alternativ, förslagens text och att en telefon har svarat, men aldrig vem som svarade vad. De raderas efter 30 dagar. Koden finns i `src/poll.js` och databasdelen i `supabase/migrations/048_asikter.sql`. Den måste köras innan koden publiceras.
 
 ## Trappan
 
