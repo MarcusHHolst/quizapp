@@ -54,7 +54,7 @@ export function createCaster({ url, key, onChange, onLost, onMessage }) {
 }
 
 // ---------- Storbilden på tv:n ----------
-// Spelar ljudfilerna på order av Kör quiz: { cmd: 'load' | 'play' | 'pause' | 'seek' | 'vol' | 'stop', id, url, t, vol }
+// Spelar ljudfilerna på order av Kör quiz: { cmd: 'load' | 'play' | 'pause' | 'seek' | 'vol' | 'stop', id, url, t, vol }. Varje ljud har sin egen volym.
 export function castReceiver() {
   const list = navigator.presentation?.receiver?.connectionList; if (!list) return
   const clips = new Map()   // id -> { el, url, play, t, at }
@@ -80,7 +80,7 @@ export function castReceiver() {
     const fail = id => { try { conn.send(JSON.stringify({ type: 'ljudfel', id })) } catch {} }
     conn.onmessage = e => {
       let m; try { m = JSON.parse(e.data) } catch { return }
-      if (m.cmd === 'vol') { clips.forEach(c => { c.el.volume = m.vol }); return }
+      if (m.cmd === 'vol') { const c = clips.get(m.id); if (c) c.el.volume = m.vol; return }
       if (m.cmd === 'stop') return stop()
       const c = clip(m, fail)
       if (Number.isFinite(m.vol)) c.el.volume = m.vol

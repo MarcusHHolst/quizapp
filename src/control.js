@@ -67,7 +67,7 @@ const fmt = s => !Number.isFinite(s) ? '–:––' : `${Math.floor(s / 60)}:${S
 export function createRemoteMixer({ player, send, onVideo }) {
   const panel = document.createElement('div'); panel.className = 'mixer'
   const volPanel = document.createElement('div'); volPanel.className = 'volpanel'
-  let st = null, clips = [], slide = null, vids = [], vstate = {}, lastN = null, busy = false, volT = null, volAt = 0, seen = '', seenVol = ''
+  let st = null, clips = [], board = 0, slide = null, vids = [], vstate = {}, lastN = null, busy = false, volT = null, volAt = 0, seen = '', seenVol = ''
   const cmd = m => { const p = player(); if (p) send({ type: 'audio', to: p.tab, ...m }) }
   const row = (c, other) => {
     const s = st?.clips?.[c.id] || {}, dis = !player() || !st || s.s === 'loading' ? 'disabled' : ''
@@ -82,7 +82,7 @@ export function createRemoteMixer({ player, send, onVideo }) {
     if (busy) return
     const here = clips.filter(c => c.slide === slide && !c.trap), other = clips.filter(c => c.slide !== slide && st?.clips?.[c.id]?.p)
     const v = Math.round((st?.vol ?? 1) * 100)
-    const vol = clips.length || vids.length ? `<label class="mvolume"><b>Volym</b><input type="range" data-f="vol" min="0" max="100" value="${v}" aria-label="Volym för ljud och video" ${player() ? '' : 'disabled'}><span class="vpct">${v} %</span></label>` : ''
+    const vol = clips.length || vids.length || board ? `<label class="mvolume"><b>Volym</b><input type="range" data-f="vol" min="0" max="100" value="${v}" aria-label="Volym för ljud och video" ${player() ? '' : 'disabled'}><span class="vpct">${v} %</span></label>` : ''
     if (vol !== seenVol) { seenVol = vol; volPanel.innerHTML = vol }
     if (!here.length && !other.length && !vids.length) { panel.innerHTML = ''; seen = ''; return }
     const html = `${player() ? '' : '<p class="warn">Datorn är inte igång med Kör quiz, så ljudet kan inte spelas härifrån.</p>'}
@@ -127,6 +127,9 @@ export function createRemoteMixer({ player, send, onVideo }) {
   }
   return {
     panel, volPanel, unplayed, playNext, draw, command: cmd,
+    setBoard(list) { board = list.length; draw() },
+    boardState: id => { const s = st?.clips?.[id]; return !s || s.s === 'loading' ? 'loading' : s.p ? 'on' : 'off' },
+    get blocked() { return !!st?.blocked },
     get volume() { return st?.vol }, get busy() { return busy },
     load(list) { clips = list; draw() },
     setState(s) { st = s; draw() },

@@ -312,3 +312,24 @@ body.kor .lpb[aria-pressed=true]{outline:3px solid var(--yel);outline-offset:-2p
 .askw span,.askv span{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.2}.askw small{color:var(--mut);white-space:nowrap}
 body.kor .askw [aria-pressed=true]{background:#ffcf33;color:#1a0d10}
 .askv li{display:flex;align-items:center;gap:10px}.askv i{width:14px;height:24px;border-radius:4px;flex:none}
+
+/* Ljudknapparna: panelen ovanför raden längst ner, och rutan där de ändras (ljudknappar.js) */
+#kljud{padding:10px 20px 12px;background:var(--soft);border-top:1px solid var(--line);max-height:46vh;overflow-y:auto;overscroll-behavior:contain}
+#kljud[hidden],#kljud .warn:empty{display:none}
+#kljud .warn{margin-top:8px}
+.klhead{display:flex;align-items:center;gap:8px;margin-bottom:8px}body.kor .klhead h3{flex:1;margin:0}
+.klgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+body.kor .klgrid button{min-height:60px;padding:6px 8px;background:var(--card);color:var(--ink);border:2px solid transparent;font-size:16px;line-height:1.2;overflow-wrap:anywhere;hyphens:auto}
+body.kor .klgrid [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.kstack #kljud{padding-inline:16px}.kstack .klgrid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}
+#ljdlg{border:0;padding:20px;background:var(--bg);color:var(--ink);border-radius:16px;width:min(760px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;box-shadow:0 0 0 1px var(--line),0 20px 60px #0009}
+#ljdlg[open]{display:grid;gap:14px}#ljdlg::backdrop{background:#0009}
+.ljrows,.ljfiles{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.ljrows li{display:flex;align-items:center;gap:6px;background:var(--soft);border-radius:10px;padding:6px 8px}
+.ljgrip{cursor:grab;color:var(--mut);padding:0 4px}
+body.kor #ljdlg input:not([type=file]){flex:1 1 130px;min-width:0;width:auto;margin:0;min-height:44px;font-size:17px;padding:6px 10px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px}
+body.kor .ljfile{flex:0 1 200px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.ljbar{display:flex;gap:8px;flex-wrap:wrap}.ljmsg:empty{display:none}
+.ljfiles{max-height:50vh;overflow:auto}.ljfiles li{display:flex;gap:8px}
+body.kor .ljfiles .ksec{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}
+@media(max-width:620px){.ljrows li{flex-wrap:wrap}}

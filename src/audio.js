@@ -20,11 +20,13 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
   if (!Number.isFinite(vol) || vol < 0 || vol > 1) vol = 1
   // Medan man drar i ett reglage ritas panelen inte om, annars tappar man greppet om det
   let busy = false, dirty = false, ctx = null, blocked = false, lastN = null
-  const setVol = c => { c.el.volume = vol; if (c.gain) c.gain.gain.value = vol }
+  // k är ljudets egen nivå: quizlåtarna sänks medan en ljudknapp spelar, och ljudknapparna tonas ut
+  const level = c => vol * (c.k ?? 1)
+  const setVol = c => { const v = level(c); c.el.volume = v; if (c.gain) c.gain.gain.value = v; if (out && !c.here && !c.el.paused) out({ cmd: 'vol', id: c.id, vol: v }) }
   // När storbilden castas hörs ljuden ur tv:n. Då spelar datorn dem tyst, så att tidslinjen och knapparna
   // fungerar som vanligt, och skickar samma tryck till tv:n (se cast.js). here: tv:n klarade inte filen.
   let out = null
-  const tell = (c, cmd) => { if (out && !c.here) out({ cmd, id: c.id, url: c.url, t: c.el.currentTime, vol }) }
+  const tell = (c, cmd) => { if (out && !c.here) out({ cmd, id: c.id, url: c.url, t: c.el.currentTime, vol: level(c) }) }
   const hush = c => { c.el.muted = !!out && !c.here }
   function setOut(send) {
     out = send
@@ -38,7 +40,7 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
       ctx ||= new (window.AudioContext || window.webkitAudioContext)()
       if (ctx.state === 'suspended') ctx.resume().catch(() => {})
       if (c.gain) return
-      c.gain = ctx.createGain(); c.gain.gain.value = vol
+      c.gain = ctx.createGain(); c.gain.gain.value = level(c)
       ctx.createMediaElementSource(c.el).connect(c.gain).connect(ctx.destination)
     } catch {}
   }
@@ -52,24 +54,59 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
     draw()
   }
 
-  function load(deck) {
-    const list = audioClips(deck), seen = new Set()
+  let deckClips = [], board = []
+  const load = deck => { deckClips = audioClips(deck); sync() }
+  // Ljudknapparna (ljudknappar.js) ligger bland de andra ljuden, men syns inte i ljudrutan
+  const setBoard = list => { board = list.map(b => ({ ...b, board: true })); sync() }
+  function sync() {
+    const list = [...deckClips, ...board], seen = new Set()
     for (const a of list) {
       seen.add(a.id)
       const c = clips.get(a.id)
       if (c) { Object.assign(c, { name: a.name, slide: a.slide, nr: a.nr }); if (c.url === a.url) continue; c.el.pause() }
       const el = new Audio()
-      const n = { ...a, el, state: 'loading' }; setVol(n); hush(n)
+      const n = { ...a, el, state: 'loading', k: a.board || !boardOn() ? 1 : DUCK }; setVol(n); hush(n)
       el.addEventListener('play', () => tell(n, 'play'))
       el.addEventListener('pause', () => { if (!el.ended) tell(n, 'pause') })   // tar ljudet slut av sig självt får tv:n spela klart
       el.addEventListener('seeked', () => tell(n, 'seek'))
-      for (const ev of ['play', 'pause', 'ended', 'loadedmetadata']) el.addEventListener(ev, draw)
+      for (const ev of ['play', 'pause', 'ended', 'loadedmetadata']) el.addEventListener(ev, () => { if (n.board) duck(); draw() })
       el.addEventListener('timeupdate', () => tick(n))
       clips.set(a.id, n); fetchClip(n); tell(n, 'load')
     }
     for (const [id, c] of clips) if (!seen.has(id) && c.el.paused) { if (c.el.src.startsWith('blob:')) URL.revokeObjectURL(c.el.src); clips.delete(id) }
     draw()
   }
+
+  // ---------- Ljudknapparna ----------
+  // Ett tryck spelar, ett till tonar ut. Ett nytt ljud tar över efter det förra. Quizlåten sänks så länge.
+  const DUCK = 0.25
+  const boardOn = () => [...clips.values()].some(c => c.board && !c.el.paused && !c.fading)
+  // Nivån räknas ut från klockan, så att toningen blir klar även om fönstret ligger i bakgrunden
+  function ramp(c, to, ms, done) {
+    clearInterval(c.ramp); c.to = to
+    const from = c.k ?? 1, t0 = performance.now()
+    c.ramp = setInterval(() => {
+      const p = Math.min(1, (performance.now() - t0) / ms)
+      c.k = from + (to - from) * p; setVol(c)
+      if (p === 1) { clearInterval(c.ramp); done?.() }
+    }, 40)
+  }
+  function duck() {
+    const to = boardOn() ? DUCK : 1
+    for (const c of clips.values()) if (!c.board && (c.to ?? 1) !== to) {
+      if (c.el.paused) { clearInterval(c.ramp); c.k = c.to = to; setVol(c) } else ramp(c, to, to < 1 ? 200 : 700)
+    }
+  }
+  const fadeOut = (c, ms) => { c.fading = true; ramp(c, 0, ms, () => { c.fading = false; c.el.pause(); c.el.currentTime = 0 }); duck(); draw() }
+  function press(c) {
+    if (!c?.board || c.state === 'loading') return
+    if (!c.el.paused && !c.fading) return fadeOut(c, 600)
+    for (const x of clips.values()) if (x.board && x !== c && !x.el.paused && !x.fading) fadeOut(x, 200)
+    clearInterval(c.ramp); c.fading = false; c.k = c.to = 1; gainFor(c); setVol(c); c.el.currentTime = 0
+    if (!c.el.paused) { duck(); return draw() }
+    c.el.play().then(() => { blocked = false; draw() }, e => { blocked = e?.name === 'NotAllowedError'; duck(); draw() })
+  }
+  const boardState = id => { const c = clips.get(id); return !c || c.state === 'loading' ? 'loading' : !c.el.paused && !c.fading ? 'on' : 'off' }
 
   function setSlide(id, obj) {
     const key = JSON.stringify(obj?.items?.filter(i => i.type === 'video') || [])
@@ -116,12 +153,12 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
   function draw() {
     onState()
     if (busy) { dirty = true; return }
-    const all = [...clips.values()]
+    const all = [...clips.values()].filter(c => !c.board)
     // Låten i en trappa har egna knappar vid ledtrådarna. Här syns den bara om den spelar när man har gått vidare.
     const here = all.filter(c => c.slide === slideId && !c.trap)
     const other = all.filter(c => c.slide !== slideId && !c.el.paused)
     const vid = videoHTML()
-    if (!all.length && !vid) { panel.innerHTML = volPanel.innerHTML = ''; return }
+    if (!clips.size && !vid) { panel.innerHTML = volPanel.innerHTML = ''; return }
     // En volym för både ljudfilerna och videon på storbilden
     volPanel.innerHTML = `<label class="mvolume"><b>Volym</b>
         <input type="range" data-f="vol" min="0" max="100" value="${Math.round(vol * 100)}" aria-label="Volym för ljud och video">
@@ -148,11 +185,12 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
   // Samma knappar från panelen här och från en kopplad platta
   function run(cmd, c, v) {
     if (cmd === 'stopall') { clips.forEach(x => x.el.pause()); return draw() }
+    if (cmd === 'board') return press(c)
     // Quizet är nollställt: alla ljud börjar om från början och räknas som ospelade igen
-    if (cmd === 'rewind') { clips.forEach(x => { clearInterval(x.snip); x.el.pause(); if (x.el.currentTime) x.el.currentTime = 0 }); return draw() }
+    if (cmd === 'rewind') { clips.forEach(x => { if (x.board) return; clearInterval(x.snip); x.el.pause(); if (x.el.currentTime) x.el.currentTime = 0 }); return draw() }
     if (cmd === 'vol') {
       if (!(v >= 0 && v <= 1)) return
-      vol = v; localStorage.setItem('ljud-volym', vol); clips.forEach(setVol); out?.({ cmd: 'vol', vol }); onVolume(vol); return draw()
+      vol = v; localStorage.setItem('ljud-volym', vol); clips.forEach(setVol); onVolume(vol); return draw()
     }
     if (!c) return
     clearInterval(c.snip)
@@ -170,7 +208,7 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
   }
   for (const box of [panel, volPanel]) box.addEventListener('input', e => {
     if (e.target.dataset.f === 'vol') {
-      vol = e.target.value / 100; localStorage.setItem('ljud-volym', vol); clips.forEach(setVol); out?.({ cmd: 'vol', vol })
+      vol = e.target.value / 100; localStorage.setItem('ljud-volym', vol); clips.forEach(setVol)
       const p = volPanel.querySelector('.vpct'); if (p) p.textContent = `${Math.round(vol * 100)} %`
       onVolume(vol)
     }
@@ -189,7 +227,7 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
   for (const box of [panel, volPanel]) box.addEventListener('keydown', e => { if (e.key === ' ' || e.key.startsWith('Arrow')) e.stopPropagation() })
 
   // Läget som plattan visar: vad som spelar, hur långt det har kommit och volymen
-  const state = () => ({ vol, blocked, clips: Object.fromEntries([...clips.values()].map(c => [c.id, { p: !c.el.paused, t: Math.round(c.el.currentTime * 10) / 10, d: Number.isFinite(c.el.duration) ? c.el.duration : null, s: c.state }])) })
+  const state = () => ({ vol, blocked, clips: Object.fromEntries([...clips.values()].map(c => [c.id, { p: !c.el.paused && !c.fading, t: Math.round(c.el.currentTime * 10) / 10, d: Number.isFinite(c.el.duration) ? c.el.duration : null, s: c.state }])) })
   // Videoknapparna kan ha tryckts på en annan enhet: visa samma läge här
   function setMedia(m) {
     if (!m || m.n === lastN) return
@@ -209,5 +247,5 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
     if (m.kind === 'video') { vstate[m.i] = 'play'; draw(); onVideo(m.i, 'play') } else run('toggle', clips.get(m.id))
   }
   const playing = id => !!clips.get(id) && !clips.get(id).el.paused
-  return { playing, panel, volPanel, unplayed, playNext, load, setOut, playHere, setSlide, setMedia, state, command: m => run(m.cmd, clips.get(m.id), m.v), get size() { return clips.size }, get busy() { return busy }, get volume() { return vol } }
+  return { playing, setBoard, boardState, get blocked() { return blocked }, panel, volPanel, unplayed, playNext, load, setOut, playHere, setSlide, setMedia, state, command: m => run(m.cmd, clips.get(m.id), m.v), get size() { return clips.size }, get busy() { return busy }, get volume() { return vol } }
 }
