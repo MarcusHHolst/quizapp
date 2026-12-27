@@ -992,7 +992,8 @@ function teamView(app, me, user) {
       }
     } else if (mode === 'reveal' && d.step) {
       // Para ihop: storbilden ritar de rätta linjerna en i taget. Facit och poängen kommer hit när alla är framme.
-      top = `<section class="rev calm"><h2>Hur många fick ni rätt?</h2><p class="mut">Linjerna ritas upp på storbilden.</p></section>`
+      // Trappan: ledtrådarna visas igen på storbilden, och svaret kommer sist.
+      top = `<section class="rev calm">${d.layout?.trap ? '<h2>Vem vågade låsa först?</h2><p class="mut">Titta på storbilden, svaret kommer snart.</p>' : '<h2>Hur många fick ni rätt?</h2><p class="mut">Linjerna ritas upp på storbilden.</p>'}</section>`
     } else if (mode === 'reveal') {
       const q = findRevealed(S.questions, d), row = (d.rows || []).find(x => x.team === S.team.name)
       const max = fullPoints(d, row?.final), pts = row?.points == null ? null : Number(row.points)

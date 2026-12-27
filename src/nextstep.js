@@ -18,7 +18,8 @@
 //   live    { sent, none, missing } livefrågan som syns, eller null. missing = det som saknas innan den går att skicka
 //   nofacit frågan som är vald i rättningen har inget facit än (bara livefrågor)
 //   ready   { n, of } hur många lag som är klara
-//   lines   { k, of } facit på Para ihop som ritas upp just nu: k linjer av of är framme, eller null
+//   lines   { k, of, trap } avslöjandet som pågår steg för steg, eller null. Para ihop: k linjer av of är framme.
+//           Trappan (trap: true): ledtråd k av of visas igen, med lagen som låste där
 //   wheel   { spun, busy, sized } snurrhjulet på slajden som syns, eller null. busy = det snurrar just nu, sized = fälten är olika stora
 //   poll    { open, sub } omröstningen eller önskelådan på slajden som syns, eller null. open = null när den inte har öppnats än
 //   over    tiden är ute på frågan som syns
@@ -60,8 +61,12 @@ export function nextStep(c) {
     return k < 0 ? null : { label: `Visa fråga ${slides[k].q?.nr ?? ''}`.trim(), sub: 'Den har inte visats än', act: 'slide', d: { n: k } } }
   const grade = () => { const q = closedQs.find(q => q.left) || closedQs.find(q => !q.done); return { label: qs.some(q => q.shown) ? 'Fortsätt rätta' : 'Börja rätta', sub: q ? `Fråga ${q.nr} av ${qs.length}` : '', act: 'view', d: { v: 'ratt' } } }
 
+  // ---------- Trappan: ledtrådarna visas igen en i taget, sedan kommer svaret och poängen ----------
+  if (c.lines?.trap && (c.view === 'ratt' || !slides[c.pick])) return c.lines.k < c.lines.of
+    ? { label: `Visa steg ${c.lines.k + 1} av ${c.lines.of}`, sub: 'Vilka låste där?', act: 'pline', d: { k: c.lines.k + 1 } }
+    : { label: 'Visa svaret', sub: 'Poängen kommer samtidigt', act: 'pline', d: { k: 0 } }
   // ---------- Para ihop: de rätta linjerna ritas en i taget, sedan kommer poängen ----------
-  if (c.lines && (c.view === 'ratt' || !slides[c.pick])) return c.lines.k < c.lines.of
+  if (c.lines && !c.lines.trap && (c.view === 'ratt' || !slides[c.pick])) return c.lines.k < c.lines.of
     ? { label: `Rita linje ${c.lines.k + 1} av ${c.lines.of}`, sub: 'Visas på storbilden direkt', act: 'pline', d: { k: c.lines.k + 1 } }
     : { label: 'Visa poängen', sub: 'Lagens mobiler visar facit', act: 'pline', d: { k: 0 } }
 

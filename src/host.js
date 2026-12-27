@@ -558,6 +558,10 @@ async function hostView(app, quizCode, user, device = null) {
       if (step + 1 === n && quiz.display?.mode === 'slide') await afterShow(S.deck.slides[slideIdx()])   // sista ledtråden: nu får slajdens timer starta
     } catch {} finally { clueBusy = false; await load(); render() }
   }
+  // Avslöjandet går nerför trappan igen, men bara så långt som den kom under frågan. 0 = visa svaret direkt
+  const trapWalk = q => isTrap(q) ? trapOf(q).step : 0
+  // Steget som visas just nu i avslöjandet av frågan, eller 0
+  const walkStep = q => quiz.display?.mode === 'reveal' && quiz.display.question === q.id && isTrap(q) ? Number(quiz.display.step) || 0 : 0
   function trapPanel(q) {
     const v = trapOf(q), left = trapLeft(), k = v.step
     return `<h3>Ledtrådarna <small>${k} av ${v.n} har visats</small></h3>
@@ -872,7 +876,7 @@ async function hostView(app, quizCode, user, device = null) {
         ${given.length ? `<p>Bonus: ${given.map(b => `${esc(teamName(b.team_id))} +${fx(Number(b.points))} p`).join(', ')}</p>` : ''}
         <div class="kmore"><button class="${again ? 'veto' : 'link'}" data-act="reopen" data-r="${r.id}">${again ? 'Säker? Tryck igen för att öppna' : `Öppna ${thing(r)} igen för lagen`}</button></div>`
       : r.status === 'closed' ? `${gradeBody(r, q).body}
-        <div class="kmore">${left && ended && !held ? `<button class="sec" data-act="accept" data-r="${r.id}" data-q="${q.id}">Godkänn utan att avslöja</button>` : ''}
+        <div class="kmore">${walkStep(q) ? '<button class="sec" data-act="pline" data-k="0">Hoppa direkt till svaret</button>' : ''}${left && ended && !held ? `<button class="sec" data-act="accept" data-r="${r.id}" data-q="${q.id}">Godkänn utan att avslöja</button>` : ''}
           ${(!ended || held) && !fin ? `<button class="sec" data-act="reveal" data-q="${q.id}">Avslöja redan nu</button>` : ''}
           ${fin && !shown ? `<button class="sec" data-act="reveal" data-q="${q.id}">Visa igen på storbilden</button>` : ''}
           ${fin ? unlocked[q.id] ? `<button class="sec" data-act="relock" data-q="${q.id}">Klar, lås igen</button>` : `<button class="sec" data-act="unlock" data-q="${q.id}">Lås upp för att ändra</button>` : ''}
@@ -986,7 +990,9 @@ async function hostView(app, quizCode, user, device = null) {
       return `<div class="kpv"><h2>Prispallen</h2><div class="kpod">${col(b, 2)}${col(a, 1)}${col(c, 3)}</div></div>` }
     if (mode === 'reveal') {
       const q = S.questions.find(q => q.id === quiz.display.question); if (!q) return text('Facit')
-      const facit = S.facit[q.round_id]?.[q.id]
+      const facit = S.facit[q.round_id]?.[q.id], k = walkStep(q)
+      if (k) { const v = trapOf(q)
+        return `<div class="kpv"><p class="k">Steg ${k} av ${trapWalk(q)}, ${trapPts(v.n, k)} p</p><h2>${esc(clueTxt(q, k))}</h2><ul>${S.teams.map(t => { const l = v.locks.find(x => x.team_id === t.id && x.step <= k); return row(t, '', l ? `låste på ${trapPts(v.n, l.step)} p` : '') }).join('')}</ul></div>` }
       return `<div class="kpv"><p class="k">${q.nr}. ${esc(stripNo(q.label))}</p><h2>${esc(facitText(q, facit, ' · '))}</h2><ul>${S.teams.map(t => { const g = grade(t, q), p = g?.graded ? Number(g.points) : null, full = fullPoints({ ...q, facit }, g?.final)
         return row(t, p == null ? '' : p >= full ? 'r' : p > 0 ? 'h' : 'w', p == null ? '' : `${fx(withStake(t, q, p))} p`) }).join('')}</ul></div>`
     }
@@ -1002,6 +1008,11 @@ async function hostView(app, quizCode, user, device = null) {
   // En video som kommer fram i ett senare delmoment går inte att spela än
   const toPlay = () => { const m = mixer().unplayed(), s = S.deck.slides[slideIdx()]; return m?.kind === 'video' && s?.items?.[m.i] && !seen(s, s.items[m.i], stepNow()) ? null : m }
   const qsNow = () => S.questions.map(q => ({ id: q.id, nr: q.nr, label: stripNo(q.label), r: qRound(q), left: leftOf(q), shown: !!q.revealed_at, done: done(q), draft: q.live ? draftOf(q).label || '' : '' }))
+  // Avslöjandet som pågår steg för steg: linjerna i Para ihop eller ledtrådarna i Trappan
+  function revealSteps() {
+    const { mode, step, question } = quiz.display || {}, q = mode === 'reveal' && step && S.questions.find(q => q.id === question)
+    return !q ? null : isTrap(q) ? { k: step, of: trapWalk(q), trap: true } : { k: step, of: q.fields.length }
+  }
   function situation() {
     const q = questionOf(S.deck.slides[liveOrPrep()]), a = activeQ(), B = q && isBuzz(q) ? buzzInfo(S.buzz, q.id) : null
     const qs = qsNow()
@@ -1017,7 +1028,7 @@ async function hostView(app, quizCode, user, device = null) {
       bet: q && isBetting(q) ? { n: S.teams.filter(t => progress(t, q).ok).length, of: S.teams.length } : null,
       trap: q && isTrap(q) && S.trap ? { step: trapOf(q).step, n: trapOf(q).n, all: trapLocked(q), next: clueTxt(q, trapOf(q).step + 1) } : null,
       ready: a && !isBuzz(a) && !isIdle(a) ? { n: S.teams.filter(t => progress(t, a).ok).length, of: S.teams.length } : null,
-      lines: quiz.display?.mode === 'reveal' && quiz.display.step ? { k: quiz.display.step, of: S.questions.find(q => q.id === quiz.display.question)?.fields.length || 0 } : null,
+      lines: revealSteps(),
       wheel: wheelState(), poll: pollState(), over: q && timerState(timerOf(q.id)) === 'done', line: lineAt(S.deck), back: MODE_TXT[quiz.display?.back?.mode] || 'QR-koden'
     }
   }
@@ -1614,7 +1625,7 @@ async function hostView(app, quizCode, user, device = null) {
     if (act === 'pline') {
       const { mode, question } = quiz.display || {}, k = Number(b.dataset.k); if (mode !== 'reveal') return
       b.disabled = true
-      try { await call('set_display', { p_quiz: quiz.id, p_display: { mode, question, ...(k ? { step: k } : {}) } }) } catch {}
+      try { await call('set_display', { p_quiz: quiz.id, p_display: { mode, question, ...(k ? { step: k } : {}) } }); const q = k && S.questions.find(q => q.id === question); if (q && isTrap(q)) snip(q, k) } catch {}
       await load(); render(); return
     }
     if (['accept', 'reveal'].includes(act)) {
@@ -1629,9 +1640,10 @@ async function hostView(app, quizCode, user, device = null) {
         if (act === 'reveal') {
           // Avslöja = godkänn appens förslag för frågans orättade svar, sedan visa
           const n = await approveQuestion(b.dataset.q)
-          // Para ihop: de rätta linjerna ritas en i taget med den gula knappen (inte när facit visas igen)
-          const q = S.questions.find(q => q.id === b.dataset.q), step = isPair(q) && !q.revealed_at ? 1 : undefined
+          // Para ihop och Trappan avslöjas ett steg i taget med den gula knappen (inte när facit visas igen)
+          const q = S.questions.find(q => q.id === b.dataset.q), step = !q.revealed_at && (isPair(q) || trapWalk(q)) ? 1 : undefined
           await call('set_display', { p_quiz: quiz.id, p_display: { mode: 'reveal', question: b.dataset.q, step } })
+          if (step && isTrap(q)) snip(q, 1)
         }
         if (act === 'display') {
           if (['scores', 'podium'].includes(b.dataset.m)) setView('scen')

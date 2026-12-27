@@ -20,7 +20,7 @@ import { createHarbor } from './harbor.js'
 import { reactionStream } from './reactions.js'
 import { fetchTimers, timerState, secsLeft, fmtSecs, shipBell, unlockAudio, fanfare, wheelTick, teamSound, wrongBuzz } from './timer.js'
 import { numberQuestions, revealedQuestion, findRevealed, stripNo } from './numbers.js'
-import { fetchTrap, listenTrap, trapView, fillTrap, trapFull } from './trap.js'
+import { fetchTrap, listenTrap, trapView, fillTrap, trapFull, trapHTML } from './trap.js'
 import { createSpinner, wheelFont, withFields } from './wheel.js'
 import { pollOf, fetchPoll, listenPolls, fillPoll } from './poll.js'
 import { fetchBuzz, listenBuzz, buzzInfo, queueOf, fmtMs } from './buzz.js'
@@ -64,7 +64,7 @@ export async function bigScreen(app, quizCode) {
     if (!qr) qr = await QRCode.toDataURL(`${location.origin}/${quizCode !== 'test' ? '?quiz=' + quizCode : ''}`, { margin: 1, width: 600 })
     // Animera bara när en ny fråga avslöjas, inte varje gång en poäng ändras
     const fresh = data.mode === 'reveal' && (data.qid || data.label) !== lastQ
-    // Para ihop: step är hur många linjer som är framme. Utan step är allt framme, med poängen.
+    // Para ihop: step är hur många linjer som är framme. Trappan: ledtråden som visas igen. Utan step är allt framme, med poängen.
     data.newLine = data.mode === 'reveal' && data.step > 0 && (fresh || data.step !== lastStep)
     data.newPoints = data.mode === 'reveal' && !data.step && (fresh || lastStep > 0)
     lastStep = data.mode === 'reveal' && data.step || 0
@@ -108,7 +108,7 @@ export async function bigScreen(app, quizCode) {
     }
     lastSlide = null; lastSlideKey = null; anim.reset(); spinner.reset()
     jackAt = null
-    app.innerHTML = `<div class="${fresh ? 'anim' : ''}">${draw(data)}</div>`
+    app.innerHTML = `<div class="${fresh || (data.newPoints && data.layout?.trap) ? 'anim' : ''}">${draw(data)}</div>`
     // Jackpot på Kasta in: fanfar när lagets rad dyker upp
     if (fresh && jackAt != null) { const at = jackAt; setTimeout(() => { if (!fanfare()) needSound() }, at * 1000) }
   }
@@ -271,6 +271,11 @@ export async function bigScreen(app, quizCode) {
       }
       // Trappan: facit (och den skarpa bilden), och för varje lag när det låste
       if (d.layout?.trap) {
+        // Först nerför trappan igen: ledtråden och lagen som låste där. Svaret och poängen kommer sist.
+        if (d.step) {
+          const locks = d.rows.filter(r => String(r.final?.[0] || '').trim() && Number(r.final[1]) <= d.step).map(r => ({ team_id: r.team_id, step: Number(r.final[1]) }))
+          return `<p class="sub">${esc(qtitle(d))}</p><div class="trwalk${d.newLine ? '' : ' still'}">${trapHTML({ ...d.layout.trap, step: d.step, clues: d.facit.slice(1, d.step + 1), locks, flag: id => tf(d.rows.find(r => r.team_id === id).team, 'fchip') })}</div>`
+        }
         const pts = r => r.points == null ? null : Number(r.points), has = r => String(r.final?.[0] || '').trim()
         const cls = r => { const p = pts(r); return p == null ? '' : p >= trapFull(d, r.final) ? 'right' : p > 0 ? 'half' : 'wrong' }
         const img = d.layout.trap.mode === 'img' && /^https:\/\//.test(d.facit?.at(-1)?.i || '') ? d.facit.at(-1).i : ''
