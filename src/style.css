@@ -184,7 +184,7 @@ body.big main>div{height:100%}
 
 /* Prispallen på storbilden */
 body.big .podium{position:relative;height:100%;display:flex;flex-direction:column;overflow:hidden}
-body.big .ptitle{text-align:center;margin:0 0 1vw;animation:pop .8s cubic-bezier(.2,1.6,.4,1) both}
+body.big .ptitle{display:block;text-align:center;margin:0 0 1vw;animation:pop .8s cubic-bezier(.2,1.6,.4,1) both}
 body.big .drum{text-align:center;font-size:3vw;color:var(--sat);margin:0;opacity:0;animation:drum 2.5s 5.5s ease-in-out both}
 @keyframes drum{0%{opacity:0;transform:scale(.8)}20%,80%{opacity:1;transform:scale(1.05)}100%{opacity:0;transform:scale(1)}}
 body.big .stands{flex:1;display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:2vw;align-items:end}
@@ -702,7 +702,7 @@ body.big .bwait span{background:var(--sfade);color:var(--stx);font-size:1.8vw}
 .hflag{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:.6vw;transition:left 1s ease,top 1s ease;
   animation:bob var(--du,7s) var(--dl,0s) ease-in-out infinite}
 .hflag.waiting{visibility:hidden}
-.hflag b{color:var(--stx);font-size:1.9vw;text-shadow:0 .2vw .6vw var(--sshade);white-space:nowrap}
+.hflag b{color:var(--stx);font-size:var(--ns,1.9vw);line-height:1.15;text-shadow:0 .2vw .6vw var(--sshade);max-width:var(--nw,none);text-align:center;overflow-wrap:anywhere;text-wrap:balance}
 .flag.fharbor{width:var(--fw,14vw);height:auto;border-radius:.5vw;box-shadow:0 .8vw 2vw #0006}
 @keyframes bob{0%,100%{translate:0 0;rotate:-1.5deg}33%{translate:.8vw -1.4vh;rotate:1deg}66%{translate:-.6vw .8vh;rotate:2deg}}
 .fentry{position:fixed;inset:0;z-index:50;display:grid;place-items:center;align-content:center;gap:2vw;pointer-events:none;

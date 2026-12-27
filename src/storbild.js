@@ -112,6 +112,7 @@ export async function bigScreen(app, quizCode) {
     lastSlide = null; lastSlideKey = null; anim.reset(); spinner.reset()
     jackAt = null
     app.innerHTML = `<div class="${fresh || (data.newPoints && data.layout?.trap) ? 'anim' : ''}">${draw(data)}</div>`
+    if (data.mode === 'lobby') harbor.layout()   // nu går det att mäta var texten slutar
     // Jackpot på Kasta in: fanfar när lagets rad dyker upp
     if (fresh && jackAt != null) { const at = jackAt; setTimeout(() => { if (!fanfare()) needSound() }, at * 1000) }
   }

@@ -39,18 +39,27 @@ export function createHarbor() {
     if (on) next()
   }
 
-  // Lagen sprids ut i nedre delen av skärmen, till vänster om QR-koden
+  // Lagen sprids ut till vänster om QR-koden, under texten. Hur långt ner texten går beror på hur många
+  // lag som fortfarande gör sin flagga, så det mäts varje gång skärmen har ritats om.
   function layout() {
-    const els = [...items.values()], n = els.length; if (!n) return
-    const cols = n <= 4 ? n : Math.ceil(n / 2), rows = Math.ceil(n / cols)
-    const W = 60, H = 42, x0 = 4, y0 = 52                 // procent av skärmen
-    const w = Math.min(17, (W / cols) * 0.78)             // flaggans bredd i vw
+    const els = [...items.values()], n = els.length; if (!n || !shown) return
+    const text = document.querySelector('.blobby>div'), end = text ? text.getBoundingClientRect().bottom / innerHeight * 100 : 0
+    const W = 60, x0 = 4, y0 = Math.min(76, Math.max(52, end + 2)), H = 97 - y0      // procent av skärmen
+    // Flaggans bredd i vw: så stor som får plats på bredden och på höjden, med plats för namnet (högst två rader) under
+    const vh = innerHeight / innerWidth, fit = c => Math.min(17, W / c * 0.78, (H * vh / Math.ceil(n / c) - 6) * 1.5)
+    let cols = n
+    for (let c = 1; c <= n; c++) if (fit(c) > fit(cols)) cols = c
+    const rows = Math.ceil(n / cols), w = Math.max(3, fit(cols))
     box.style.setProperty('--fw', `${w}vw`)
+    box.style.setProperty('--nw', `${W / cols - 1}vw`);
     els.forEach((el, i) => {
       const r = Math.floor(i / cols), c = i % cols, inRow = Math.min(cols, n - r * cols)
       const cw = W / inRow
+      // Långa ord får mindre text i stället för att brytas mitt i
+      const word = Math.max(...el.querySelector('b').textContent.split(/\s+/).map(x => x.length))
+      el.style.setProperty('--ns', `${Math.max(1.2, Math.min(1.9, (W / cols - 1) / (word * 0.64)))}vw`)
       el.style.left = `${x0 + c * cw + cw / 2}vw`
-      el.style.top = `${y0 + (r + 0.5) * (H / rows) - (rows > 1 ? 0 : 4)}vh`
+      el.style.top = `${y0 + (r + 0.5) * (H / rows)}vh`
     })
   }
 
@@ -73,5 +82,5 @@ export function createHarbor() {
     }, 3600)
   }
   addEventListener('resize', layout)
-  return { update }
+  return { update, layout }
 }
