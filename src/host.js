@@ -1619,7 +1619,7 @@ async function hostView(app, quizCode, user, device = null) {
     if (act === 'reset' || act === 'resetall') {
       if (!armed[act]) { armed[act] = true; render(); setTimeout(() => { armed[act] = false; render() }, 4000); return }
       armed[act] = false
-      try { await call('reset_quiz', { p_quiz: quiz.id, p_teams: act === 'resetall' }); S.facit = {}; S.live = {}; sessionStorage.removeItem(stepKey); sessionStorage.removeItem(spinKey); setCancelled([]); parked.clear(); pane.clear(); gsel = null; dlg.close(); toast('Quizet är nollställt') } catch {}
+      try { await call('reset_quiz', { p_quiz: quiz.id, p_teams: act === 'resetall' }); S.facit = {}; S.live = {}; sessionStorage.removeItem(stepKey); sessionStorage.removeItem(spinKey); setCancelled([]); parked.clear(); pane.clear(); local.command({ cmd: 'rewind' }); ctl.send({ type: 'audio', cmd: 'rewind' }); gsel = null; dlg.close(); toast('Quizet är nollställt') } catch {}
       await load(); if (S.deck.slides.length) setPrep(0); render(); return   // nästa kväll börjar på första slajden
     }
     if (act === 'pline') {
