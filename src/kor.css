@@ -103,13 +103,13 @@ body.kor .kgive{min-height:68px;font-size:20px;font-weight:800;background:var(--
 
 /* Storbilden i litet format när den inte visar en slajd */
 .kcamv,.kcamv .camfit{position:absolute;inset:0}
-.kpv{position:absolute;inset:0;padding:4cqw;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:1.8cqw}
+.kpv{position:absolute;inset:0;background:var(--sbg);color:var(--stx);padding:4cqw;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:1.8cqw}
 body.kor .kpv h2{font-size:5.4cqw;line-height:1.1;font-weight:800;text-wrap:balance;max-height:3.4em;overflow:hidden}
-.kpv p{font-size:2.8cqw}.kpv .k{color:var(--yel);font-weight:700}
+.kpv p{font-size:2.8cqw}.kpv .k{color:var(--sat);font-weight:700}
 .kpv>img{width:24cqw;border-radius:1cqw;background:#fff}
 .kpv ul{list-style:none;margin:0;padding:0;width:84%;display:grid;gap:.8cqw}
-.kpv li{display:flex;align-items:center;gap:1.6cqw;font-size:2.8cqw;background:#fff2;border-radius:.8cqw;padding:.7cqw 1.6cqw;text-align:left}
-.kpv li b{flex:1}.kpv li.r{background:#17744b}.kpv li.h{background:var(--yel);color:#1a0d10}.kpv li.w{background:#0005}
+.kpv li{display:flex;align-items:center;gap:1.6cqw;font-size:2.8cqw;background:var(--sfade);border-radius:.8cqw;padding:.7cqw 1.6cqw;text-align:left}
+.kpv li b{flex:1}.kpv li.r{background:#17744b;color:#fff}.kpv li.h{background:var(--yel);color:#1a0d10}.kpv li.w{background:var(--srow2)}
 .kor .kpv .flag.fchip{width:4.2cqw;height:2.8cqw}
 .kpod{display:flex;align-items:flex-end;gap:1.6cqw;width:78%}
 .kpod div{flex:1;background:#fff2;border-radius:1cqw 1cqw 0 0;padding:1.6cqw .6cqw;font-size:2.6cqw;display:flex;flex-direction:column;align-items:center;gap:.8cqw;overflow-wrap:anywhere}
@@ -333,3 +333,20 @@ body.kor .ljfile{flex:0 1 200px;min-width:0;overflow:hidden;text-overflow:ellips
 .ljfiles{max-height:50vh;overflow:auto}.ljfiles li{display:flex;gap:8px}
 body.kor .ljfiles .ksec{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}
 @media(max-width:620px){.ljrows li{flex-wrap:wrap}}
+/* Storbildens färger (src/farger.js) */
+#scdlg{border:0;padding:20px;background:var(--bg);color:var(--ink);border-radius:16px;width:min(520px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;box-shadow:0 0 0 1px var(--line),0 20px 60px #0009}
+#scdlg[open]{display:grid;gap:14px}#scdlg::backdrop{background:#0009}
+.scprev{background:var(--sbg);color:var(--stx);border-radius:10px;padding:14px 18px;box-shadow:0 0 0 1px var(--line);font-weight:500}
+.scprev h4{margin:0;font-size:22px}.scprev p{color:var(--smut);font-size:14px;margin:0 0 6px}
+.scprev>div{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--sln)}.scprev>div b{flex:1}
+.scprev>div>i{width:14px;height:14px;border-radius:50%;border:2px solid var(--sac)}.scprev>div>i.L{background:var(--sac)}
+.scprev .flag{outline:1px solid var(--sedge);outline-offset:-1px}
+.scprev .scbar{border:0;padding:10px 0 2px}.scbar span{height:16px;width:70%;border-radius:4px;background:var(--sac)}
+.scthemes{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.scthemes li{display:flex;gap:4px;min-width:0}.scthemes li>button:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:10px;text-align:left;overflow-wrap:anywhere}
+.scthemes [aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)!important;font-weight:700}
+.scthemes button>i{flex:none;width:40px;height:26px;border-radius:6px;display:grid;place-items:center;box-shadow:0 0 0 1px var(--line)}.scthemes button>i>i{width:13px;height:13px;border-radius:50%}
+body.kor #scdlg input[type=color]{flex:none;width:64px;height:44px;min-height:44px;margin:0;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--bg);cursor:pointer}
+.scwarn:empty,.scmsg:empty{display:none}.scwarn{background:var(--yel);color:#1a0d10;border-radius:10px;padding:12px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.scwarn p{flex:1 1 180px}
+body.kor .scwarn button{background:#1a0d10;color:#fff}
+.scsave{display:flex;flex-wrap:wrap;gap:8px}body.kor #scname{flex:1 1 160px;min-width:0;width:auto;margin:0;min-height:44px;font-size:17px;padding:6px 10px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px}

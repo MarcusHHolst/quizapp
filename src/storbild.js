@@ -16,6 +16,7 @@ import { bigScreenChrome } from './screen.js'
 import { getFile, savedFile } from './offline.js'
 import { cameraReceiver } from './camera.js'
 import { castReceiver } from './cast.js'
+import { screenColors } from './farger.js'
 import { createHarbor } from './harbor.js'
 import { reactionStream } from './reactions.js'
 import { fetchTimers, timerState, secsLeft, fmtSecs, shipBell, unlockAudio, fanfare, wheelTick, teamSound, wrongBuzz } from './timer.js'
@@ -30,6 +31,7 @@ export async function bigScreen(app, quizCode) {
   // På en tv som man castar till finns ingen som kan klicka, så där behövs varken helskärmsknapp eller tips
   const cast = !!navigator.presentation?.receiver
   if (cast) castReceiver(); else bigScreenChrome()
+  const colors = screenColors()
   let mode = null
   let last = null, quizId = null, qr = '', lastQ = null, lastStep = 0, lastSlide = null, lastSlideKey = null, lastMedia = null
   // Videovolymen styrs från Kör quiz och sparas här, så nästa video får samma volym
@@ -38,6 +40,7 @@ export async function bigScreen(app, quizCode) {
   const takeVol = m => { if (m && Number.isFinite(m.vol) && m.vol >= 0 && m.vol <= 1) { vol = m.vol; localStorage.setItem('storbild-volym', vol) } }
 
   async function refresh() {
+    colors()
     const { data, error } = await sb.rpc('public_display', { p_quiz_code: quizCode })
     if (error || !data) return
     mode = data.mode
