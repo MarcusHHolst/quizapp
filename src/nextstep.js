@@ -93,7 +93,7 @@ export function nextStep(c) {
   if (p) {
     const r = p.kind === 'slide' ? null : p.r, what = p.q ? `Fråga ${p.q.nr}` : r?.name
     return { label: `Visa slajd ${c.pick + 1}`, act: 'slide', d: { n: c.pick, pick: 1 },
-      sub: !r ? p.name : r.status === 'open' ? `${what} är öppen` : r.status === 'closed' ? `${what} är redan stängd` : open ? `${open.name} är fortfarande öppen` : `${what} öppnas för lagen` }
+      sub: !r ? p.name : r.status === 'open' ? `${what} är öppen` : r.status === 'closed' ? `${what} är redan stängd` : open ? `${open.name} stängs och ${what.toLowerCase()} öppnas` : `${what} öppnas för lagen` }
   }
 
   // ---------- Scenen, när storbilden visar något annat än presentationen ----------
