@@ -428,7 +428,11 @@ export function preload(urls) {
 // Ljudfiler hör till en slajd (slide.audio) och spelas bara från värddatorn, aldrig i mobilerna.
 // Låten i en trappa spelas en bit i taget (trap: true), och räknas därför inte som ett ljud att starta.
 export const trapClip = s => s?.q?.kind === 'trap' && s.q.mode === 'snd' && url(s.q.snd?.url) ? { id: 't' + s.id, url: s.q.snd.url, name: s.q.snd.name || 'Låten', trap: true } : null
-export const audioClips = deck => (deck?.slides || []).flatMap((s, i) => [...(s.audio || []).filter(a => url(a.url)), trapClip(s)].filter(Boolean).map(a => ({ ...a, slide: s.id, nr: i + 1 })))
+// En kopierad slajd har samma id på ljudet som originalet. Kopian får ett eget här, så att båda slajderna har sin playknapp.
+export const audioClips = deck => {
+  const used = new Set(), own = (a, s) => { const id = used.has(a.id) ? `${a.id}-${s.id}` : a.id; used.add(id); return id }
+  return (deck?.slides || []).flatMap((s, i) => [...(s.audio || []).filter(a => url(a.url)), trapClip(s)].filter(Boolean).map(a => ({ ...a, id: own(a, s), slide: s.id, nr: i + 1 })))
+}
 
 // ---------- Video ----------
 // Egna videofiler eller länkar från YouTube och Vimeo. Videon spelas bara på storbilden.

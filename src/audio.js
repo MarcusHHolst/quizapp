@@ -148,6 +148,8 @@ export function createMixer({ onVideo = () => {}, onVolume = () => {}, onRelease
   // Samma knappar från panelen här och från en kopplad platta
   function run(cmd, c, v) {
     if (cmd === 'stopall') { clips.forEach(x => x.el.pause()); return draw() }
+    // Quizet är nollställt: alla ljud börjar om från början och räknas som ospelade igen
+    if (cmd === 'rewind') { clips.forEach(x => { clearInterval(x.snip); x.el.pause(); if (x.el.currentTime) x.el.currentTime = 0 }); return draw() }
     if (cmd === 'vol') {
       if (!(v >= 0 && v <= 1)) return
       vol = v; localStorage.setItem('ljud-volym', vol); clips.forEach(setVol); out?.({ cmd: 'vol', vol }); onVolume(vol); return draw()
