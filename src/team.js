@@ -1257,6 +1257,24 @@ function teamView(app, me, user) {
     timers[key] = setTimeout(save, 300)
   })
 
+  // Enter hoppar till nästa tomma ruta i frågor med flera rutor. Ifyllda rutor och rutor där en lagkamrat skriver hoppas över.
+  // Finns ingen tom ruta längre ner stängs tangentbordet, så att Godkänn syns. Enter godkänner aldrig något.
+  const boxesOf = el => el.matches?.('#play input[data-q][data-k]') ? [...el.closest('.card').querySelectorAll('input[data-q][data-k]')] : []
+  const nextBox = (el, all) => all.slice(all.indexOf(el) + 1).find(x => !x.disabled && !x.value.trim() && !typing[`${x.dataset.q}:${x.dataset.k}`])
+  app.addEventListener('focusin', e => {   // knappen på mobilens tangentbord: Nästa eller Klar (behövs också för att Android ska skicka Enter)
+    const all = boxesOf(e.target)
+    if (all.length > 1) e.target.enterKeyHint = nextBox(e.target, all) ? 'next' : 'done'
+  })
+  app.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return
+    const all = boxesOf(e.target)
+    if (all.length < 2) return
+    e.preventDefault()
+    if (e.repeat) return   // håller man inne Enter ska det inte rusa iväg
+    const next = nextBox(e.target, all)
+    if (next) next.focus(); else e.target.blur()
+  })
+
   // Berätta för lagkamraterna direkt vad jag skriver (snabbare än att vänta på databasen)
   let lastSend = 0, trail
   function sendTyping(q, k, v) {
