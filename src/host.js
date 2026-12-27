@@ -21,6 +21,7 @@ import { snapshot, diffOps, lineAt } from './deckops.js'
 import { numberQuestions, slideNumbers, stripNo } from './numbers.js'
 import { createMixer } from './audio.js'
 import { createSoundBoard } from './ljudknappar.js'
+import { createColors } from './farger.js'
 import { createDownloads } from './offline.js'
 import { openBigScreen, bigScreenOpen, keepAwake } from './screen.js'
 import { canCast, createCaster } from './cast.js'
@@ -215,6 +216,7 @@ async function hostView(app, quizCode, user, device = null) {
     quiet: () => S.rounds.some(r => r.status !== 'draft') && !S.rounds.every(r => r.status === 'closed'),
     onLoad: list => { if (S.ready) { if (list) loadAudio(); render() } }, onSaved: () => ctl.send({ type: 'board' })
   })
+  const colors = createColors({ quizId: quiz.id, ico: n => ico(n) })   // storbildens färger, rutan öppnas från menyn
   const showDevices = () => dev.set(S.remotes || [], new Set(ctl.peers().map(p => p.device).filter(Boolean)), device?.id)
   // Vilka plattor som är kopplade. Säger databasen nej är just den här plattan bortkopplad.
   async function loadRemotes() {
@@ -1169,6 +1171,7 @@ async function hostView(app, quizCode, user, device = null) {
         ${line('Lagen', waiting() ? `${waiting()} väntar på att komma in` : 'Släpp in, flytta, lägg till medlemmar och ta bort lag', `<button class="${waiting() ? 'pri' : 'sec'}" data-act="crew">Öppna</button>`)}
         ${line('Reaktioner på storbilden', 'Hjärtan och applåder från mobilerna', sw(quiz.reactions_on, 'reactions'))}
         ${line('Max per lag', over ? `${over} har fler redan. De får vara kvar, men ingen ny kommer in` : 'Så många kan gå med i varje lag', `<span class="kstp"><button class="sec" data-act="tmax" data-v="-1" aria-label="En färre per lag" ${max <= 1 ? 'disabled' : ''}>−</button><b aria-live="polite">${max}</b><button class="sec" data-act="tmax" data-v="1" aria-label="En fler per lag" ${max >= 10 ? 'disabled' : ''}>+</button></span>`)}
+        ${colors.ready ? line('Storbildens färger', 'QR och lag, rundstatus, ställning och prispall', '<button class="sec" data-act="scol">Ändra</button>') : ''}
         ${device ? '' : line('Öppna storbilden', 'I ett eget fönster på projektorn', '<button class="sec" data-act="bigscreen">Öppna</button>')}
         <div id="kpick"></div>
         ${device || coarse() ? '' : !canCast ? line('Casta till tv', 'Öppna Kör quiz i Chrome på datorn för att casta', '')
@@ -1438,7 +1441,7 @@ async function hostView(app, quizCode, user, device = null) {
     const key = [act, id, b.dataset.q, b.dataset.t, b.dataset.m, b.dataset.v].join(), quick = key === lastKey && Date.now() - lastAt < 500
     lastKey = key; lastAt = Date.now()
     if (quick && (['reopen', 'reset', 'resetall', 'bzreset', 'move', 'lback', 'bdrop', 'bgive', 'lbonus', 'lsend'].includes(act) || (act === 'tmr' && b.dataset.v === 'cancel') || (act === 'hflag' && b.dataset.v === 'reset'))) return
-    if (!['tmr', 'tstart', 'prep', 'gsel', 'view', 'menu', 'team', 'shut', 'theme', 'pair', 'mplay', 'undo', 'bonus', 'bpts', 'lup', 'lright', 'lwrite', 'slides', 'pick', 'tmax', 'crew', 'sounds', 'sedit', 'lpick', 'lstop', 'lmenu', 'lqr', 'ladd', 'laddno', 'tpsnip', 'tpall'].includes(act)) undo = null
+    if (!['tmr', 'tstart', 'prep', 'gsel', 'view', 'menu', 'team', 'shut', 'theme', 'pair', 'mplay', 'undo', 'bonus', 'bpts', 'lup', 'lright', 'lwrite', 'slides', 'pick', 'tmax', 'crew', 'sounds', 'sedit', 'scol', 'lpick', 'lstop', 'lmenu', 'lqr', 'ladd', 'laddno', 'tpsnip', 'tpall'].includes(act)) undo = null
     if (act === 'view') { if (b.dataset.v !== view) gsel = null; setView(b.dataset.v); render(); if (!wide()) scrollTo(0, 0); return }
     if (crew.act(act, b)) return
     if (act === 'menu' || act === 'team' || act === 'crew') { sheet = { type: act, id: b.dataset.t }; render(); return }
@@ -1587,6 +1590,7 @@ async function hostView(app, quizCode, user, device = null) {
     if (act === 'slides') { setList(!list); if (list) sounds.open = false; render(); return }
     if (act === 'sounds') { sounds.open = !sounds.open; if (sounds.open) setList(false); render(); return }
     if (act === 'sedit') { dlg.close(); sounds.edit(); return }
+    if (act === 'scol') { dlg.close(); await colors.open(); return }
     if (act === 'pick') {
       const i = +b.dataset.n, s = S.deck.slides[i]; if (!s) return
       const live = quiz.display?.mode === 'slide'
@@ -1870,8 +1874,8 @@ async function hostView(app, quizCode, user, device = null) {
     data.forEach(x => { const m = S.members.find(m => m.id === x.id); if (m) Object.assign(m, x) }); render()
   }, 15000)
   keepAwake()
-  document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible') { S.remStale = true; await Promise.all([load(), loadDeck(), sounds.load()]); render() } })
+  document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible') { S.remStale = true; await Promise.all([load(), loadDeck(), sounds.load(), colors.load()]); render() } })
 
-  await Promise.all([load(), loadDeck(), wheelFont(), sounds.load()]); await loadPolls(); S.ready = true; loadAudio(); render()
+  await Promise.all([load(), loadDeck(), wheelFont(), sounds.load(), colors.load()]); await loadPolls(); S.ready = true; loadAudio(); render()
   if (!device) caster.resume()
 }
