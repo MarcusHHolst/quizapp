@@ -29,7 +29,7 @@ import { createGifs } from './gifs.js'
 import { createTimeline } from './timeline.js'
 import { animOf, prune, copyLayers } from './anim.js'
 import './redigera.css'
-import { EMOJI, FONTS, TRANSITIONS, slideHTML, textBody, showSlideIn, slideExtra, blankSlide, wheelItem, pollItem, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, BRAIN_MAX, textItem, setKind, placeOptions, applyBinds, quizFromDeck, settle, slidesFromQuiz, parseVideoLink, videoItem, uid, DEFAULT_BG } from './slides.js'
+import { EMOJI, FONTS, TRANSITIONS, slideHTML, textBody, showSlideIn, slideExtra, blankSlide, wheelItem, pollItem, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, BRAIN_MAX, ALT_MAX, textItem, setKind, placeOptions, applyBinds, quizFromDeck, settle, slidesFromQuiz, parseVideoLink, videoItem, uid, DEFAULT_BG } from './slides.js'
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const round = v => Math.round(v * 100) / 100
@@ -495,11 +495,13 @@ export async function presenterView(app, quiz, user) {
         <label for="pl">${q.kind === 'live' ? 'Rubrik' : 'Frågan'}</label>
         <textarea id="pl" data-f="label" rows="${q.kind === 'live' ? 1 : 2}" placeholder="${q.kind === 'live' ? 'Karaoke' : 'Vem sjöng Euphoria?'}" ${dis}>${esc(q.label)}</textarea>
         ${q.kind === 'text' ? `
-          <h3>Rätt svar${q.fields.length > 1 ? ' per fält' : ''} ${hq('facit')}</h3>${facitHelp()}
+          <h3>Rätt svar${q.fields.length > 1 ? ' per fält' : ''} ${hq('facit')}</h3>${facitHelp('Med ”Godkänn också” lägger ni till fler svar som ger samma poäng, till exempel en gästartist, ett svenskt namn eller en förkortning. Storbilden visar bara det översta svaret. ')}
           ${q.fields.map((f, i) => `<div class="frow">
             ${q.fields.length > 1 ? `<input data-f="field" data-k="${i}" value="${esc(f)}" placeholder="Fält, t.ex. Låt" aria-label="Fältets namn" ${dis}>` : ''}
             <input class="facit" data-f="facit" data-k="${i}" value="${esc(q.facit[i] || '')}" placeholder="Rätt svar" aria-label="Rätt svar" ${dis}>
-            ${q.fields.length > 1 && !dis ? `${xb('fdel', i, 'Ta bort fältet')}` : ''}</div>`).join('')}
+            ${q.fields.length > 1 && !dis ? `${xb('fdel', i, 'Ta bort fältet')}` : ''}</div>
+            ${(q.alts?.[i] || []).map((v, j) => `<div class="frow altrow"><span class="mut">eller</span><input class="facit" data-f="alt" data-k="${i}" data-j="${j}" value="${esc(v)}" maxlength="200" placeholder="Också rätt" aria-label="Också rätt svar ${j + 1}${q.fields.length > 1 ? ` för ${esc(f)}` : ''}" ${dis}>${dis ? '' : ib('altdel', 'x', 'Ta bort svaret', { attr: `data-k="${i}" data-j="${j}"` })}</div>`).join('')}
+            ${!dis && (q.alts?.[i]?.length || 0) < ALT_MAX ? `<button class="link altadd" data-a="altadd" data-k="${i}">+ Godkänn också${q.fields.length > 1 && f.trim() ? ` (${esc(f)})` : ''}</button>` : ''}`).join('')}
           ${q.fields.length < 4 && !dis ? `<button class="link" data-a="fadd">+ Ett svarsfält till${q.fields.length === 1 ? ' (t.ex. låt och artist)' : ''}</button>` : ''}`
         : q.kind === 'pin' ? `
           <h3>Bilden ${hq('pin')}</h3>${ht('pin', 'Till exempel en karta eller ett skivomslag. Ringarnas radie räknas i procent av bildens bredd. Lagen ser bara bilden, aldrig ringarna.')}
@@ -898,7 +900,13 @@ export async function presenterView(app, quiz, user) {
     })
     if (a === 'betkind' && q?.bet && q.kind !== b.dataset.v) return edit(() => { s.q = { ...blankQ(b.dataset.v, q.label), bet: q.bet }; setKind(s, 'question') })
     if (a === 'fadd') return edit(() => { if (q.fields.length === 1 && q.fields[0] === 'Svar') q.fields[0] = 'Låt'; q.fields.push(q.fields.length === 1 ? 'Artist' : ''); q.facit.push('') })
-    if (a === 'fdel') return edit(() => { q.fields.splice(+b.dataset.k, 1); q.facit.splice(+b.dataset.k, 1); if (q.fields.length === 1) q.fields[0] = 'Svar' })
+    if (a === 'fdel') return edit(() => { q.fields.splice(+b.dataset.k, 1); q.facit.splice(+b.dataset.k, 1); q.alts?.splice(+b.dataset.k, 1); if (q.fields.length === 1) q.fields[0] = 'Svar' })
+    if (a === 'altadd') {
+      const k = +b.dataset.k
+      edit(() => { const old = q.alts || []; q.alts = q.fields.map((_, i) => [...(old[i] || [])]); q.alts[k].push('') })
+      return $('panel').querySelector(`[data-f="alt"][data-k="${k}"][data-j="${q.alts[k].length - 1}"]`)?.focus()
+    }
+    if (a === 'altdel') return edit(() => { q.alts[+b.dataset.k].splice(+b.dataset.j, 1); if (!q.alts.some(x => x?.length)) delete q.alts })
     if (a === 'mob') { mobile = !mobile; localStorage.setItem('mobilvy', mobile ? '1' : '0'); drawTools(); drawPhone(); return }
     if (a === 'iadd') return edit(() => { q.items.push('') })
     if (a === 'idel') return edit(() => { q.items.splice(+b.dataset.k, 1) })
@@ -1018,6 +1026,7 @@ export async function presenterView(app, quiz, user) {
     if (f === 'label') q.label = v
     if (f === 'field') q.fields[k] = v
     if (f === 'facit') q.facit[k] = v
+    if (f === 'alt') q.alts[k][+e.target.dataset.j] = v
     if (f === 'opt') { const r = mcRows(q); r[k].t = v; setRows(q, r) }
     if (['right', 'mmulti', 'mpick', 'mall', 'tn'].includes(f)) return   // sparas i change
     if (f === 'scol') { q.cols[k] = v; drawPanelHead() }

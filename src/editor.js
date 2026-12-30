@@ -6,6 +6,7 @@ import { stripNo as strip, isSolo } from './numbers.js'
 import { trapIssues } from './trap.js'
 import { MC_MAX, listTxt } from './mc.js'
 import { pairIssues } from './pair.js'
+import { mainOf } from './grade.js'
 
 const blankText = () => ({ kind: 'text', label: '', fields: ['Svar'], facit: [''], options: [] })
 const blankMc = () => ({ kind: 'mc', label: '', fields: [], facit: '', options: ['', '', ''] })
@@ -65,7 +66,7 @@ export function issues(rounds) {
       } else if (q.kind === 'text') {
         q.fields.forEach((f, k) => {
           if (!f.trim()) bad(`ett svarsfält saknar namn`)
-          if (!q.facit[k]?.trim()) bad(`rätt svar saknas${q.fields.length > 1 ? ` för "${f || 'fältet'}"` : ''}`)
+          if (!mainOf(q.facit[k])?.trim()) bad(`rätt svar saknas${q.fields.length > 1 ? ` för "${f || 'fältet'}"` : ''}`)
         })
       } else {
         const opts = q.options.map(o => o.trim()).filter(Boolean)
@@ -88,7 +89,7 @@ export const clean = rounds => rounds.map(r => ({
   title: r.title.trim(),
   questions: r.questions.map(q => q.kind === 'mc' && q.layout?.mc ? { ...q, label: q.label.trim() } : q.kind === 'mc'
     ? { ...q, label: q.label.trim(), options: q.options.map(o => o.trim()).filter(Boolean), facit: q.facit.trim() }
-    : { ...q, label: q.label.trim(), fields: q.fields.map(f => f.trim()), facit: q.layout?.slider || q.layout?.pin || q.layout?.trap ? [...q.facit] : q.facit.map(f => f.trim()) })
+    : { ...q, label: q.label.trim(), fields: q.fields.map(f => f.trim()), facit: q.layout?.slider || q.layout?.pin || q.layout?.trap ? [...q.facit] : q.facit.map(f => Array.isArray(f) ? f.map(x => x.trim()) : f.trim()) })
 }))
 
 export async function editorView(app, quiz) {
@@ -155,7 +156,7 @@ export async function editorView(app, quiz) {
     const body = q.kind === 'text'
       ? `<div class="flist">${q.fields.map((f, k) => `<div class="frow">
             ${q.fields.length > 1 ? `<input ${at} data-f="field" data-k="${k}" value="${esc(f)}" placeholder="Fältets namn, t.ex. Låt" aria-label="Fältets namn" ${dis}>` : ''}
-            <input class="facit" ${at} data-f="facit" data-k="${k}" value="${esc(q.facit[k])}" placeholder="Rätt svar${q.fields.length > 1 && f ? ` (${esc(f)})` : ''}" aria-label="Rätt svar" ${dis}>
+            <input class="facit" ${at} data-f="facit" data-k="${k}" value="${esc(mainOf(q.facit[k]))}" placeholder="Rätt svar${q.fields.length > 1 && f ? ` (${esc(f)})` : ''}" aria-label="Rätt svar" ${dis}>
             ${q.fields.length > 1 && !started ? `<button class="ico" data-a="fdel" ${at} data-k="${k}" aria-label="Ta bort fältet">✕</button>` : ''}</div>`).join('')}</div>
           ${q.fields.length < 4 && !started ? `<button class="link" data-a="fadd" ${at}>+ Ett svarsfält till${q.fields.length === 1 ? ' (t.ex. låt och artist)' : ''}</button>` : ''}`
       : q.layout?.mc ? `<p class="mut">${q.options.map(esc).join(', ')}. Rätt: <b>${esc(listTxt(q.facit))}</b>. Frågan har bilder eller flera rätta svar och ändras i presentationen.</p>`
@@ -197,7 +198,7 @@ export async function editorView(app, quiz) {
     if (f === 'title') r.title = el.value
     if (f === 'label') q.label = el.value
     if (f === 'field') q.fields[k] = el.value
-    if (f === 'facit') q.facit[k] = el.value
+    if (f === 'facit') q.facit[k] = Array.isArray(q.facit[k]) ? [el.value, ...q.facit[k].slice(1)] : el.value
     if (f === 'opt') {
       const wasRight = q.facit.trim() && q.facit.trim() === q.options[k].trim()
       q.options[k] = el.value

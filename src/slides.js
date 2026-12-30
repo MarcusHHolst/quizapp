@@ -30,6 +30,7 @@ import { blankPair, pairToQuiz, pairFromQuiz, slidePair, slidePairHTML } from '.
 import { blankWheel, wheelHTML } from './wheel.js'
 import { blankPoll, pollHTML, pollOf } from './poll.js'
 import { LETTERS, mcToQuiz, mcFromQuiz, gridOf, gridHTML } from './mc.js'
+import { norm, altsOf, mainOf } from './grade.js'
 
 export const DEFAULT_BG = '#6e0a1d'
 
@@ -182,7 +183,7 @@ export const QTYPES = [
   ['bet', '💰', 'Satsa', 'Laget ser bara kategorin och satsar poäng innan frågan visas. Fel svar drar av insatsen'],
   ['trap', '🪜', 'Trappan', 'Ledtrådarna kommer en i taget och poängen faller för varje steg. Laget väljer själv när det låser'],
   ['live', '🎤', 'Live', 'Karaoke och andra lekar på scenen: ni skriver frågan på plats och kan ge bonus till laget som var uppe']]
-export const ORD_MAX = 10, BRAIN_MAX = 50
+export const ORD_MAX = 10, BRAIN_MAX = 50, ALT_MAX = 10   // så många extra godkända svar per fält
 export const SEG_MAX_ROWS = 10, SEG_MAX_COLS = 4
 // Sant/falskt är ett flerval med två fasta alternativ, så lagen och rättningen behandlar det som flerval
 export const TF = ['Sant', 'Falskt']
@@ -256,7 +257,10 @@ function plainToQuiz(q) {
   if (q.kind === 'pair') return pairToQuiz(q, shuffled)
   if (q.kind === 'tf') return { kind: 'mc', label: q.label, fields: [], facit: q.facit || '', options: [...TF] }
   if (q.kind === 'mc') return mcToQuiz(q)
-  return { kind: 'text', label: q.label, fields: [...q.fields], facit: [...q.facit], options: [] }
+  // Fler godkända svar: q.alts[k] är listan för fält k. I quizet blir facit för fältet då [huvudsvaret, ...de andra].
+  return { kind: 'text', label: q.label, fields: [...q.fields], options: [], facit: q.facit.map((f, k) => {
+    const seen = new Set([norm(f)]), more = (q.alts?.[k] || []).map(x => String(x).trim()).filter(x => x && !seen.has(norm(x) || x) && seen.add(norm(x) || x))
+    return more.length ? [f, ...more] : f }) }
 }
 // Blanda sakerna likadant varje gång (samma saker ger samma ordning), och aldrig i rätt ordning
 function shuffled(items) {
@@ -396,7 +400,7 @@ export function slidesFromQuiz(rounds) {
         : q.layout ? segFix({ kind: 'seg', label, fields: [], options: [], cols: [...q.layout.cols], rows: q.layout.rows, any: !!q.layout.any,
             facit: Array.from({ length: q.layout.rows }, (_, r) => q.facit.slice(r * nc, r * nc + nc)) })
         : q.kind === 'mc' ? { kind: deckQ(q), label, fields: [], facit: q.facit, options: [...q.options] }
-        : { kind: 'text', label, fields: [...q.fields], facit: [...q.facit], options: [] }
+        : { kind: 'text', label, fields: [...q.fields], facit: q.facit.map(mainOf), options: [], ...(q.facit.some(Array.isArray) ? { alts: q.facit.map(f => altsOf(f).slice(1)) } : {}) }
       if (q.bet && canBet(s.q.kind)) s.q.bet = { cat: q.bet.cat, max: q.bet.max }
       if (solo && out.some(x => x.kind === 'round')) s.solo = true
       setKind(s, 'question'); out.push(s)
