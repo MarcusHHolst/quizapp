@@ -11,6 +11,7 @@ import { createCollab } from './collab.js'
 import { issues, check, clean } from './editor.js'
 import { toSave } from './quizformat.js'
 import { MC_MAX, LETTERS, mcRows, setRows } from './mc.js'
+import { createFacitList } from './facitlist.js'
 import { WHEEL_MIN, WHEEL_MAX, WHEEL_TITLE, PALETTES, paintFields, newField, wheelOf, wheelCard, wheelFont } from './wheel.js'
 import { POLL_MIN, POLL_MAX, POLL_Q, WISH_MAX, ALT_LEN, pollOf, blankPoll, newAlt, pollColor, pollCard, linkedPoll, wheelAfter } from './poll.js'
 import { TRAP_MODES, TRAP_MIN, TRAP_MAX, trapN, trapPts, trapDraft, trapCard, blurSteps } from './trap.js'
@@ -63,6 +64,7 @@ export async function presenterView(app, quiz, user) {
       <input id="qdate" type="date" value="${esc(quiz.quiz_date || '')}" title="Datum" aria-label="Datum">
       <span class="esaved"><span id="who" class="who"></span><span id="saved" role="status">Allt är sparat</span></span>
       ${ib('undo', 'undo', 'Ångra (Ctrl+Z)')}${ib('redo', 'redo', 'Gör om (Ctrl+Y)')}
+      <button data-a="facit" title="Alla frågor och facit i en lista">${ic('list')}<span>Facit</span></button>
       <button data-a="ready">Redo för kvällen?<span class="cnt" id="rcount" hidden></span></button>
       <a class="erun" id="run" href="/?vard&quiz=${encodeURIComponent(quiz.join_code)}">Kör quiz</a>
     </div>
@@ -80,14 +82,14 @@ export async function presenterView(app, quiz, user) {
         <textarea id="notes" rows="1" placeholder="Anteckningar till er, syns i Kör quiz" aria-label="Anteckningar till värden"></textarea></section>
       <aside class="qpanel" id="side"><div id="ipanel" hidden></div><div id="panel"></div><div id="alist" class="alist" hidden></div></aside>
     </div>
-    <dialog class="edlg" id="edlg"></dialog><dialog class="edlg mlib" id="mlib" aria-label="Mediebiblioteket"></dialog><dialog class="edlg mlib" id="gifs" aria-label="Lägg till GIF"></dialog><div class="upl" id="upl" role="status" hidden></div>`
+    <dialog class="edlg" id="edlg"></dialog><dialog class="edlg mlib" id="mlib" aria-label="Mediebiblioteket"></dialog><dialog class="edlg mlib" id="gifs" aria-label="Lägg till GIF"></dialog><dialog class="edlg fadlg" id="fadlg" aria-label="Frågor och facit"></dialog><div class="upl" id="upl" role="status" hidden></div>`
   const $ = id => document.getElementById(id)
   const slide = () => deck.slides[cur]
   tooltips()
   const tools = [$('tools'), $('ipanel')], inTools = el => el?.closest?.('#tools, #ipanel')
   const both = q => tools.flatMap(t => [...t.querySelectorAll(q)])
   // Kör quiz: spara det sista innan sidan byts
-  $('run').addEventListener('click', async e => { if ((!dirty && !saving) || e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); const to = e.currentTarget.href; await flush(); location.href = to })
+  $('run').addEventListener('click', async e => { if ((!dirty && !saving && !quizWait) || e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); const to = e.currentTarget.href; await flush(); await syncQuiz(true); location.href = to })
 
   // Namn och datum sparas när du lämnar rutan
   const saveMeta = async () => {
@@ -137,7 +139,7 @@ export async function presenterView(app, quiz, user) {
       const snap0 = snapshot(deck), ops = diffOps(shadow, deck)
       if (ops.length) await call('patch_presentation', { p_quiz: quiz.id, p_ops: ops })
       shadow = snap0
-      clearTimeout(quizT); quizT = setTimeout(syncQuiz, 2500)
+      quizWait = true; clearTimeout(quizT); quizT = setTimeout(syncQuiz, 2500)
       if (!dirty) $('saved').textContent = 'Allt är sparat ✓'
     } catch { dirty = true; $('saved').textContent = 'Kunde inte spara. Försöker igen…'; clearTimeout(saveT); saveT = setTimeout(save, 3000) }
     saving = false
@@ -146,15 +148,18 @@ export async function presenterView(app, quiz, user) {
     drawStatus()
   }
   // Frågorna sparas in i quizet när ingen har skrivit på en stund, så en halvskriven fråga inte hamnar där
-  let quizT
-  async function syncQuiz() {
+  // quizWait: något kan vänta på att sparas in. now: på väg till Kör quiz, så det måste in direkt.
+  let quizT, quizWait = false
+  async function syncQuiz(now = false) {
     if (!deck.quizInSlides || started) return
-    if (dirty || saving || typing()) { quizT = setTimeout(syncQuiz, 2000); return }
+    if (now) clearTimeout(quizT)
+    else if (dirty || saving || typing()) { quizT = setTimeout(syncQuiz, 2000); return }
     const rounds = quizFromDeck(deck)
+    quizWait = false
     if (check(rounds).length) return
     const json = JSON.stringify(toSave(clean(rounds)))
     if (json === synced) return
-    try { await call('save_quiz', { p_quiz: quiz.id, p_rounds: JSON.parse(json) }); synced = json; drawStatus() } catch { quizT = setTimeout(syncQuiz, 5000) }
+    try { await call('save_quiz', { p_quiz: quiz.id, p_rounds: JSON.parse(json) }); synced = json; drawStatus() } catch { quizWait = true; quizT = setTimeout(syncQuiz, 5000) }
   }
   async function flush() {
     clearTimeout(saveT)
@@ -840,6 +845,7 @@ export async function presenterView(app, quiz, user) {
     if (a === 'undo' || a === 'redo') return undo(a === 'redo')
     if (a === 'gloff') return edit(() => { delete deck.gradeAfter })
     if (a === 'ready') return showReady()
+    if (a === 'facit') return facits.open()
     if (a === 'shut') return $('edlg').close()
     if (a === 'fix') return fix(b.dataset.v)
     if (a === 'help') { const k = b.dataset.v; if (help.has(k)) help.delete(k); else help.add(k); drawPanel(); return }
@@ -1321,6 +1327,9 @@ export async function presenterView(app, quiz, user) {
     onLink: (text, to) => { const v = parseVideoLink(text); if (!v) return false; if (toSlide(to)) addVideo({ embed: v }, 16 / 9, to.at); return true }
   })
   // En GIF blir en vanlig bild på slajden, men med länken till Klipy i stället för en egen fil
+  // Alla frågor och facit i en lista. När fönstret stängs ritas slajden och panelen om med det nya facit.
+  const facits = createFacitList({ dlg: $('fadlg'), slides: () => deck.slides, locked: started, snap, changed, onClose: () => drawAll(),
+    go: id => { const i = deck.slides.findIndex(x => x.id === id); if (i >= 0) goTo(i) } })
   const gifs = createGifs({ dlg: $('gifs'), onPick: (g, to) => { if (toSlide(to, 'Slajden finns inte kvar')) placeImage(g.url, g.ratio) } })
   // Trappan: gör de suddiga stegen av bilden. Slajden kan ha ändrats under tiden, så frågan letas upp igen efteråt.
   async function makeBlurs(sid) {
@@ -1471,7 +1480,7 @@ export async function presenterView(app, quiz, user) {
   // Urklippet sparas i webbläsaren, så det fungerar mellan slajdar och mellan quiz.
   // I datorns urklipp läggs en markör, så vi vet att det är vår text eller bild som ska klistras in.
   const MARK = 'quizappen-urklipp:'
-  const typing = () => editing || $('edlg').open || (library.isOpen || gifs.isOpen) || document.activeElement?.closest?.('input, textarea, select, [contenteditable]')
+  const typing = () => editing || $('edlg').open || (library.isOpen || gifs.isOpen || facits.isOpen) || document.activeElement?.closest?.('input, textarea, select, [contenteditable]')
   function copyItem(cut) {
     const its = picks(); if (!its.length) return null
     const c = its.map(x => { const k = structuredClone(x); delete k.bind; return k })
@@ -1944,7 +1953,7 @@ export async function presenterView(app, quiz, user) {
       if (c === 'z' || c === 'y') { e.preventDefault(); edUndo(c === 'y' || e.shiftKey) }
       return
     }
-    if ($('edlg').open || (library.isOpen || gifs.isOpen)) return
+    if ($('edlg').open || (library.isOpen || gifs.isOpen || facits.isOpen)) return
     if (e.key === 'Escape' && $('ctx')) { closeCtx(); return }
     if (e.key === 'Escape' && pop) { pop = null; drawTools(); return }
     if (e.target.closest('input, textarea, [contenteditable]')) return
@@ -2072,6 +2081,7 @@ export async function presenterView(app, quiz, user) {
       if (ae !== $('notes')) drawNotes()
       else if (wasTyped !== (slide()?.notes || '')) { setKeepingCaret(ae, slide()?.notes || ''); sizeNotes() }
     } else drawStatus()
+    facits.refresh()
   }
 
   // Hämta allt från databasen igen, t.ex. när nätet kommer tillbaka
@@ -2093,6 +2103,7 @@ export async function presenterView(app, quiz, user) {
       cur = ci >= 0 ? ci : clamp(cur, 0, Math.max(0, deck.slides.length - 1))
       pick(ci >= 0 ? selIds.map(id => deck.slides[cur].items.findIndex(it => it.id === id)).filter(i => i >= 0) : [])
       if (document.activeElement?.closest?.('#panel, #notes')) { drawThumbs(); drawStage(); drawTools(); drawStatus() } else drawAll()
+      facits.refresh()
     } catch {} finally { resyncing = false }
   }
 

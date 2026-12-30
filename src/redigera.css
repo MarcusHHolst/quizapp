@@ -263,3 +263,41 @@ body.pres .mcpic .mcoff{position:absolute;right:-7px;top:-7px;width:20px;min-hei
 .qpanel .altrow{padding-left:12px}
 .qpanel .altrow .mut{flex:none;font-size:14px}
 .qpanel .altadd{padding-left:12px}
+
+/* Frågor och facit: alla frågor i en lista (src/facitlist.js) */
+.fadlg{--fg:light-dark(#e3f4ec,#12301f);width:min(1080px,calc(100vw - 32px));height:calc(100dvh - 32px);padding:0;overflow:hidden;font-size:16px;line-height:1.4}
+.fadlg[open]{display:flex;flex-direction:column}
+.fatop{background:var(--red);color:#fff;display:flex;align-items:center;gap:4px 14px;padding:10px 10px 10px 20px;flex:none}.fatop h2{flex:1}#fastat{font-size:15px}
+body.pres .fadlg .fatop .ic:hover{background:#ffffff2b}
+.fatools{display:flex;flex-wrap:wrap;gap:8px;padding:12px 20px;border-bottom:1px solid var(--line);flex:none}
+.fadlg input{font-size:16px;min-height:44px;padding:8px 12px;border-radius:10px;border-width:1.5px}
+#fafind{flex:1 1 220px;width:auto}
+#fafilt{display:flex;gap:3px;background:var(--soft);border-radius:12px;padding:3px}
+#fafilt button{min-height:40px;padding:4px 14px;font-size:15px;background:none;color:inherit;border-radius:10px}#fafilt [aria-pressed=true]{background:var(--ink)!important;color:var(--bg)}
+.edlg .falock{margin:0;padding:10px 20px;background:light-dark(#fff3c9,#4a3a0c);flex:none}
+#falist{overflow:auto;overscroll-behavior:contain;padding:0 20px 80px;flex:1;outline:0}
+#falist h3{font-size:20px;margin:22px 0 8px}#falist ol{list-style:none;margin:0;padding:0}
+.faq{display:grid;grid-template-columns:34px minmax(0,5fr) minmax(0,7fr);gap:4px 14px;padding:14px 0;border-top:1px solid var(--line)}
+.faq.miss{background:light-dark(#fff3c9,#4a3a0c);margin-inline:-12px;padding-inline:12px;border-radius:10px;border-color:transparent}
+.fanr{font-weight:800;font-size:18px;padding-top:9px}
+.fat{padding-top:9px;font-weight:500;overflow-wrap:anywhere}.fat small{display:block;color:var(--mut);font-weight:400;font-size:14px}
+.faf+.faf{margin-top:12px}.faf>.mut{display:block;font-size:14px;margin-bottom:3px}
+.fadlg .famain{font-weight:700;border-color:var(--grn)}.miss .famain:placeholder-shown{border:2px dashed var(--rt)}
+.fachips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.faf .fachips{margin-top:6px}
+.fachip{display:inline-flex;align-items:center;min-height:44px;padding-left:12px;background:var(--fg);border-radius:10px}.fachip>span{overflow-wrap:anywhere}.fachip>span:last-child{padding-right:12px}
+.fachip button{width:42px;min-height:44px;padding:0;background:none;color:inherit;font-size:20px;font-weight:400;flex:none}
+.fadlg .faadd{min-height:44px;padding:6px 12px;background:none;color:var(--rt);font-weight:700;border-radius:10px}
+#fanew{width:220px;max-width:100%}
+.fadlg .faopt{min-height:44px;padding:6px 14px;background:none;color:inherit;border:1.5px solid var(--line);border-radius:10px;font-weight:500;display:inline-flex;align-items:center;gap:8px;text-align:left}
+.faopt img{height:36px;max-width:60px;object-fit:cover;border-radius:5px}
+.fadlg .faopt[aria-pressed=true]{background:var(--fg);border-color:var(--grn);font-weight:700}.fadlg .faopt:disabled{opacity:1}
+.fasee{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;min-height:42px}.fasee b{white-space:pre-line;overflow-wrap:anywhere}.fadlg .link{color:var(--rt)}
+.edlg .fanone{text-align:center;padding:40px 0}
+#fasay{position:absolute;left:50%;bottom:16px;translate:-50% 0;max-width:calc(100% - 32px);display:flex;align-items:center;gap:6px;background:var(--ink);color:var(--bg);border-radius:12px;padding:4px 6px 4px 16px;min-height:48px}#fasay[hidden]{display:none}
+.fadlg #fasay button{background:none;color:inherit;text-decoration:underline;min-height:40px;padding:4px 10px}
+@media(max-width:700px){
+  .fadlg{width:100vw;max-width:none;height:100dvh;max-height:none;border-radius:0;margin:0}
+  .fatop{flex-wrap:wrap;padding:calc(8px + env(safe-area-inset-top)) 8px 8px 16px}#fastat{order:3;width:100%}.fatools,.edlg .falock{padding-inline:16px}#falist{padding-inline:16px}
+  #fafilt{width:100%}#fafilt button{flex:1;padding-inline:4px}
+  .faq{grid-template-columns:30px minmax(0,1fr);gap:6px}.faa{grid-column:1/-1}.fat,.fanr{padding-top:0}
+}
