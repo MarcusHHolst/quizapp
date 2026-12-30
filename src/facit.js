@@ -2,7 +2,7 @@
 // Samma uträkning används i värdarnas rättning och i lagens mobiler, så att alla ser samma sak.
 import { esc } from './ui.js'
 import { pinBoardHTML } from './qcards.js'
-import { close, norm, lev, segMatch, brainMatch, brainBonus, fx, linesTxt, isSeg, isOrd, isSld, isPin, isBrain, isBuzz, isPair } from './grade.js'
+import { close, mainOf, norm, lev, segMatch, brainMatch, brainBonus, fx, linesTxt, isSeg, isOrd, isSld, isPin, isBrain, isBuzz, isPair } from './grade.js'
 
 import { isTrap, trapFull } from './trap.js'
 import { leftPic, leftText, rightPic, rightText } from './pair.js'
@@ -104,7 +104,7 @@ export function answerHTML(d, final, pts, saved, small) {
       body = ul(given.map((t, i) => part(at(i), t, { miss: graded && marks[i] === 0 })).join(''), 'wrap')
       if (miss.length) body += right('Det här hittade ni inte', miss.join(', '))
     } else {
-      body = ul(d.fields.map((f, i) => cell(at(i), list[i], { head: f, right: graded && marks[i] < 1 ? `Rätt: ${facit[i] || '–'}` : '' })).join(''))
+      body = ul(d.fields.map((f, i) => cell(at(i), list[i], { head: f, right: graded && marks[i] < 1 ? `Rätt: ${mainOf(facit[i]) || '–'}` : '' })).join(''))
     }
     return `<p class="rl">Ert svar</p>${body}${note}`
   }
@@ -121,7 +121,7 @@ export function answerHTML(d, final, pts, saved, small) {
 
   // Ett enda svar: flerval, sant/falskt, vanlig fritext, reglage, nål och snabbhet
   const text = shout ? '🗣️ Ropades ut' : blank ? 'Blankt' : isPin(d) ? '📍 Er nål' : d.kind === 'mc' ? optText(d, final) || final : d.layout ? linesTxt(d.layout, final) : filled(list).join(' · ')
-  const facitTxt = d.kind === 'mc' ? listTxt(d.facit) : d.layout ? (isBrain(d) ? facit.join(', ') : linesTxt(d.layout, facit)) : (d.fields || []).length > 1 ? d.fields.map((f, i) => `${f}: ${facit[i]}`).join('\n') : facit.join(' · ')
+  const facitTxt = d.kind === 'mc' ? listTxt(d.facit) : d.layout ? (isBrain(d) ? facit.join(', ') : linesTxt(d.layout, facit)) : (d.fields || []).length > 1 ? d.fields.map((f, i) => `${f}: ${mainOf(facit[i])}`).join('\n') : facit.map(mainOf).join(' · ')
   const pin = isPin(d) && !small ? pinBoardHTML(d.layout, facit, blank ? [] : [{ label: 'Ert svar', x: list[0], y: list[1], cls: one === 1 ? 'right' : one ? 'half' : one === 0 ? 'wrong' : '' }]) : ''
   return `${pin}<p class="rl">Ert svar</p>${ul(part(one, text, { blank: blank && !shout && one === 0, pic: d.kind === 'mc' && !blank ? thumb(d, final) : '' }))}${isPin(d) || !facitTxt || (shout && !facit[0]) ? '' : hasPics(d) ? `<p class="rl">Rätt svar</p>${chipsHTML(d, [d.facit].flat())}` : right(isOrd(d) ? 'Rätt ordning' : 'Rätt svar', facitTxt)}${
     isTrap(d) && !blank ? `<p class="fpnote">Ni låste på ledtråd ${Number(list[1]) || 1}, värd ${trapFull(d, final)} p.</p>` : ''}${

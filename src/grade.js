@@ -20,8 +20,36 @@ export function lev(a, b) {
   return p[b.length]
 }
 
+// Facit för ett fritextfält är en text, eller en lista när flera svar godkänns: ["Game of Thrones", "GOT"].
+// Det första är huvudsvaret, som visas på storbilden och i mobilerna. Alla ger samma poäng.
+export const altsOf = f => Array.isArray(f) ? f : [f]
+export const mainOf = f => altsOf(f)[0]
+// Så som värdarna ser det: "Game of Thrones (eller GOT)"
+export const facitAll = f => { const [m, ...a] = altsOf(f); return a.length ? `${m} (eller ${a.join(', ')})` : String(m ?? '') }
+// "X feat. Y", "X & Y", "Game of Thrones (GOT)": svar som är skrivna i samma ruta
+const JOINED = /\s*[,&/+()]\s*|\s+(?:feat\.?|ft\.?|featuring|och|and|med|with|x)\s+/i
+function closeAny(answer, list) {
+  const one = x => {
+    let hit = { ok: false, exact: false }
+    list.forEach((f, i) => {
+      const r = close(x, f)
+      // Korta extrasvar, som GOT, måste stämma helt. Annars skulle GOD också bli rätt.
+      if (r.ok && (r.exact || !i || norm(f).length > 3) && !hit.exact) hit = r
+    })
+    return hit
+  }
+  const whole = one(answer)
+  if (whole.ok) return whole
+  // Flera av svaren i samma ruta är också rätt, men då måste varje del stämma så att det inte går att gissa brett
+  const parts = String(answer || '').split(JOINED).filter(x => x && x.trim())
+  if (parts.length < 2) return whole
+  const all = parts.map(one)
+  return { ok: all.every(r => r.ok), exact: all.every(r => r.exact) }
+}
+
 // Ungefär ett stavfel per fem bokstäver räknas som rätt
 export function close(answer, facit) {
+  if (Array.isArray(facit)) return closeAny(answer, facit)
   const a = norm(answer), b = norm(facit)
   if (!a || !b) return { ok: false, exact: false }
   const d = lev(a, b)

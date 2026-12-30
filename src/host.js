@@ -2,7 +2,7 @@
 import QRCode from 'qrcode'
 import { sb } from './supabase.js'
 import { esc, nice, toast, call } from './ui.js'
-import { suggest, fx, show, close, linesTxt, norm, lev, segMatch, isSeg, isOrd, isSld, isPin, isBrain, isBuzz, isPair, maxPoints, sldFmt } from './grade.js'
+import { suggest, altsOf, mainOf, facitAll, fx, show, close, linesTxt, norm, lev, segMatch, isSeg, isOrd, isSld, isPin, isBrain, isBuzz, isPair, maxPoints, sldFmt } from './grade.js'
 import { pairPics, pairFacitHTML, leftPic, leftText, rightPic, rightText } from './pair.js'
 import { isMulti, hasPics, chipsHTML, listTxt } from './mc.js'
 import { fullPoints, hasParts, isAllOrd, marksOf, marksPoints, nextMark, markCls, markSign, markWord, brainMissing } from './facit.js'
@@ -698,7 +698,7 @@ async function hostView(app, quizCode, user, device = null) {
     if (/Stavfel/.test(s.note)) return 'Troligt stavfel'
     const near = isSeg(q) ? segMatch(q, f, facit).some((row, r) => row.cells.some((c, j) => !c.ok && like(f[r * row.cells.length + j], facit[row.to * row.cells.length + j])))
       : isBrain(q) ? (s.list || []).some((x, i) => s.brain.of[i] < 0 && facit.some((y, j) => s.brain.hits[j] < 0 && like(x, y)))
-      : q.fields.some((_, k) => like(f[k], facit[k]) && !close(f[k], facit[k]).ok)
+      : q.fields.some((_, k) => altsOf(facit[k]).some(x => like(f[k], x)) && !close(f[k], facit[k]).ok)
     return near ? 'Liknar facit, men räknas inte som rätt' : null
   }
 
@@ -708,7 +708,7 @@ async function hostView(app, quizCode, user, device = null) {
     const mx = isBrain(q) || isMulti(q) || isTrap(q) ? maxPoints(q, facit) : q.kind === 'text' && !isPin(q) ? q.fields.length : 1, steps = []
     for (let x = 0; x <= mx; x += 0.5) steps.push(x)   // en knapp per halvpoäng, bara vid högst 2 poäng. Fler tar all bredd från lagets svar, så då visas −½ och +½
     const nf = noFacit(q), locked = done(q) && !unlocked[q.id], big = layoutNow() !== 'desk'   // big = platta eller mobil: större knappar
-    const facitTxt = facit == null ? '?' : q.kind === 'mc' ? listTxt(facit) : isPin(q) ? `punkten på bilden (gröna ringen ${fx2(facit[2])} %, gula ${fx2(facit[3])} % av bredden)` : isSld(q) ? `${sldFmt(q.layout, facit[0])} (±${sldFmt(q.layout, facit[1], true)} hel poäng, ±${sldFmt(q.layout, facit[2], true)} halv)` : q.layout ? linesTxt(q.layout, facit, big ? '\n' : '  ') : facit.join(' · ')
+    const facitTxt = facit == null ? '?' : q.kind === 'mc' ? listTxt(facit) : isPin(q) ? `punkten på bilden (gröna ringen ${fx2(facit[2])} %, gula ${fx2(facit[3])} % av bredden)` : isSld(q) ? `${sldFmt(q.layout, facit[0])} (±${sldFmt(q.layout, facit[1], true)} hel poäng, ±${sldFmt(q.layout, facit[2], true)} halv)` : q.layout ? linesTxt(q.layout, facit, big ? '\n' : '  ') : facit.map(facitAll).join(' · ')
     const why = S.teams.map(t => doubt(q, t, facit)), pick = (rows, on) => rows.filter((_, i) => !!why[i] === on)
     const groups = rows => { const a = pick(rows, true), b = pick(rows, false)
       return `${a.length ? `<h3 class="gh">Behöver dina ögon</h3>${a.map((x, i) => x.replace('class="gr', `data-why="${why.filter(Boolean)[i]}" class="gr hot`)).join('')}` : ''}
@@ -787,7 +787,7 @@ async function hostView(app, quizCode, user, device = null) {
   function partGrade(q, t, g, facit, locked) {
     if (isPair(q)) return `<div class="bchips">${marks(q, g, facit).map((m, k) => { const v = g.final[k]
       return partBtn(q, t, k, m, `${q.fields[k]}: ${v || 'ingen linje'}`, facit?.[k], false, locked, `${leftPic(q, k)}${esc(leftText(q, k))} – ${v ? rightPic(q, v) + esc(rightText(q, v)) : 'ingen linje'}`) }).join('')}</div>${locked ? '' : PART_HINT}`
-    return `<div class="bchips">${marks(q, g, facit).map((m, k) => partBtn(q, t, k, m, isOrd(q) ? `${k + 1}. ${g.final[k] || '–'}` : `${q.fields[k]}: ${g.final[k] || '–'}`, facit?.[k], false, locked)).join('')}</div>${locked ? '' : PART_HINT}`
+    return `<div class="bchips">${marks(q, g, facit).map((m, k) => partBtn(q, t, k, m, isOrd(q) ? `${k + 1}. ${g.final[k] || '–'}` : `${q.fields[k]}: ${g.final[k] || '–'}`, facitAll(facit?.[k]), false, locked)).join('')}</div>${locked ? '' : PART_HINT}`
   }
 
   // Kasta in: lagets förslag som brickor. När alla rätt i facit är tagna läggs jackpot-bonusen till av sig själv.
@@ -1011,7 +1011,7 @@ async function hostView(app, quizCode, user, device = null) {
     return text('Värdarna rättar', 'Snart avslöjas svaren')
   }
   const ranked = () => [...S.teams].sort((a, b) => total(b) - total(a))
-  const facitText = (q, facit, sep) => facit == null ? '' : q.kind === 'mc' ? listTxt(facit) : isPin(q) ? 'Punkten på bilden' : isSld(q) ? sldFmt(q.layout, facit[0]) : q.layout ? linesTxt(q.layout, facit, sep) : facit.join(sep)
+  const facitText = (q, facit, sep) => facit == null ? '' : q.kind === 'mc' ? listTxt(facit) : isPin(q) ? 'Punkten på bilden' : isSld(q) ? sldFmt(q.layout, facit[0]) : q.layout ? linesTxt(q.layout, facit, sep) : facit.map(mainOf).join(sep)
 
   // ---------- Den gula knappen ----------
   const typeName = q => q.bet ? 'Satsa' : q.live ? 'Livefråga' : isBuzz(q) ? 'Snabbhetsfråga' : isTrap(q) ? 'Trappan' : isBrain(q) ? 'Kasta in' : isSeg(q) ? 'Segment' : isOrd(q) ? 'Ordning' : isPair(q) ? 'Para ihop' : isSld(q) ? 'Reglage' : isPin(q) ? 'Fäst svar' : q.kind === 'mc' ? 'Flerval' : 'Skriv svaret'

@@ -3,7 +3,7 @@
 import QRCode from 'qrcode'
 import { sb } from './supabase.js'
 import { esc } from './ui.js'
-import { fx, lines, sldFmt, brainMatch, brainBonus } from './grade.js'
+import { fx, mainOf, lines, sldFmt, brainMatch, brainBonus } from './grade.js'
 import { pinBoardHTML } from './qcards.js'
 import { fullPoints, marksOf } from './facit.js'
 import { betReveal, fetchBets, isBetting } from './bet.js'
@@ -205,7 +205,7 @@ export async function bigScreen(app, quizCode) {
     if (d.mode === 'grading') return `<div class="bl"><div><h1>Värdarna rättar</h1><p class="sub">Snart avslöjas svaren</p></div></div>`
     if (d.mode === 'reveal') {
       if (d.bet?.shown) return betReveal(d, { title: qtitle(d), full: fullPoints(d), fx, name: r => tf(r.team) + esc(r.team),
-        facit: d.layout?.mc && hasPics(d) ? chipsHTML(d, [d.facit].flat()) : `<div class="facit">${esc(d.kind === 'mc' ? listTxt(d.facit) : (d.facit || []).join(' · '))}</div>`,
+        facit: d.layout?.mc && hasPics(d) ? chipsHTML(d, [d.facit].flat()) : `<div class="facit">${esc(d.kind === 'mc' ? listTxt(d.facit) : (d.facit || []).map(mainOf).join(' · '))}</div>`,
         answer: r => { const a = [r.final ?? []].flat().filter(x => String(x).trim()); return !a.length ? 'Blankt' : esc(d.kind === 'mc' ? a.map(o => optText(d, o) || autoName(d.options.indexOf(o))).join(', ') : a.join(' · ')) } })
       // Flerval med bilder eller flera rätta: alla alternativ på rad, de rätta tänds och flaggorna visar vilka lag som valde vad
       if (d.layout?.mc && d.options) {
@@ -296,7 +296,7 @@ export async function bigScreen(app, quizCode) {
           ${d.rows.map((r, i) => { const p = pts(r)
             return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${tf(r.team)}${esc(r.team)}</b><span>${r.final == null || !r.final.some(Boolean) ? 'Blankt' : p == null ? '' : `${fx(p)} av ${max} ${d.layout.order ? 'på rätt plats' : 'rätt'}`}</span><b>${p == null ? '' : (p >= max ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}`
       }
-      const facit = d.kind === 'mc' ? d.facit : (d.facit || []).join(' · ')
+      const facit = d.kind === 'mc' ? d.facit : (d.facit || []).map(mainOf).join(' · ')
       const ans = f => f == null ? 'Blankt' : d.kind === 'mc' ? f : f.filter(Boolean).join(' · ') || 'Blankt'
       const cls = p => p == null ? '' : p >= max ? 'right' : p > 0 ? 'half' : 'wrong'
       return `<p class="sub">${esc(qtitle(d))}</p>${facit ? `<div class="facit">${esc(facit)}</div>` : ''}

@@ -26,7 +26,7 @@ create table questions (
   label text not null,
   fields text[] not null default '{}',      -- fritext: t.ex. {Låt,Artist}
   options text[] not null default '{}',     -- flerval: alternativen
-  facit jsonb not null,                     -- fritext: ["Dancing Queen","ABBA"], flerval: "2012"
+  facit jsonb not null,                     -- fritext: ["Dancing Queen","ABBA"], flerval: "2012". Flera godkända svar i ett fält: ["Dancing Queen",["ABBA","Agnetha"]]
   unique (round_id, position)
 );
 
