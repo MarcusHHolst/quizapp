@@ -263,6 +263,9 @@ body.pres .mcpic .mcoff{position:absolute;right:-7px;top:-7px;width:20px;min-hei
 .qpanel .altrow{padding-left:12px}
 .qpanel .altrow .mut{flex:none;font-size:14px}
 .qpanel .altadd{padding-left:12px}
+.segtab td{vertical-align:top}.segtab td:first-child{padding-top:10px}
+.segtab .altrow{padding:3px 0 0;margin:0;gap:2px}.segtab .altrow{flex-wrap:wrap;justify-content:flex-end}.segtab .altrow input{flex:1 1 60px;min-width:60px}
+.segtab .altadd{display:block;width:100%;min-height:26px;padding:0;font-size:17px;line-height:1;text-align:center}
 
 /* Frågor och facit: alla frågor i en lista (src/facitlist.js) */
 .fadlg{--fg:light-dark(#e3f4ec,#12301f);width:min(1080px,calc(100vw - 32px));height:calc(100dvh - 32px);padding:0;overflow:hidden;font-size:16px;line-height:1.4}
@@ -282,6 +285,9 @@ body.pres .fadlg .fatop .ic:hover{background:#ffffff2b}
 .fanr{font-weight:800;font-size:18px;padding-top:9px}
 .fat{padding-top:9px;font-weight:500;overflow-wrap:anywhere}.fat small{display:block;color:var(--mut);font-weight:400;font-size:14px}
 .faf+.faf{margin-top:12px}.faf>.mut{display:block;font-size:14px;margin-bottom:3px}
+/* Segment: en rad per rad och en kolumn per kolumn. På mobilen hamnar många kolumner under varandra. */
+.faseg>div{display:grid;grid-template-columns:22px repeat(var(--n),minmax(0,1fr));gap:4px 10px;margin-bottom:8px}.faseg .faf{margin:0}.faseg .famain{width:100%;box-sizing:border-box}.faseg>div>.mut{padding-top:10px;font-size:14px}.faseg>.fah>.mut{padding:0}
+.faseg .faadd{min-width:44px;font-size:20px;padding:0}
 .fadlg .famain{font-weight:700;border-color:var(--grn)}.miss .famain:placeholder-shown{border:2px dashed var(--rt)}
 .fachips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.faf .fachips{margin-top:6px}
 .fachip{display:inline-flex;align-items:center;min-height:44px;padding-left:12px;background:var(--fg);border-radius:10px}.fachip>span{overflow-wrap:anywhere}.fachip>span:last-child{padding-right:12px}
@@ -300,4 +306,5 @@ body.pres .fadlg .fatop .ic:hover{background:#ffffff2b}
   .fatop{flex-wrap:wrap;padding:calc(8px + env(safe-area-inset-top)) 8px 8px 16px}#fastat{order:3;width:100%}.fatools,.edlg .falock{padding-inline:16px}#falist{padding-inline:16px}
   #fafilt{width:100%}#fafilt button{flex:1;padding-inline:4px}
   .faq{grid-template-columns:30px minmax(0,1fr);gap:6px}.faa{grid-column:1/-1}.fat,.fanr{padding-top:0}
+  .faseg.many>div{grid-template-columns:22px minmax(0,1fr)}.faseg.many .faf{grid-column:2}.faseg.many .faf::before{content:attr(data-c);display:block;font-size:14px;color:var(--mut)}.faseg.many>.fah{display:none}
 }

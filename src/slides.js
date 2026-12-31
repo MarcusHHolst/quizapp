@@ -207,8 +207,27 @@ export function segFix(q) {
   q.cols = (q.cols || ['Svar']).slice(0, SEG_MAX_COLS); if (!q.cols.length) q.cols = ['Svar']
   q.rows = Math.max(1, Math.min(SEG_MAX_ROWS, Math.round(Number(q.rows) || 1)))
   q.facit = Array.from({ length: q.rows }, (_, r) => q.cols.map((_, j) => String(q.facit?.[r]?.[j] ?? '')))
+  if (q.alts) { q.alts = q.facit.map((row, r) => row.map((_, j) => q.alts[r]?.[j] || [])); tidyAlts(q) }
   return q
 }
+// Fler godkända svar ("+ Godkänn också"): q.alts[k] är listan för fält k. Snabbhet och Trappan har bara fält 0.
+// Segment har q.alts[rad][kolumn], så att listorna följer med när rader och kolumner ändras. Där är k rutans nummer, rad för rad.
+export const altList = (q, k) => (q.kind === 'seg' ? q.alts?.[Math.floor(k / q.cols.length)]?.[k % q.cols.length] : q.alts?.[k]) || []
+export function altAdd(q, k, v) {
+  const copy = a => [...(a || [])]
+  q.alts = q.kind === 'seg' ? q.facit.map((row, r) => row.map((_, j) => copy(q.alts?.[r]?.[j])))
+    : Array.from({ length: q.fields.length || 1 }, (_, i) => copy(q.alts?.[i]))
+  altList(q, k).push(v)
+}
+export function altDel(q, k, i) { altList(q, k).splice(i, 1); tidyAlts(q) }
+function tidyAlts(q) { if (!q.alts.flat(q.kind === 'seg' ? 2 : 1).length) delete q.alts }
+// Facit för ett fält i quizet: huvudsvaret, eller [huvudsvaret, ...de andra]. Tomma rutor och dubbletter följer inte med.
+function withAlts(f, list) {
+  if (!String(f).trim()) return f
+  const seen = new Set([norm(f) || String(f).trim()]), more = list.map(x => String(x).trim()).filter(x => x && !seen.has(norm(x) || x) && seen.add(norm(x) || x))
+  return more.length ? [f, ...more] : f
+}
+const altsFrom = facit => facit.some(Array.isArray) ? { alts: facit.map(f => altsOf(f).slice(1)) } : {}
 // En fråga i presentationen -> som den sparas i quizet (och som lagen ser den)
 // Satsa är ett tillägg på fritext och flerval: { cat, max }
 export function deckToQuiz(q) {
@@ -218,7 +237,7 @@ export function deckToQuiz(q) {
 function plainToQuiz(q) {
   if (q.kind === 'seg') {
     segFix(q)
-    return { kind: 'text', label: q.label, options: [], facit: q.facit.flat(),
+    return { kind: 'text', label: q.label, options: [], facit: q.facit.flat().map((f, k) => withAlts(f, altList(q, k))),
       fields: q.facit.flatMap((_, r) => q.cols.map(c => `${r + 1}. ${c}`)), layout: { cols: [...q.cols], rows: q.rows, any: !!q.any } }
   }
   if (q.kind === 'pin') {
@@ -241,10 +260,14 @@ function plainToQuiz(q) {
   if (q.kind === 'buzz') {
     // Snabbhetsfråga: ett svarsfält (används bara i Skriv först). Facit är en lapp till värdarna i Ropa ut.
     const p = Number(String(q.pts ?? '').replace(',', '.'))
-    return { kind: 'text', label: q.label, fields: ['Svar'], options: [], facit: [String(q.answer || '').trim()],
+    return { kind: 'text', label: q.label, fields: ['Svar'], options: [], facit: [withAlts(String(q.answer || '').trim(), altList(q, 0))],
       layout: { buzz: { mode: q.mode === 'write' ? 'write' : 'shout', pts: String(q.pts ?? '').trim() !== '' && Number.isFinite(p) ? p : 1 } } }
   }
-  if (q.kind === 'trap') return trapToQuiz(q)
+  if (q.kind === 'trap') {
+    // Extrasvaren hör till svaret, facit[0]. Resten av facit är ledtrådarna, som lagen får se.
+    const z = trapToQuiz(q); z.facit[0] = withAlts(z.facit[0], altList(q, 0))
+    return z
+  }
   if (q.kind === 'live') {
     // Livefråga: rubriken är det enda lagen ser tills värdarna skickar frågan under kvällen
     const b = Number(String(q.bonus ?? '').trim().replace(',', '.'))
@@ -257,10 +280,7 @@ function plainToQuiz(q) {
   if (q.kind === 'pair') return pairToQuiz(q, shuffled)
   if (q.kind === 'tf') return { kind: 'mc', label: q.label, fields: [], facit: q.facit || '', options: [...TF] }
   if (q.kind === 'mc') return mcToQuiz(q)
-  // Fler godkända svar: q.alts[k] är listan för fält k. I quizet blir facit för fältet då [huvudsvaret, ...de andra].
-  return { kind: 'text', label: q.label, fields: [...q.fields], options: [], facit: q.facit.map((f, k) => {
-    const seen = new Set([norm(f)]), more = (q.alts?.[k] || []).map(x => String(x).trim()).filter(x => x && !seen.has(norm(x) || x) && seen.add(norm(x) || x))
-    return more.length ? [f, ...more] : f }) }
+  return { kind: 'text', label: q.label, fields: [...q.fields], options: [], facit: q.facit.map((f, k) => withAlts(f, altList(q, k))) }
 }
 // Blanda sakerna likadant varje gång (samma saker ger samma ordning), och aldrig i rätt ordning
 function shuffled(items) {
@@ -393,14 +413,15 @@ export function slidesFromQuiz(rounds) {
         : q.layout?.slider ? { kind: 'sld', label, fields: [], options: [], facit: '', ...q.layout.slider, answer: q.facit[0], green: q.facit[1], yellow: q.facit[2] }
         : q.layout?.order ? { kind: 'ord', label, fields: [], options: [], facit: '', items: [...q.facit], all: !!q.layout.all }
         : q.layout?.pair ? pairFromQuiz(q, label)
-        : q.layout?.buzz ? { kind: 'buzz', label, fields: [], options: [], facit: '', answer: q.facit[0] || '', mode: q.layout.buzz.mode, pts: q.layout.buzz.pts ?? 1 }
-        : isTrap(q) ? trapFromQuiz(q, label)
+        : q.layout?.buzz ? { kind: 'buzz', label, fields: [], options: [], facit: '', answer: mainOf(q.facit[0]) || '', mode: q.layout.buzz.mode, pts: q.layout.buzz.pts ?? 1, ...altsFrom(q.facit) }
+        : isTrap(q) ? { ...trapFromQuiz({ ...q, facit: [mainOf(q.facit[0]), ...q.facit.slice(1)] }, label), ...altsFrom(q.facit.slice(0, 1)) }
         : q.layout?.brain ? { kind: 'brain', label, fields: [], options: [], facit: '', items: [...q.facit], max: q.layout.brain.max ?? '', bonus: q.layout.brain.bonus ?? 0 }
         : q.kind === 'mc' && deckQ(q) === 'mc' ? mcFromQuiz(q, label)
         : q.layout ? segFix({ kind: 'seg', label, fields: [], options: [], cols: [...q.layout.cols], rows: q.layout.rows, any: !!q.layout.any,
-            facit: Array.from({ length: q.layout.rows }, (_, r) => q.facit.slice(r * nc, r * nc + nc)) })
+            facit: Array.from({ length: q.layout.rows }, (_, r) => q.facit.slice(r * nc, r * nc + nc).map(mainOf)),
+            alts: Array.from({ length: q.layout.rows }, (_, r) => q.facit.slice(r * nc, r * nc + nc).map(f => altsOf(f).slice(1))) })
         : q.kind === 'mc' ? { kind: deckQ(q), label, fields: [], facit: q.facit, options: [...q.options] }
-        : { kind: 'text', label, fields: [...q.fields], facit: q.facit.map(mainOf), options: [], ...(q.facit.some(Array.isArray) ? { alts: q.facit.map(f => altsOf(f).slice(1)) } : {}) }
+        : { kind: 'text', label, fields: [...q.fields], facit: q.facit.map(mainOf), options: [], ...altsFrom(q.facit) }
       if (q.bet && canBet(s.q.kind)) s.q.bet = { cat: q.bet.cat, max: q.bet.max }
       if (solo && out.some(x => x.kind === 'round')) s.solo = true
       setKind(s, 'question'); out.push(s)

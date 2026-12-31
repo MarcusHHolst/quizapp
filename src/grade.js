@@ -181,7 +181,7 @@ export function show(q, final) {
 
 // Segment: en textrad per rad i rutnätet, t.ex. "ABBA – Waterloo"
 export const segLines = (layout, vals) => Array.from({ length: layout.rows }, (_, r) =>
-  layout.cols.map((_, j) => vals?.[r * layout.cols.length + j] || '–').join(' – '))
+  layout.cols.map((_, j) => mainOf(vals?.[r * layout.cols.length + j]) || '–').join(' – '))
 
 // Frågor med rutnät (segment) eller sortering (ordning). Båda sparas som fritext med layout.
 export const isSeg = q => !!q?.layout?.cols
@@ -201,6 +201,6 @@ export function pinDist(layout, vals, facit) {
 export const sldFmt = (layout, v, noUnit) => v == null || v === '' || !Number.isFinite(Number(v)) ? '–'
   : String(Math.round(Number(v) * 1e6) / 1e6).replace('.', ',') + (!noUnit && layout?.slider?.unit ? ' ' + layout.slider.unit : '')
 // En textrad per rad (segment) eller per sak i ordningen
-export const lines = (layout, vals) => layout?.pair ? layout.pair.left.map((l, i) => `${l} → ${vals?.[i] || '–'}`) : layout?.buzz || layout?.trap ? [String(vals?.[0] || '').trim() || '–'] : layout?.brain ? (vals || []).filter(v => String(v).trim()) : layout?.pin ? [vals?.length ? '📍 Nål på bilden' : '–'] : layout?.slider ? [sldFmt(layout, vals?.[0])] : layout?.order ? (vals || []).map(v => v || '–') : segLines(layout, vals)
+export const lines = (layout, vals) => layout?.pair ? layout.pair.left.map((l, i) => `${l} → ${vals?.[i] || '–'}`) : layout?.buzz || layout?.trap ? [String(mainOf(vals?.[0]) || '').trim() || '–'] : layout?.brain ? (vals || []).filter(v => String(v).trim()) : layout?.pin ? [vals?.length ? '📍 Nål på bilden' : '–'] : layout?.slider ? [sldFmt(layout, vals?.[0])] : layout?.order ? (vals || []).map(v => v || '–') : segLines(layout, vals)
 // Samma som text: numrerade rader, men reglagets tal utan nummer
 export const linesTxt = (layout, vals, sep = '\n') => layout?.buzz || layout?.trap ? lines(layout, vals)[0] : layout?.pin ? lines(layout, vals)[0] : layout?.slider ? sldFmt(layout, vals?.[0]) : lines(layout, vals).map((l, i) => `${i + 1}. ${l}`).join(sep)

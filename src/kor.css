@@ -90,6 +90,8 @@ body.kor .lvask{background:var(--bg)}body.kor .lvask button{flex:1 1 auto;paddin
 body.kor .lvopts [data-lright]{flex:none;width:46px;min-height:46px;padding:0;background:var(--card);color:var(--mut);font-weight:800}
 body.kor .lvopts [aria-pressed=true],body.kor .lvright [aria-pressed=true]{background:#17744b;color:#fff}
 .livepanel .link:empty{display:none}
+.lvalt{display:flex;gap:6px;align-items:end;max-width:480px}.lvalt input{flex:1;min-width:0}
+body.kor .lvalt button{flex:none;width:46px;min-height:46px;padding:0;background:var(--card);color:var(--mut);font-size:20px}
 .lvfacit{margin:8px 0}.lvfacit.todo{background:var(--soft);border-radius:12px;padding:12px}.lvfacit input{max-width:480px}
 .lvright{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}body.kor .lvright button{background:var(--card);color:var(--ink)}
 

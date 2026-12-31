@@ -86,7 +86,7 @@ export function answerHTML(d, final, pts, saved, small) {
         // Med valfri ordning går det bara att säga vad som var rätt om någon ruta på raden stämmer
         const known = !any || cols.some((_, j) => marks[r * nc + j] > 0)
         return `<div class="fsrow"><span class="fpn">${r + 1}</span>${ul(cols.map((c, j) => { const k = r * nc + j
-          return cell(at(k), list[k], { right: graded && marks[k] < 1 && known ? `Rätt: ${facit[row.to * nc + j] || '–'}` : '' }) }).join(''))}</div>` }).join('')}</div>`
+          return cell(at(k), list[k], { right: graded && marks[k] < 1 && known ? `Rätt: ${mainOf(facit[row.to * nc + j]) || '–'}` : '' }) }).join(''))}</div>` }).join('')}</div>`
       if (any && marks.some(m => m < 1)) body += right('Rätt svar', linesTxt(d.layout, facit))
     } else if (isOrd(d)) {
       body = ul(list.map((t, i) => { const p = facit.findIndex(f => norm(f) === norm(t)) + 1
