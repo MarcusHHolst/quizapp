@@ -11,7 +11,11 @@ const has = v => !!String(v ?? '').trim()
 export const liveOptions = d => Array.from({ length: OPTS }, (_, i) => String(d?.['o' + i] ?? '').trim()).filter(Boolean)
 export const liveAsk = d => ['mc', 'none'].includes(d?.ask) ? d.ask : 'text'
 // Facit i utkastet, eller tomt om det inte är ifyllt än
-export const liveFacit = d => liveAsk(d) === 'mc' ? String(d?.['o' + d?.right] ?? '').trim() : String(d?.facit ?? '').trim()
+export const liveFacit = d => liveAsk(d) === 'mc' ? String(d?.['o' + d?.right] ?? '').trim() : liveFacits(d)[0] || ''
+// Fler godkända svar ("+ Godkänn också") ligger i egna fält, a0–a9, så att två värdar kan lägga till var sitt samtidigt
+const ALTS = Array.from({ length: 10 }, (_, i) => 'a' + i)
+// Alla godkända svar på en Skriv svar-fråga, huvudsvaret först
+export const liveFacits = d => ['facit', ...ALTS].map(k => String(d?.[k] ?? '').trim()).filter(Boolean)
 
 // Vad som saknas innan frågan går att skicka, eller null om den är klar
 export function liveMissing(d) {
@@ -28,6 +32,7 @@ export function livePanel({ onChange, onSaved }) {
   const mine = {}     // fråga -> { fält: värde } som är ändrat här men inte bekräftat av databasen än
   const kept = {}     // nyss sparat: gäller tills en hämtning som började efteråt har kommit fram
   const fails = {}
+  const opened = {}   // fråga -> extrasvar som är framme här fast de är tomma
   let timer = null, chain = Promise.resolve()
   const dirty = id => mine[id] && Object.keys(mine[id]).length > 0
 
@@ -57,6 +62,30 @@ export function livePanel({ onChange, onSaved }) {
   }
   function set(k, v) { if (q) { D[k] = v; edit(q.id, k, v); status() } }
 
+  // Extrasvaren som syns: de som är ifyllda och de som just har öppnats
+  const alts = (id, d) => ALTS.filter(k => has(d[k]) || opened[id]?.has(k))
+  function altAdd(id, d) {
+    const used = alts(id, d), free = ALTS.filter(k => !used.includes(k)); if (!free.length) return null
+    // Efter de andra, och en av de närmaste platserna på måfå, så att två värdar som trycker samtidigt sällan får samma ruta
+    const after = free.filter(k => !used.length || k > used.at(-1)), pick = (after.length ? after : free).slice(0, 3)
+    const k = pick[Math.floor(Math.random() * pick.length)]
+    ;(opened[id] ??= new Set()).add(k); return k
+  }
+  function altDel(id, k) { opened[id]?.delete(k); edit(id, k, '') }
+  // Raderna läggs till och tas bort en och en, så att den som skriver i en annan ruta inte störs
+  function drawAlts() {
+    const box = panel.querySelector('.lvalts'); if (!box) return
+    const want = alts(q.id, D)
+    for (const el of [...box.children]) if (!want.includes(el.dataset.k) && !el.contains(document.activeElement)) el.remove()
+    want.forEach(k => {
+      if (box.querySelector(`[data-k=${k}]`)) return
+      const el = document.createElement('div'); el.className = 'lvalt'; el.dataset.k = k
+      el.innerHTML = `<input data-l="${k}" maxlength="200" autocomplete="off" placeholder="Också rätt" aria-label="Också rätt svar"><button data-laltdel="${k}" aria-label="Ta bort svaret">×</button>`
+      box.insertBefore(el, [...box.children].find(x => x.dataset.k > k) || null)
+    })
+    panel.querySelector('[data-laltadd]').hidden = want.length >= ALTS.length
+  }
+
   function status() {
     const el = panel.querySelector('.lvstat'); if (!el || !q) return
     const miss = liveMissing(D), save = fails[q.id] ? 'Kunde inte spara, försöker igen…' : dirty(q.id) ? 'Sparar…' : ''
@@ -73,7 +102,7 @@ export function livePanel({ onChange, onSaved }) {
         `<button data-lask="${v}" aria-pressed="${ask === v}" ${dis}>${l}</button>`).join('')}</div>
       ${ask === 'none' ? '<p class="mut small">Ingen fråga den här gången. Dela ut poängen och stäng när ni är klara.</p>' : `
       <label>Frågan<textarea data-l="label" rows="3" maxlength="300" placeholder="Vad hette låten de sjöng?"></textarea></label>
-      ${ask === 'text' ? '<label>Rätt svar <small>(kan fyllas i senare)</small><input data-l="facit" maxlength="200" autocomplete="off"></label>'
+      ${ask === 'text' ? '<label>Rätt svar <small>(kan fyllas i senare)</small><input data-l="facit" maxlength="200" autocomplete="off"></label><div class="lvalts"></div><button class="link" data-laltadd>+ Godkänn också</button>'
         : `<div class="lvopts"><p>Alternativ <small>(tryck på bocken vid det rätta)</small></p>${Array.from({ length: shown }, (_, i) => `<div><input data-l="o${i}" maxlength="100" autocomplete="off" aria-label="Alternativ ${'ABCDEF'[i]}" placeholder="${'ABCDEF'[i]}" ${dis}><button data-lright="${i}" aria-label="Alternativ ${'ABCDEF'[i]} är rätt">✓</button></div>`).join('')}
           ${shown < OPTS && !sent ? '<button class="link" data-lmore>+ Ett alternativ till</button>' : ''}</div>`}
       <p class="mut small lvstat" aria-live="polite"></p>
@@ -82,6 +111,7 @@ export function livePanel({ onChange, onSaved }) {
   }
   // Lägg in värdena. Fältet som någon skriver i just nu rörs inte.
   function fill(all) {
+    drawAlts()
     panel.querySelectorAll('[data-l]').forEach(el => { const v = String(D[el.dataset.l] ?? ''); if (el.value !== v && (all || el !== document.activeElement)) el.value = v })
     panel.querySelectorAll('[data-lright]').forEach(b => b.setAttribute('aria-pressed', String(D.right) === b.dataset.lright && has(D['o' + b.dataset.lright])))
     status()
@@ -93,6 +123,8 @@ export function livePanel({ onChange, onSaved }) {
     const b = e.target.closest('button'); if (!b || b.disabled) return
     if (b.dataset.lask) { set('ask', b.dataset.lask); built = ''; draw() }
     if (b.dataset.lright) { if (has(D['o' + b.dataset.lright])) { set('right', b.dataset.lright); fill() } else panel.querySelector(`[data-l=o${b.dataset.lright}]`).focus() }
+    if ('laltadd' in b.dataset) { const k = altAdd(q.id, D); fill(); panel.querySelector(`[data-l=${k}]`)?.focus() }
+    if (b.dataset.laltdel) { b.closest('.lvalt').remove(); D[b.dataset.laltdel] = ''; altDel(q.id, b.dataset.laltdel); fill() }
     if ('lmore' in b.dataset) { shown++; built = ''; draw(); panel.querySelector(`[data-l=o${shown - 1}]`)?.focus() }
   })
 
@@ -104,7 +136,7 @@ export function livePanel({ onChange, onSaved }) {
   const html = (sel, h) => { const el = panel.querySelector(sel); if (el && el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h } }
 
   return {
-    panel, flush, draft, edit, dirty,   // draft: utkastet som det ser ut här, med det som inte hunnit sparas
+    panel, flush, draft, edit, dirty, alts, altAdd, altDel,   // draft: utkastet som det ser ut här, med det som inte hunnit sparas
     loaded(started) { for (const id in kept) for (const k in kept[id]) if (kept[id][k].at < started) delete kept[id][k] },
     // Gå till det som ska skrivas härnäst. Anropas direkt i trycket, annars fäller mobilen inte upp tangentbordet.
     focus() {
@@ -112,7 +144,7 @@ export function livePanel({ onChange, onSaved }) {
       const el = empty.find(el => !has(el.value)) || empty[0]; if (!el) return
       el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'center' })
     },
-    clear() { clearTimeout(timer); timer = null; for (const x of [mine, kept, fails]) for (const id in x) delete x[id]; built = '' },
+    clear() { clearTimeout(timer); timer = null; for (const x of [mine, kept, fails, opened]) for (const id in x) delete x[id]; built = '' },
     // o: { question, data, up, teams, given, open, armed, title }
     update(o) {
       if (o.question.id !== q?.id) { shown = 4; built = ''; if (timer) flush() }

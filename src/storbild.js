@@ -269,7 +269,7 @@ export async function bigScreen(app, quizCode) {
         const pos = r => queue.findIndex(x => x.team_id === r.team_id)
         const rows = [...d.rows].sort((a, b) => (pos(a) < 0 ? 99 : pos(a)) - (pos(b) < 0 ? 99 : pos(b)))
         const pts = r => r.points == null ? null : Number(r.points), cls = p => p == null ? '' : p >= (Number(d.layout.buzz.pts) || 1) ? 'right' : p > 0 ? 'half' : 'wrong'
-        return `<p class="sub">${esc(qtitle(d))}</p>${d.facit?.[0] ? `<div class="facit">${esc(d.facit[0])}</div>` : ''}
+        return `<p class="sub">${esc(qtitle(d))}</p>${d.facit?.[0] ? `<div class="facit">${esc(mainOf(d.facit[0]))}</div>` : ''}
           ${rows.map((r, i) => { const p = pts(r), k = pos(r), m = queue[k]
             return `<div class="ra ${cls(p)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${tf(r.team)}${esc(r.team)}</b><span>${m ? `⚡ ${k + 1}:${k < 2 ? 'a' : 'e'} · ${fmtMs(m.ms)}${m.result === 'right' ? ' · Rätt' : m.result === 'wrong' ? ' · Fel' : ''}` : 'Drog inte'}${d.layout.buzz.mode === 'write' && r.final?.[0] ? ` · ”${esc(r.final[0])}”` : ''}</span><b>${p == null ? '' : (p >= (Number(d.layout.buzz.pts) || 1) ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}`
       }
@@ -283,7 +283,7 @@ export async function bigScreen(app, quizCode) {
         const pts = r => r.points == null ? null : Number(r.points), has = r => String(r.final?.[0] || '').trim()
         const cls = r => { const p = pts(r); return p == null ? '' : p >= trapFull(d, r.final) ? 'right' : p > 0 ? 'half' : 'wrong' }
         const img = d.layout.trap.mode === 'img' && /^https:\/\//.test(d.facit?.at(-1)?.i || '') ? d.facit.at(-1).i : ''
-        return `<p class="sub">${esc(qtitle(d))}</p><div class="trev${img ? ' pic' : ''}">${img ? `<img src="${esc(img)}" alt="">` : ''}<div><div class="facit">${esc(d.facit?.[0] || '')}</div>
+        return `<p class="sub">${esc(qtitle(d))}</p><div class="trev${img ? ' pic' : ''}">${img ? `<img src="${esc(img)}" alt="">` : ''}<div><div class="facit">${esc(mainOf(d.facit?.[0]) || '')}</div>
           ${d.rows.map((r, i) => { const p = pts(r)
             return `<div class="ra ${cls(r)}" style="animation-delay:${0.8 + i * 0.6}s"><b>${tf(r.team)}${esc(r.team)}</b><span>${has(r) ? `${esc(r.final[0])}<small>låste på ${trapFull(d, r.final)} p</small>` : 'Blankt'}</span><b>${p == null ? '' : (p > 0 && cls(r) === 'right' ? '✓ ' : '') + fx(p) + ' p'}</b></div>` }).join('')}</div></div>`
       }

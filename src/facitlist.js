@@ -2,7 +2,7 @@
 // Här ändras bara facit. Frågetexten, bilderna och frågetypen ändras på slajden.
 // Fönstret läser och skriver direkt i presentationen, så slajden, panelen och den andra värden ser samma sak.
 import { esc } from './ui.js'
-import { TF, ALT_MAX, BRAIN_MAX, deckToQuiz } from './slides.js'
+import { TF, ALT_MAX, BRAIN_MAX, altList, altAdd, altDel, deckToQuiz } from './slides.js'
 import { LETTERS, mcRows, setRows } from './mc.js'
 import { lines, sldFmt } from './grade.js'
 
@@ -23,7 +23,7 @@ export function noAnswer(q) {
   if (q.kind === 'pair') return q.pairs.some(p => !(has(p.l) || p.li) || !(has(p.r) || p.ri))
   return false
 }
-const several = q => q.kind === 'brain' || !!q.multi || (q.kind === 'text' && (q.alts || []).some(a => filled(a).length))
+const several = q => q.kind === 'brain' || !!q.multi || filled((q.alts || []).flat(2)).length > 0
 const NOTE = { brain: 'Kasta in, 1 p per träff', buzz: 'Snabbhet', trap: 'Trappan', sld: 'Reglage', pin: 'Fäst svar', seg: 'Segment', ord: 'Ordning', pair: 'Para ihop', live: 'Live' }
 // Facit som text, för de frågor som ändras på slajden
 function shown(q) {
@@ -34,7 +34,7 @@ function shown(q) {
   if (q.kind === 'sld') return sldFmt(z.layout, z.facit[0])
   return lines(z.layout, z.facit).map((l, i) => q.kind === 'pair' ? l : `${i + 1}. ${l}`).join('\n')
 }
-const words = q => [q.label, q.answer, ...(q.kind === 'text' ? [q.facit, q.alts] : q.kind === 'mc' ? [q.options] : q.kind === 'tf' ? [] : [q.items, q.facit])].flat(3).filter(Boolean).join(' ').toLowerCase()
+const words = q => [q.label, q.answer, ...(q.alts || []), ...(q.kind === 'text' ? [q.facit] : q.kind === 'mc' ? [q.options] : q.kind === 'tf' ? [] : [q.items, q.facit])].flat(3).filter(Boolean).join(' ').toLowerCase()
 
 // slides(): slajderna just nu, locked: quizet har börjat, snap(): kopia för ångra, changed(): spara, go(id): öppna slajden
 export function createFacitList({ dlg, slides, locked, snap, changed, go, onClose }) {
@@ -43,14 +43,15 @@ export function createFacitList({ dlg, slides, locked, snap, changed, go, onClos
   const questions = () => slides().filter(s => s.kind === 'question' && s.q)
   const slideOf = id => slides().find(s => s.id === id)
   // Listan som brickorna hör till: extrasvaren för fält k, eller alla rätta svar i Kasta in
-  const listOf = (q, k) => q.kind === 'brain' ? q.items : q.alts?.[k] || []
+  const listOf = (q, k) => q.kind === 'brain' ? q.items : altList(q, k)
+  const mainAt = (q, k) => one(q) ? q.answer : q.kind === 'seg' ? q.facit[Math.floor(k / q.cols.length)]?.[k % q.cols.length] : q.kind === 'text' ? q.facit[k] : ''
   const limit = q => q.kind === 'brain' ? BRAIN_MAX : ALT_MAX
 
-  const chips = (s, k, label) => { const q = s.q, key = `${s.id}|${k}`
+  const chips = (s, k, label, short) => { const q = s.q, key = `${s.id}|${k}`
     return `<div class="fachips">${listOf(q, k).map((c, i) => has(c) ? `<span class="fachip"><span>${esc(c)}</span>${locked ? '' : `<button data-x="del" data-k="${k}" data-i="${i}" aria-label="Ta bort ${esc(c)}">×</button>`}</span>` : '').join('')}${
       locked || filled(listOf(q, k)).length >= limit(q) ? '' : open === key ? `<input id="fanew" data-k="${k}" maxlength="200" placeholder="Skriv och tryck Enter" aria-label="${esc(label)}" enterkeyhint="done" autocomplete="off">`
-        : `<button class="faadd" data-x="add" data-k="${k}">+ ${label}</button>`}</div>` }
-  const main = (id, k, v, ph = 'Rätt svar saknas') => `<input class="famain" id="fa-${esc(id)}-${k}" data-k="${k}" value="${esc(v || '')}" maxlength="200" placeholder="${ph}" aria-label="Rätt svar" autocomplete="off" ${dis}>`
+        : `<button class="faadd" data-x="add" data-k="${k}"${short ? ` title="Godkänn också" aria-label="${esc(label)}">+` : `>+ ${label}`}</button>`}</div>` }
+  const main = (id, k, v, ph = 'Rätt svar saknas', name = 'Rätt svar') => `<input class="famain" id="fa-${esc(id)}-${k}" data-k="${k}" value="${esc(v || '')}" maxlength="200" placeholder="${ph}" aria-label="${esc(name)}" autocomplete="off" ${dis}>`
   const opt = (i, on, html) => `<button class="faopt" data-x="opt" data-i="${i}" aria-pressed="${on}" ${dis}>${on ? '✓ ' : ''}${html}</button>`
   function answer(s) {
     const q = s.q
@@ -58,7 +59,10 @@ export function createFacitList({ dlg, slides, locked, snap, changed, go, onClos
     if (q.kind === 'tf') return `<div class="fachips">${TF.map((o, i) => opt(i, q.facit === o, o)).join('')}</div>`
     if (q.kind === 'mc') return `<div class="fachips">${mcRows(q).map((r, i) => has(r.t) || r.img ? opt(i, r.ok, `${/^https:\/\//.test(r.img) ? `<img src="${esc(r.img)}" alt="">` : ''}${esc(r.t.trim() || `Bild ${LETTERS[i]}`)}`) : '').join('')}</div>`
     if (q.kind === 'brain') return chips(s, 0, 'Ett rätt svar till')
-    if (one(q)) return main(s.id, 0, q.answer, q.kind === 'buzz' && q.mode !== 'write' ? 'Valfritt, en lapp till er' : undefined)
+    if (one(q)) return `<div class="faf">${main(s.id, 0, q.answer, q.kind === 'buzz' && q.mode !== 'write' ? 'Valfritt, en lapp till er' : undefined)}${chips(s, 0, 'Godkänn också')}</div>`
+    if (q.kind === 'seg') { const nc = q.cols.length, name = (r, j) => `rad ${r + 1}, ${q.cols[j]}`
+      return `<div class="faseg${nc > 2 ? ' many' : ''}" style="--n:${nc}"><div class="fah"><span></span>${q.cols.map(c => `<span class="mut">${esc(c)}</span>`).join('')}</div>${q.facit.map((row, r) =>
+        `<div><span class="mut">${r + 1}</span>${row.map((v, j) => `<div class="faf" data-c="${esc(q.cols[j])}">${main(s.id, r * nc + j, v, 'Saknas', `Rätt svar, ${name(r, j)}`)}${chips(s, r * nc + j, `Godkänn också, ${name(r, j)}`, true)}</div>`).join('')}</div>`).join('')}</div>` }
     return `<div class="fasee"><b>${esc(shown(q))}</b><button class="link" data-x="go">${locked ? 'Visa slajden' : 'Ändra på slajden'}</button></div>`
   }
   const row = s => `<span class="fanr">${s.ref?.n ?? ''}</span><div class="fat">${esc(s.q.label || 'Frågan har ingen text än')}${s.q.bet || NOTE[s.q.kind] ? `<small>${s.q.bet ? `Satsa: ${esc(s.q.bet.cat || 'utan kategori')}` : NOTE[s.q.kind]}</small>` : ''}</div><div class="faa">${answer(s)}</div>`
@@ -100,9 +104,9 @@ export function createFacitList({ dlg, slides, locked, snap, changed, go, onClos
   // Lägg in ett extrasvar. Tomma rutor och dubbletter hoppas över.
   function add(q, k, v) {
     v = v.trim()
-    if (!v || [...listOf(q, k), ...(q.kind === 'text' ? [q.facit[k]] : [])].some(x => String(x).trim().toLowerCase() === v.toLowerCase())) return false
+    if (!v || [...listOf(q, k), mainAt(q, k) ?? ''].some(x => String(x).trim().toLowerCase() === v.toLowerCase())) return false
     if (q.kind === 'brain') q.items = [...filled(q.items), v]
-    else { const old = q.alts || []; q.alts = q.fields.map((_, i) => filled(old[i])); q.alts[k].push(v) }
+    else altAdd(q, k, v)
     return true
   }
   // Det som står i den öppna rutan sparas när man går vidare
@@ -126,7 +130,7 @@ export function createFacitList({ dlg, slides, locked, snap, changed, go, onClos
     if (x === 'go') { dlg.close(); return go(s.id) }
     if (x === 'add') open = `${s.id}|${k}`
     if (x === 'del') {
-      put(() => { if (q.kind === 'brain') q.items = q.items.filter(c => c !== name); else { q.alts[k] = q.alts[k].filter(c => c !== name); if (!q.alts.some(a => a?.length)) delete q.alts } })
+      put(() => { if (q.kind === 'brain') q.items = q.items.filter(c => c !== name); else altDel(q, k, altList(q, k).indexOf(name)) })
       say(`${name} borttaget`, () => { const now = slideOf(s.id)?.q; if (now?.kind === q.kind) put(() => add(now, k, name)) })
     }
     if (x === 'opt') put(() => {
@@ -142,7 +146,9 @@ export function createFacitList({ dlg, slides, locked, snap, changed, go, onClos
     if (e.target.id === 'fafind') { choose(); return draw() }
     if (!e.target.classList.contains('famain')) return
     const li = e.target.closest('li'), q = slideOf(li.dataset.id)?.q; if (!q) return
-    if (one(q)) q.answer = e.target.value; else if (q.kind === 'text') q.facit[+e.target.dataset.k] = e.target.value; else return
+    if (one(q)) q.answer = e.target.value; else if (q.kind === 'text') q.facit[+e.target.dataset.k] = e.target.value
+    else if (q.kind === 'seg') { const k = +e.target.dataset.k, nc = q.cols.length; q.facit[Math.floor(k / nc)][k % nc] = e.target.value }
+    else return
     changed(); li.classList.toggle('miss', noAnswer(q)); stat()
   })
   dlg.addEventListener('keydown', e => {

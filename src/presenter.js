@@ -30,7 +30,7 @@ import { createGifs } from './gifs.js'
 import { createTimeline } from './timeline.js'
 import { animOf, prune, copyLayers } from './anim.js'
 import './redigera.css'
-import { EMOJI, FONTS, TRANSITIONS, slideHTML, textBody, showSlideIn, slideExtra, blankSlide, wheelItem, pollItem, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, BRAIN_MAX, ALT_MAX, textItem, setKind, placeOptions, applyBinds, quizFromDeck, settle, slidesFromQuiz, parseVideoLink, videoItem, uid, DEFAULT_BG } from './slides.js'
+import { EMOJI, FONTS, TRANSITIONS, slideHTML, textBody, showSlideIn, slideExtra, blankSlide, wheelItem, pollItem, blankQ, QTYPES, TF, segFix, deckToQuiz, SEG_MAX_ROWS, SEG_MAX_COLS, ORD_MAX, BRAIN_MAX, ALT_MAX, altList, altAdd, altDel, textItem, setKind, placeOptions, applyBinds, quizFromDeck, settle, slidesFromQuiz, parseVideoLink, videoItem, uid, DEFAULT_BG } from './slides.js'
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const round = v => Math.round(v * 100) / 100
@@ -500,13 +500,12 @@ export async function presenterView(app, quiz, user) {
         <label for="pl">${q.kind === 'live' ? 'Rubrik' : 'Frågan'}</label>
         <textarea id="pl" data-f="label" rows="${q.kind === 'live' ? 1 : 2}" placeholder="${q.kind === 'live' ? 'Karaoke' : 'Vem sjöng Euphoria?'}" ${dis}>${esc(q.label)}</textarea>
         ${q.kind === 'text' ? `
-          <h3>Rätt svar${q.fields.length > 1 ? ' per fält' : ''} ${hq('facit')}</h3>${facitHelp('Med ”Godkänn också” lägger ni till fler svar som ger samma poäng, till exempel en gästartist, ett svenskt namn eller en förkortning. Storbilden visar bara det översta svaret. ')}
+          <h3>Rätt svar${q.fields.length > 1 ? ' per fält' : ''} ${hq('facit')}</h3>${facitHelp(ALT_HELP)}
           ${q.fields.map((f, i) => `<div class="frow">
             ${q.fields.length > 1 ? `<input data-f="field" data-k="${i}" value="${esc(f)}" placeholder="Fält, t.ex. Låt" aria-label="Fältets namn" ${dis}>` : ''}
             <input class="facit" data-f="facit" data-k="${i}" value="${esc(q.facit[i] || '')}" placeholder="Rätt svar" aria-label="Rätt svar" ${dis}>
             ${q.fields.length > 1 && !dis ? `${xb('fdel', i, 'Ta bort fältet')}` : ''}</div>
-            ${(q.alts?.[i] || []).map((v, j) => `<div class="frow altrow"><span class="mut">eller</span><input class="facit" data-f="alt" data-k="${i}" data-j="${j}" value="${esc(v)}" maxlength="200" placeholder="Också rätt" aria-label="Också rätt svar ${j + 1}${q.fields.length > 1 ? ` för ${esc(f)}` : ''}" ${dis}>${dis ? '' : ib('altdel', 'x', 'Ta bort svaret', { attr: `data-k="${i}" data-j="${j}"` })}</div>`).join('')}
-            ${!dis && (q.alts?.[i]?.length || 0) < ALT_MAX ? `<button class="link altadd" data-a="altadd" data-k="${i}">+ Godkänn också${q.fields.length > 1 && f.trim() ? ` (${esc(f)})` : ''}</button>` : ''}`).join('')}
+            ${altRows(q, i, q.fields.length > 1 ? f.trim() : '')}`).join('')}
           ${q.fields.length < 4 && !dis ? `<button class="link" data-a="fadd">+ Ett svarsfält till${q.fields.length === 1 ? ' (t.ex. låt och artist)' : ''}</button>` : ''}`
         : q.kind === 'pin' ? `
           <h3>Bilden ${hq('pin')}</h3>${ht('pin', 'Till exempel en karta eller ett skivomslag. Ringarnas radie räknas i procent av bildens bredd. Lagen ser bara bilden, aldrig ringarna.')}
@@ -539,6 +538,7 @@ export async function presenterView(app, quiz, user) {
           ${ht('buzz', `${q.mode === 'write' ? 'Alla i laget skriver i samma fält och godkänner (kaptenen kan lägga veto). Spaken är grå tills svaret är låst. Är första lagets svar fel går turen automatiskt vidare till nästa.' : 'Laget ropar ut svaret högt. Trycker ni ❌ Fel går turen vidare till nästa lag i kön, och storbilden visar vem som står på tur.'} Spaken är låst tills ni släpper den i Kör quiz. Bara kaptenen kan dra, och servern tar tiden. Fel svar ger alltid 0. I rättningen kan ni skriva egna poäng per lag.`)}
           <label>Rätt svar ${q.mode === 'write' ? '' : '<span class="mut">(bara för er, lagen ser det inte)</span>'}</label>
           <input class="facit" data-f="bzans" value="${esc(q.answer || '')}" placeholder="${q.mode === 'write' ? 'Rätt svar' : 'Valfritt, en lapp till er'}" aria-label="Rätt svar" ${dis}>
+          ${altRows(q, 0)}
           <div class="sldset"><label>Poäng för rätt svar <input data-f="bset" data-p="pts" value="${esc(q.pts)}" inputmode="decimal" ${dis}> p</label></div>`
         : q.kind === 'trap' ? (() => { const n = trapN(q), rad = (i, x) => `<div class="frow"><span class="tpp">${trapPts(n, i + 1)} p</span>${x}</div>`, steg = f => Array.from({ length: n }, (_, i) => rad(i, f(i))).join('')
           return `
@@ -552,8 +552,9 @@ export async function presenterView(app, quiz, user) {
             ${dis ? '' : `<button class="sec small" data-a="trapsnd">${q.snd ? 'Byt låt' : 'Välj en låt'}</button>`}
             <div class="tpsecs">${steg(i => `<input data-f="tsec" data-k="${i}" value="${esc(String(q.secs?.[i] ?? '').replace('.', ','))}" inputmode="decimal" aria-label="Sekunder, ledtråd ${i + 1}" ${dis}> <span class="mut">sek</span>`)}</div>`
           : steg(i => `<input data-f="tclue" data-k="${i}" value="${esc(q.clues?.[i] || '')}" maxlength="300" placeholder="${['Svårast först', '', '', '', '', ''][i] || (i === n - 1 ? 'Lättast sist' : `Ledtråd ${i + 1}`)}" aria-label="Ledtråd ${i + 1}" ${dis}>`)}
-          <h3>Rätt svar ${hq('facit')}</h3>${facitHelp()}
-          <input class="facit" data-f="bzans" value="${esc(q.answer || '')}" placeholder="Rätt svar" aria-label="Rätt svar" ${dis}>` })()
+          <h3>Rätt svar ${hq('facit')}</h3>${facitHelp(ALT_HELP)}
+          <input class="facit" data-f="bzans" value="${esc(q.answer || '')}" placeholder="Rätt svar" aria-label="Rätt svar" ${dis}>
+          ${altRows(q, 0)}` })()
         : q.kind === 'brain' ? (() => { const n = q.items.filter(x => x.trim()).length, bon = Number(String(q.bonus ?? '').replace(',', '.')) || 0, mx = String(q.max ?? '').trim()
           return `
           <h3>Alla rätta svar ${hq('brain')}</h3>${ht('brain', `Till exempel alla artister som hörs. Laget kastar in ett förslag i taget i en gemensam lista. 1 p per träff, fel gissningar ger 0, aldrig minus. ${mx ? 'Taket gäller hela laget tillsammans.' : 'Utan tak får laget gissa hur mycket som helst.'} Facit syns bara här.`)}
@@ -594,9 +595,9 @@ export async function presenterView(app, quiz, user) {
           <div class="segopts"><label>Rader <input type="number" min="1" max="${SEG_MAX_ROWS}" data-f="srows" value="${q.rows}" ${dis}></label>
             <label class="chk"><input type="checkbox" data-f="sany" ${q.any ? 'checked' : ''} ${dis}> Raderna får stå i valfri ordning</label></div>
           <p class="mut">1 p per ruta, totalt ${q.rows * q.cols.length} p.</p>
-          <h3>Rätt svar</h3>
+          <h3>Rätt svar ${hq('facit')}</h3>${facitHelp('Med plusset i en ruta godkänner ni fler svar där, till exempel en gästartist. De ger samma poäng, och storbilden visar bara det översta svaret. ')}
           <table class="segtab"><thead><tr><th></th>${q.cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>
-            ${q.facit.map((row, r) => `<tr><td class="mut">${r + 1}</td>${row.map((v, j) => `<td><input data-f="sfacit" data-k="${r}" data-j="${j}" value="${esc(v)}" aria-label="Rad ${r + 1}, ${esc(q.cols[j])}" ${dis}></td>`).join('')}</tr>`).join('')}</tbody></table>`
+            ${q.facit.map((row, r) => `<tr><td class="mut">${r + 1}</td>${row.map((v, j) => `<td><input data-f="sfacit" data-k="${r}" data-j="${j}" value="${esc(v)}" aria-label="Rad ${r + 1}, ${esc(q.cols[j])}" ${dis}>${altRows(q, r * q.cols.length + j, `rad ${r + 1}, ${q.cols[j]}`, true)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
         : q.kind === 'tf' ? `
           <h3>Rätt svar ${hq('facit')}</h3>${facitHelp()}
           <div class="tfpick">${TF.map((o, i) => `<button class="${q.facit === o ? 'on' : ''} ${i ? 'no' : 'yes'}" data-a="tfright" data-v="${o}" aria-pressed="${q.facit === o}" ${dis}>${i ? '✗' : '✓'} ${o}</button>`).join('')}</div>
@@ -706,6 +707,13 @@ export async function presenterView(app, quiz, user) {
         <p class="mut">${!can ? 'Lägg ett snurrhjul (Moment) efter den här slajden, så går det att koppla ihop dem.' : !on ? 'Hjulet använder sina egna fält.' : box ? 'Förslagen ni visar blir fält i hjulet, högst 12.' : 'Alternativen som får röster blir fält i hjulet.'}</p></section>`
   }
 
+  const ALT_HELP = 'Med ”Godkänn också” lägger ni till fler svar som ger samma poäng, till exempel en gästartist, ett svenskt namn eller en förkortning. Storbilden visar bara det översta svaret. '
+  // Fler godkända svar under rätt svar för fält k. I segmentets rutor (cell) är det ont om plats, så där är knappen bara ett plus.
+  function altRows(q, k, name = '', cell = false) {
+    const list = altList(q, k), dis = started ? 'disabled' : ''
+    return list.map((v, j) => `<div class="frow altrow">${cell ? '' : '<span class="mut">eller</span>'}<input class="facit" data-f="alt" data-k="${k}" data-j="${j}" value="${esc(v)}" maxlength="200" placeholder="${cell ? 'Eller' : 'Också rätt'}" aria-label="Också rätt svar ${j + 1}${name ? ` för ${esc(name)}` : ''}" ${dis}>${dis ? '' : ib('altdel', 'x', 'Ta bort svaret', { attr: `data-k="${k}" data-j="${j}"` })}</div>`).join('')
+      + (dis || list.length >= ALT_MAX ? '' : `<button class="link altadd" data-a="altadd" data-k="${k}"${cell ? ` title="Godkänn också" aria-label="Godkänn också ett svar till, ${esc(name)}">+` : `>+ Godkänn också${name ? ` (${esc(name)})` : ''}`}</button>`)
+  }
   const facitHelp = (pre = '') => ht('facit', `${pre}Facit syns bara här, aldrig på storbilden eller i mobilerna.`)
 
   // ---------- Redo för kvällen? ----------
@@ -909,10 +917,10 @@ export async function presenterView(app, quiz, user) {
     if (a === 'fdel') return edit(() => { q.fields.splice(+b.dataset.k, 1); q.facit.splice(+b.dataset.k, 1); q.alts?.splice(+b.dataset.k, 1); if (q.fields.length === 1) q.fields[0] = 'Svar' })
     if (a === 'altadd') {
       const k = +b.dataset.k
-      edit(() => { const old = q.alts || []; q.alts = q.fields.map((_, i) => [...(old[i] || [])]); q.alts[k].push('') })
-      return $('panel').querySelector(`[data-f="alt"][data-k="${k}"][data-j="${q.alts[k].length - 1}"]`)?.focus()
+      edit(() => altAdd(q, k, ''))
+      return $('panel').querySelector(`[data-f="alt"][data-k="${k}"][data-j="${altList(q, k).length - 1}"]`)?.focus()
     }
-    if (a === 'altdel') return edit(() => { q.alts[+b.dataset.k].splice(+b.dataset.j, 1); if (!q.alts.some(x => x?.length)) delete q.alts })
+    if (a === 'altdel') return edit(() => altDel(q, +b.dataset.k, +b.dataset.j))
     if (a === 'mob') { mobile = !mobile; localStorage.setItem('mobilvy', mobile ? '1' : '0'); drawTools(); drawPhone(); return }
     if (a === 'iadd') return edit(() => { q.items.push('') })
     if (a === 'idel') return edit(() => { q.items.splice(+b.dataset.k, 1) })
@@ -923,7 +931,7 @@ export async function presenterView(app, quiz, user) {
     if (a === 'fakedel') return edit(() => { q.fakes.splice(+b.dataset.k, 1) })
     if (a === 'pairoff') return edit(() => { const [o, , i] = pairAt(q, b.dataset.k); o[i] = '' })
     if (a === 'scoladd') return edit(() => { q.cols.push(''); segFix(q) })
-    if (a === 'scoldel') return edit(() => { const j = +b.dataset.k; q.cols.splice(j, 1); q.facit.forEach(r => r.splice(j, 1)); segFix(q) })
+    if (a === 'scoldel') return edit(() => { const j = +b.dataset.k; q.cols.splice(j, 1); q.facit.forEach(r => r.splice(j, 1)); q.alts?.forEach(r => r.splice(j, 1)); segFix(q) })
     if (a === 'tfright') return edit(() => { q.facit = b.dataset.v })
     if (a === 'tmode') return edit(() => { q.mode = b.dataset.v })
     if (a === 'bzmode') return edit(() => { q.mode = b.dataset.v === 'write' ? 'write' : 'shout' })
@@ -1032,7 +1040,7 @@ export async function presenterView(app, quiz, user) {
     if (f === 'label') q.label = v
     if (f === 'field') q.fields[k] = v
     if (f === 'facit') q.facit[k] = v
-    if (f === 'alt') q.alts[k][+e.target.dataset.j] = v
+    if (f === 'alt') altList(q, k)[+e.target.dataset.j] = v
     if (f === 'opt') { const r = mcRows(q); r[k].t = v; setRows(q, r) }
     if (['right', 'mmulti', 'mpick', 'mall', 'tn'].includes(f)) return   // sparas i change
     if (f === 'scol') { q.cols[k] = v; drawPanelHead() }

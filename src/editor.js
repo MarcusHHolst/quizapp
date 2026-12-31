@@ -52,7 +52,7 @@ export function issues(rounds) {
         if (!(bonus >= 0 && bonus <= 10) || bonus * 2 % 1) bad(`bonusen ska vara 0–10 poäng (halva går bra)`)
       } else if (q.layout?.buzz) {
         const { mode, pts } = q.layout.buzz
-        if (mode === 'write' && !String(q.facit[0] || '').trim()) bad(`skriv rätt svar (appen rättar i dragordning)`)
+        if (mode === 'write' && !String(mainOf(q.facit[0]) || '').trim()) bad(`skriv rätt svar (appen rättar i dragordning)`)
         if (!(pts >= 0.5 && pts <= 10) || pts * 2 % 1) bad(`poängen för rätt svar ska vara ½–10`)
       } else if (q.layout?.trap) trapIssues(q).forEach(bad)
       else if (q.layout?.pair) pairIssues(q, bad)
@@ -61,7 +61,7 @@ export function issues(rounds) {
         if (new Set(q.facit.map(o => o.toLowerCase())).size !== q.facit.length) bad(`två saker är likadana`)
       } else if (q.layout?.cols) {
         if (q.layout.cols.some(c => !String(c).trim())) bad(`en kolumn saknar namn`)
-        const n = q.facit.filter(f => !String(f).trim()).length
+        const n = q.facit.filter(f => !String(mainOf(f)).trim()).length
         if (n) bad(`${n} ${n === 1 ? 'ruta saknar' : 'rutor saknar'} rätt svar`)
       } else if (q.kind === 'text') {
         q.fields.forEach((f, k) => {
